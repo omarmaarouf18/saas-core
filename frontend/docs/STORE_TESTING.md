@@ -120,6 +120,7 @@ workflows run).
 | `MATCH_PASSWORD` | secret | passphrase that encrypts the match repo (keep a copy) |
 | `APP_ID`, `APP_PRIVATE_KEY` | secret | existing GitHub App (also mints the match repo token) |
 | `GOOGLE_SERVICES_JSON_B64` | secret | existing; Android push config |
+| `MAPS_API_KEY` | secret | **required for all release & store builds** (`build-apk.yml`, `store-testing.yml`); client Google Maps SDK key (ADR-0032) |
 | `APPLE_TEAM_ID` | variable | 10-character Team ID |
 | `MATCH_REPOSITORY` | variable | match repo name, e.g. `waddify-ios-certificates` |
 | `TESTFLIGHT_EXTERNAL_GROUPS` | variable | e.g. `Closed testers` (comma list) |
@@ -128,8 +129,19 @@ workflows run).
 | `STORE_BUILD_NUMBER_OFFSET` | variable | optional, default `0` (§4) |
 | `API_BASE_URL` | variable | existing; backend URL baked into builds |
 
-A platform whose secrets are missing is **skipped with a warning**, so the
-workflow stays green while the setup is incomplete.
+A platform whose store credentials (`PLAY_*`/`ANDROID_*` or `ASC_*`/`APPLE_TEAM_ID`) are missing is **skipped with a warning**, so the workflow stays green while store setup is incomplete. By contrast, `MAPS_API_KEY` fails closed: every release APK build and every ready store build aborts if `MAPS_API_KEY` is missing or empty so releases never ship `"Map unavailable"`.
+
+#### `MAPS_API_KEY` setup, restrictions, and wiring
+
+- **What it is**: The mobile app Google Maps SDK key (ADR-0032 §2). Never use the backend server key (`GOOGLE_MAPS_SERVER_KEY` in `user-service`) here.
+- **Google Cloud restrictions required**:
+  - **API restrictions**: allow only **Maps SDK for Android** and **Maps SDK for iOS** (do not enable Places, Geocoding, or Routes on the app key).
+  - **Android app restriction**: restrict to `app.waddify`, `app.waddify.console`, and `app.waddify.employees` using the **Play upload SHA-1** and **Play app-signing SHA-1s** (plus the `build-apk.yml` signing SHA-1 if side-loading GitHub release APKs).
+  - **iOS app restriction**: restrict to bundle IDs `app.waddify`, `app.waddify.console`, and `app.waddify.employees`.
+- **Where it is read**:
+  - **Android native**: `android/app/build.gradle.kts` reads `MAPS_API_KEY` from Gradle properties or the `MAPS_API_KEY` environment variable into `manifestPlaceholders["MAPS_API_KEY"]` for `AndroidManifest.xml` (`com.google.android.geo.API_KEY`).
+  - **iOS native**: `fastlane/Fastfile` (`ios internal`) passes `xcargs: "MAPS_API_KEY=..."` to `build_app`, expanding `$(MAPS_API_KEY)` in `ios/Runner/Info.plist` for `AppDelegate.swift` (`GMSServices.provideAPIKey`).
+  - **Dart (`AppMap`)**: `build-apk.yml` and `fastlane/Fastfile` (`flutter_args`) pass `--dart-define=MAPS_API_KEY=...` (`lib/core/maps/app_map_types.dart`, `kMapsApiKey`). Local and PR builds keep empty defaults.
 
 ---
 

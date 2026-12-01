@@ -64,9 +64,10 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
    - Checkout code via `actions/checkout@v4`.
    - Set up Java JDK 17 (Temurin distribution) via `actions/setup-java@v4`.
    - Set up Flutter **3.44.6** via `subosito/flutter-action@v2` (`flutter-version: '3.44.6'`, the same pin as saas-core CI in `.github/workflows/ci.yml`; bump both together, and regenerate goldens in the same change).
-2. **Dependency Resolution**:
+2. **Dependency Resolution & Secrets**:
    - Executes `flutter pub get`.
-   - **Firebase config (push)**: decodes the repository secret `GOOGLE_SERVICES_JSON_B64` into `android/app/google-services.json` (never committed) and checks it is the config for `com.saascore.frontend`. Without the secret the build still succeeds with push disabled, and the run summary says "push disabled in this build". See [PUSH.md](PUSH.md).
+   - **Maps key (`MAPS_API_KEY`, required)**: fails closed before building (`Require Maps API key`) if the repository secret `MAPS_API_KEY` is missing or empty (`build-apk.yml` exports `MAPS_API_KEY` in the build step `env:` for Gradle and passes `--dart-define=MAPS_API_KEY="${MAPS_API_KEY}"` across all three flavors). See [STORE_TESTING.md](STORE_TESTING.md#23-secrets-and-variables-repo-quick-delivery-mobile) for restrictions and wiring.
+   - **Firebase config (push)**: decodes the repository secret `GOOGLE_SERVICES_JSON_B64` into `android/app/google-services.json` (never committed) and checks it matches the Waddify application IDs. Without the secret the build still succeeds with push disabled, and the run summary says "push disabled in this build". See [PUSH.md](PUSH.md).
 3. **Version** (ADR-0018):
    - `version` = the semver part of `pubspec.yaml` `version:` (2.0.0); `build_number` = `github.run_number`; `full_version` = `<version>+<build_number>` (e.g. `2.0.0+57`).
    - `full_version` is compiled in with `--dart-define=APP_VERSION=...` and sent by the app as `X-App-Version` (`lib/core/app_version.dart`). The api-gateway gate strips the `+build` part, so only the semver is compared with `minimum_supported_version`.
@@ -144,6 +145,7 @@ for Stage 1, `Build Release APK` for Stage 2) before assuming a deeper issue.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Workflow never starts on `quick-delivery-mobile` after a successful sync | `push` trigger only fires on `main`; confirm Stage 1 actually force-pushed to `main` and not a differently-named branch. | Check `quick-delivery-mobile`'s default branch is `main`, and re-run Stage 1 if it pushed elsewhere. |
+| `MAPS_API_KEY secret is not set; release builds would show "Map unavailable"` | The `MAPS_API_KEY` secret is missing or empty in `quick-delivery-mobile`. | Add the restricted Google Maps SDK key as `MAPS_API_KEY` under Repository secrets (see [STORE_TESTING.md](STORE_TESTING.md#23-secrets-and-variables-repo-quick-delivery-mobile)) and re-run via `workflow_dispatch`. |
 | Build fails during `flutter build apk --release` with a network/dependency error | Transient Flutter/pub.dev outage, or a version mismatch introduced in `pubspec.yaml`. | Re-run the job (Actions -> failed run -> **Re-run failed jobs**); if it persists, reproduce locally with `flutter clean && flutter pub get && flutter build apk --release`. |
 | App installs but can't reach the backend | `API_BASE_URL` (repo variable) isn't set, so the workflow silently falls back to the default `https://api.logiclinkeg.tech/api/v1` baked into `build-apk.yml`. This is only correct if that domain is actually pointed at the production server and Caddy has a valid certificate for it. | Set the `API_BASE_URL` repository variable in `quick-delivery-mobile` -> Settings -> Secrets and variables -> Actions -> Variables if a different backend target is needed, or confirm the default domain is live per `docs/DEPLOYMENT.md`. |
 

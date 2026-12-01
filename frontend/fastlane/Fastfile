@@ -11,6 +11,8 @@
 # Nothing here ships to production: no lane touches the production track or
 # submits for App Store review.
 
+require "shellwords"
+
 ROOT = File.expand_path("..", __dir__)
 
 APPS = {
@@ -42,6 +44,12 @@ def build_number
   value
 end
 
+def maps_api_key
+  value = ENV["MAPS_API_KEY"].to_s.strip
+  UI.user_error!('MAPS_API_KEY is not set; release builds would show "Map unavailable"') if value.empty?
+  value
+end
+
 def flutter_args(app)
   api = ENV["API_BASE_URL"].to_s.empty? ? "https://api.logiclinkeg.tech/api/v1" : ENV["API_BASE_URL"]
   [
@@ -50,6 +58,7 @@ def flutter_args(app)
     "--build-number=#{build_number}",
     "--dart-define=APP_CLIENT=#{app}",
     "--dart-define=API_BASE_URL=#{api}",
+    "--dart-define=MAPS_API_KEY=#{maps_api_key}",
     "--dart-define=APP_VERSION=#{build_name}+#{build_number}",
   ]
 end
@@ -76,6 +85,7 @@ platform :android do
 
   desc "Build release AABs (upload key) and upload them to the Play internal testing track"
   lane :internal do |options|
+    maps_api_key
     selected_apps(options).each do |app|
       # build.gradle.kts fails the build instead of falling back to the debug key.
       ENV["WADDIFY_REQUIRE_UPLOAD_KEY"] = "true"
@@ -162,6 +172,7 @@ platform :ios do
   desc "Build release IPAs and upload them to TestFlight (internal testers get them automatically)"
   lane :internal do |options|
     key = asc_key
+    maps_key = maps_api_key
     apps = selected_apps(options)
     signing(apps, key, readonly: true)
     apps.each do |app|
@@ -189,6 +200,7 @@ platform :ios do
         configuration: "Release-#{app}",
         export_method: "app-store",
         export_options: { provisioningProfiles: { bundle_id => profile } },
+        xcargs: "MAPS_API_KEY=#{Shellwords.escape(maps_key)}",
         output_directory: File.join(ROOT, "build/ios/fastlane"),
         output_name: "#{app}.ipa",
         clean: true,
