@@ -48,6 +48,7 @@ type Config struct {
 	PlacesBaseURL  string
 	GeocodeBaseURL string
 	RoutesBaseURL  string
+	RoutesTimeout  time.Duration
 	HTTPClient     *http.Client
 }
 
@@ -80,6 +81,7 @@ type Client struct {
 	placesBaseURL  string
 	geocodeBaseURL string
 	routesBaseURL  string
+	routesTimeout  time.Duration
 	httpClient     *http.Client
 }
 
@@ -102,12 +104,17 @@ func NewClient(cfg Config) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: DefaultHTTPTimeout}
 	}
+	routesTimeout := cfg.RoutesTimeout
+	if routesTimeout <= 0 {
+		routesTimeout = DefaultRoutesTimeout
+	}
 
 	return &Client{
 		apiKey:         strings.TrimSpace(cfg.APIKey),
 		placesBaseURL:  placesURL,
 		geocodeBaseURL: geocodeURL,
 		routesBaseURL:  routesURL,
+		routesTimeout:  routesTimeout,
 		httpClient:     httpClient,
 	}
 }
