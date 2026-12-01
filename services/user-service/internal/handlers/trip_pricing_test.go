@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,6 +115,117 @@ func TestPriceTrip_RoadAndFallback(t *testing.T) {
 					t.Errorf("Price = %v, want %v", tp.Price, wantPrice)
 				}
 			})
+		}
+	})
+}
+
+func TestPriceTrip_FallbackLogging(t *testing.T) {
+	from := models.Location{Latitude: 30.0444, Longitude: 31.2357}
+	to := models.Location{Latitude: 30.0600, Longitude: 31.2200}
+	svc := &models.Service{
+		ID:               "svc-fallback-log",
+		Category:         "delivery",
+		TenantBasePrice:  20.0,
+		TenantPricePerKM: 5.0,
+	}
+
+	t.Run("road path does not log", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"routes": []map[string]any{
+					{"distanceMeters": 5000, "duration": "600s"},
+				},
+			})
+		}))
+		defer srv.Close()
+
+		var logged []string
+		logger := newFallbackLogger(nil, func(reason string) {
+			logged = append(logged, reason)
+		})
+		client := geo.NewClient(geo.Config{APIKey: "test-key", RoutesBaseURL: srv.URL})
+		tp := priceTripWithGeoAndLogger(context.Background(), client, svc, from, to, logger)
+		if tp.DistanceSource != models.DistanceSourceRoad {
+			t.Fatalf("DistanceSource = %q, want %q", tp.DistanceSource, models.DistanceSourceRoad)
+		}
+		if len(logged) != 0 {
+			t.Fatalf("expected 0 fallback logs on road path, got %v", logged)
+		}
+	})
+
+	t.Run("fallback logs error class once per minute per reason without leaking key or coords", func(t *testing.T) {
+		now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		var logged []string
+		logger := newFallbackLogger(func() time.Time { return now }, func(reason string) {
+			logged = append(logged, reason)
+		})
+
+		srv429 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		defer srv429.Close()
+		srv500 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer srv500.Close()
+		srvTimeout := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-time.After(250 * time.Millisecond):
+			case <-r.Context().Done():
+			}
+		}))
+		defer srvTimeout.Close()
+
+		unavailableClient := geo.NewClient(geo.Config{APIKey: ""})
+		rateLimitedClient := geo.NewClient(geo.Config{APIKey: "k", RoutesBaseURL: srv429.URL})
+		upstreamClient := geo.NewClient(geo.Config{APIKey: "k", RoutesBaseURL: srv500.URL})
+		timeoutClient := geo.NewClient(geo.Config{APIKey: "k", RoutesBaseURL: srvTimeout.URL, RoutesTimeout: 30 * time.Millisecond})
+
+		// nil & missing key -> "unavailable" once within 1 min
+		priceTripWithGeoAndLogger(context.Background(), nil, svc, from, to, logger)
+		now = now.Add(20 * time.Second)
+		priceTripWithGeoAndLogger(context.Background(), unavailableClient, svc, from, to, logger)
+
+		// Distinct reasons log immediately within the same minute
+		priceTripWithGeoAndLogger(context.Background(), timeoutClient, svc, from, to, logger)
+		priceTripWithGeoAndLogger(context.Background(), upstreamClient, svc, from, to, logger)
+		priceTripWithGeoAndLogger(context.Background(), rateLimitedClient, svc, from, to, logger)
+
+		wantBeforeWindow := []string{"unavailable", "timeout", "upstream", "rate-limited"}
+		if strings.Join(logged, ",") != strings.Join(wantBeforeWindow, ",") {
+			t.Fatalf("logged = %v, want %v", logged, wantBeforeWindow)
+		}
+
+		// After 1 minute from the first "unavailable" log, "unavailable" logs again.
+		now = now.Add(45 * time.Second)
+		priceTripWithGeoAndLogger(context.Background(), unavailableClient, svc, from, to, logger)
+		wantAfterWindow := []string{"unavailable", "timeout", "upstream", "rate-limited", "unavailable"}
+		if strings.Join(logged, ",") != strings.Join(wantAfterWindow, ",") {
+			t.Fatalf("logged after 1m = %v, want %v", logged, wantAfterWindow)
+		}
+
+		// Verify real default log output carries reason class and never leaks key or coordinates.
+		var buf bytes.Buffer
+		origOut := log.Writer()
+		log.SetOutput(&buf)
+		defer log.SetOutput(origOut)
+
+		secretKey := "AIzaSy-DO-NOT-LOG-THIS-KEY"
+		defaultTripFallbackLogger.mu.Lock()
+		delete(defaultTripFallbackLogger.lastSent, fallbackReasonRateLimited)
+		defaultTripFallbackLogger.mu.Unlock()
+
+		secretClient := geo.NewClient(geo.Config{APIKey: secretKey, RoutesBaseURL: srv429.URL})
+		priceTripWithGeo(context.Background(), secretClient, svc, from, to)
+
+		out := buf.String()
+		if !strings.Contains(out, "reason=rate-limited") {
+			t.Fatalf("expected reason=rate-limited in log output, got %q", out)
+		}
+		for _, forbidden := range []string{secretKey, "30.0444", "31.2357", "30.06", "31.22"} {
+			if strings.Contains(out, forbidden) {
+				t.Fatalf("log leaked forbidden token %q: %q", forbidden, out)
+			}
 		}
 	})
 }
