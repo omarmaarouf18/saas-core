@@ -1,8 +1,10 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n.dart';
+import '../../models/job.dart';
 import '../../providers/marketplace_provider.dart';
+import '../../ui/qd_ui.dart';
 import '../api_client.dart';
 
 /// Server-computed pre-booking trip quote returned by `POST /users/jobs/quote`.
@@ -136,4 +138,43 @@ String formatTripDistanceDuration(
   return approx
       ? l10n.tripDistanceDurationApprox(km, min)
       : l10n.tripDistanceDuration(km, min);
+}
+
+/// Formats a persisted [Job]'s road/estimate distance and ETA when present, or
+/// returns null on legacy or unpriced jobs (hiding the label).
+String? formatJobDistanceDuration(AppLocalizations l10n, Job job) {
+  final km = job.distanceKm;
+  final minutes = job.durationMin;
+  if (km == null || minutes == null) return null;
+  return formatTripDistanceDuration(
+    l10n,
+    km,
+    minutes,
+    approx: job.distanceSource?.trim().toLowerCase() == 'estimate',
+  );
+}
+
+/// Compact row displaying formatted distance and ETA across booking,
+/// courier, and customer order screens.
+class TripDistanceEtaRow extends StatelessWidget {
+  const TripDistanceEtaRow({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = QdColors.of(context);
+    return Row(
+      children: [
+        Icon(Icons.route_outlined, size: 16, color: c.textSecondary),
+        const SizedBox(width: QdSpace.x2),
+        Expanded(
+          child: Text(
+            text,
+            style: QdText.secondary.copyWith(color: c.textPrimary),
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
 import '../../core/error_messages.dart';
+import '../../core/pricing/trip_quote.dart';
 import '../../l10n/l10n.dart';
 import '../../models/job.dart';
 import '../../ui/qd_ui.dart';
@@ -160,6 +161,14 @@ class _CourierOfferPageState extends State<CourierOfferPage> {
                         ? l10n.qdDropoff
                         : l10n.courDropoffTrip(kmLabel(l10n, trip)),
                   ),
+                  if (formatJobDistanceDuration(l10n, job)
+                      case final distanceEta?) ...[
+                    const SizedBox(height: QdSpace.x3),
+                    TripDistanceEtaRow(
+                      key: const Key('courier_offer_distance_eta'),
+                      text: distanceEta,
+                    ),
+                  ],
                   if (job.packageDetails != null) ...[
                     const SizedBox(height: QdSpace.x4),
                     CourierPackageLine(job: job),

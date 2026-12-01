@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/pricing/trip_quote.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/job.dart';
 import '../../../providers/marketplace_provider.dart';
@@ -218,6 +219,15 @@ class OrderRouteCard extends StatelessWidget {
             pickupCaption: l10n.ordPickupFrom,
             dropoffCaption: l10n.ordDeliverTo,
           ),
+          if (formatJobDistanceDuration(l10n, job) case final distanceEta?) ...[
+            const SizedBox(height: QdSpace.x3),
+            Container(height: 1, color: c.border),
+            const SizedBox(height: 10),
+            TripDistanceEtaRow(
+              key: const Key('ord_distance_eta'),
+              text: distanceEta,
+            ),
+          ],
           if (JobRecipientPackageRows.hasAny(job)) ...[
             const SizedBox(height: QdSpace.x3),
             Container(height: 1, color: c.border),

@@ -236,6 +236,9 @@ class Job {
   /// Customer view only, while the job is active (ADR-0028 §2.6).
   final String? courierPhone;
   final JobDistanceReview? distanceReview;
+  final double? distanceKm;
+  final int? durationMin;
+  final String? distanceSource;
 
   Job({
     required this.id,
@@ -270,6 +273,9 @@ class Job {
     this.packageDetails,
     this.courierPhone,
     this.distanceReview,
+    this.distanceKm,
+    this.durationMin,
+    this.distanceSource,
   });
 
   factory Job.fromJson(Map<String, dynamic> json) {
@@ -325,6 +331,15 @@ class Job {
       packageDetails: JobPackageDetails.fromJson(json['package_details']),
       courierPhone: _optionalText(json['courier_phone']),
       distanceReview: JobDistanceReview.fromJson(json['distance_review']),
+      distanceKm: switch (json['distance_km']) {
+        final num km => km.toDouble(),
+        _ => null,
+      },
+      durationMin: switch (json['duration_min']) {
+        final num minutes => minutes.toInt(),
+        _ => null,
+      },
+      distanceSource: _optionalText(json['distance_source']),
     );
   }
 

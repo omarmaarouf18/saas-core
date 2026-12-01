@@ -622,23 +622,14 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
         children: [
           Padding(
             padding: const EdgeInsets.only(bottom: QdSpace.x2),
-            child: Row(
+            child: TripDistanceEtaRow(
               key: const Key('cust_book_distance_eta'),
-              children: [
-                Icon(Icons.route_outlined, size: 16, color: c.textSecondary),
-                const SizedBox(width: QdSpace.x2),
-                Expanded(
-                  child: Text(
-                    formatTripDistanceDuration(
-                      l10n,
-                      quote.distanceKm,
-                      quote.durationMin,
-                      approx: quote.isEstimate,
-                    ),
-                    style: QdText.secondary.copyWith(color: c.textPrimary),
-                  ),
-                ),
-              ],
+              text: formatTripDistanceDuration(
+                l10n,
+                quote.distanceKm,
+                quote.durationMin,
+                approx: quote.isEstimate,
+              ),
             ),
           ),
           QdPriceBreakdown(
