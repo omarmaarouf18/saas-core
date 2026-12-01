@@ -18,6 +18,15 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Require Maps API key
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          if [ -z "${MAPS_API_KEY:-}" ]; then
+            echo '::error::MAPS_API_KEY secret is not set; release builds would show "Map unavailable"'
+            exit 1
+          fi
+
       - name: Set up Java JDK
         uses: actions/setup-java@v4
         with:
@@ -86,6 +95,7 @@ jobs:
       - name: Build Release APKs (3 apps, universal + one per ABI)
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
           set -euo pipefail
           OUT=build/app/outputs/flutter-apk
@@ -96,6 +106,7 @@ jobs:
               --build-number=${{ github.run_number }}
               --dart-define=APP_CLIENT="$CLIENT"
               --dart-define=API_BASE_URL="${API_BASE_URL}"
+              --dart-define=MAPS_API_KEY="${MAPS_API_KEY}"
               --dart-define=APP_VERSION="${{ steps.vars.outputs.full_version }}")
             flutter build apk --release "${DEFINES[@]}"
             cp "$OUT/app-$CLIENT-release.apk" "dist/${NAME[$CLIENT]}.apk"
