@@ -192,6 +192,37 @@ class _MapUnavailableView extends StatelessWidget {
   }
 }
 
+/// Resolves the normalized accessibility label exposed via native marker
+/// metadata (`InfoWindow.title`) so [_GoogleMapHost] and test fakes stay
+/// aligned.
+@visibleForTesting
+String? resolveAppMarkerAccessibilityLabel(AppMapMarker marker) {
+  final label = marker.semanticLabel?.trim();
+  if (label == null || label.isEmpty) return null;
+  return label;
+}
+
+/// Builds the [gmf.Marker] passed to `google_maps_flutter`. Shared with the
+/// widget-test fake so native marker properties (`infoWindow.title`,
+/// `consumeTapEvents`, `onTap`) cannot drift silently from widget tests.
+@visibleForTesting
+gmf.Marker buildGoogleMapMarker(
+  AppMapMarker marker,
+  gmf.BitmapDescriptor icon,
+) {
+  final title = resolveAppMarkerAccessibilityLabel(marker);
+  return gmf.Marker(
+    markerId: gmf.MarkerId(marker.id),
+    position: gmf.LatLng(marker.position.latitude, marker.position.longitude),
+    anchor: marker.anchor,
+    consumeTapEvents: marker.onTap != null,
+    infoWindow:
+        title == null ? gmf.InfoWindow.noText : gmf.InfoWindow(title: title),
+    onTap: marker.onTap,
+    icon: icon,
+  );
+}
+
 class _GoogleMapHost extends StatefulWidget {
   const _GoogleMapHost({required this.config, required this.controller});
 
@@ -303,13 +334,9 @@ class _GoogleMapHostState extends State<_GoogleMapHost>
 
     final markers = {
       for (final m in widget.config.markers)
-        gmf.Marker(
-          markerId: gmf.MarkerId(m.id),
-          position: _toGmf(m.position),
-          anchor: m.anchor,
-          consumeTapEvents: m.onTap != null,
-          onTap: m.onTap,
-          icon: _iconCache.resolve(
+        buildGoogleMapMarker(
+          m,
+          _iconCache.resolve(
             m.icon,
             c,
             onReady: () {

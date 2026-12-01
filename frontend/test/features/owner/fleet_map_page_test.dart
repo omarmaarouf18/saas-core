@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/maps/app_map.dart';
 import 'package:frontend/features/owner/fleet_map_page.dart';
 import 'package:frontend/features/owner/owner_rules.dart';
 
@@ -263,6 +264,47 @@ void main() {
       expect(find.byKey(const Key('own_fleet_marker_emp-1')), findsOneWidget);
       expect(find.byKey(const Key('own_fleet_marker_emp-2')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'fleet markers expose TalkBack semantics and move on live updates',
+        (tester) async {
+      usePhone(tester);
+      final deps = fleetDeps();
+      await pumpMap(tester, deps);
+
+      final s1 =
+          tester.getSemantics(find.byKey(const Key('own_fleet_marker_emp-1')));
+      final s2 =
+          tester.getSemantics(find.byKey(const Key('own_fleet_marker_emp-2')));
+      expect(s1.label, 'Karim, On a job');
+      expect(s2.label, 'Sara, Free');
+
+      final initialPos =
+          find.byType(FakeAppMap).evaluate().single.widget as FakeAppMap;
+      expect(
+        initialPos.config.markers.firstWhere((m) => m.id == 'emp-1').position,
+        const AppLatLng(30.05, 31.24),
+      );
+
+      // Simulate live location push moving emp-1 and emp-2.
+      deps.map.markersList = [
+        courierAt('emp-1', jobId: 'b7c1d2e3f4a5', lat: 30.08, lon: 31.29),
+        courierAt('emp-2', lat: 30.02, lon: 31.20),
+      ];
+      deps.map.notifyListeners();
+      await tester.pump();
+
+      final updatedMap =
+          find.byType(FakeAppMap).evaluate().single.widget as FakeAppMap;
+      expect(
+        updatedMap.config.markers.firstWhere((m) => m.id == 'emp-1').position,
+        const AppLatLng(30.08, 31.29),
+      );
+      expect(
+        updatedMap.config.markers.firstWhere((m) => m.id == 'emp-2').position,
+        const AppLatLng(30.02, 31.20),
+      );
     });
   });
 }

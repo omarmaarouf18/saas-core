@@ -7,6 +7,7 @@ import 'package:frontend/core/maps/map_marker_renderer.dart';
 import 'package:frontend/core/maps/waddify_map_style.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:frontend/ui/qd_ui.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gmf;
 
 import '../../helpers/fake_app_map.dart';
 
@@ -146,5 +147,36 @@ void main() {
     await tester.pump();
     expect(controller.center!.latitude, closeTo(30.05, 0.01));
     expect(controller.center!.longitude, closeTo(31.05, 0.01));
+  });
+
+  test(
+      'buildGoogleMapMarker exposes semanticLabel via infoWindow and consumes taps',
+      () {
+    var tapped = 0;
+    final withLabel = buildGoogleMapMarker(
+      AppMapMarker(
+        id: 'emp-1',
+        position: const AppLatLng(30.05, 31.23),
+        icon: AppMarkerIcon.fleetCourier(initial: 'K', onJob: true),
+        semanticLabel: 'Karim, On a job',
+        onTap: () => tapped++,
+      ),
+      gmf.BitmapDescriptor.defaultMarker,
+    );
+    expect(withLabel.infoWindow.title, 'Karim, On a job');
+    expect(withLabel.consumeTapEvents, isTrue);
+    withLabel.onTap?.call();
+    expect(tapped, 1);
+
+    final unlabeled = buildGoogleMapMarker(
+      const AppMapMarker(
+        id: 'pickup',
+        position: AppLatLng(30.05, 31.23),
+        icon: AppMarkerIcon.pickupRing(),
+      ),
+      gmf.BitmapDescriptor.defaultMarker,
+    );
+    expect(unlabeled.infoWindow, gmf.InfoWindow.noText);
+    expect(unlabeled.consumeTapEvents, isFalse);
   });
 }
