@@ -78,6 +78,8 @@ void main() {
     final deps = CustomerTestDeps();
     await _pumpBooking(tester, deps);
     await _chooseDropoff(tester, note: 'Tower B');
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pumpAndSettle();
     expect(find.text('Tower B'), findsOneWidget);
     expect(find.text('Order now'), findsOneWidget);
     expect(_submit(tester).onPressed, isNotNull);

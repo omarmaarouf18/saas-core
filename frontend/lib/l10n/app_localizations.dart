@@ -1034,10 +1034,10 @@ abstract class AppLocalizations {
   /// **'Choose the drop-off place to see the estimate.'**
   String get custPriceNeedsDropoff;
 
-  /// FE-CUST-1 redesigned customer screens.
+  /// ROAD-DISTANCE: footnote under the server quote breakdown on booking_page.
   ///
   /// In en, this message translates to:
-  /// **'This is an estimate by straight-line distance. The price can change if the courier offers another price and you accept it.'**
+  /// **'Calculated by the road distance. For rides, the price may change only if a price offer is accepted.'**
   String get custPriceDisclaimer;
 
   /// FE-CUST-1 redesigned customer screens.
@@ -6979,6 +6979,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Address suggestions unavailable — you can type it manually.'**
   String get geoFallbackManual;
+
+  /// ROAD-DISTANCE: road distance and duration display, e.g. 12.4 km · 25 min.
+  ///
+  /// In en, this message translates to:
+  /// **'{km} km · {minutes} min'**
+  String tripDistanceDuration(String km, String minutes);
+
+  /// ROAD-DISTANCE: estimated distance and duration display when distance_source is estimate.
+  ///
+  /// In en, this message translates to:
+  /// **'{km} km · {minutes} min · approx.'**
+  String tripDistanceDurationApprox(String km, String minutes);
+
+  /// ROAD-DISTANCE: small non-blocking hint while POST /users/jobs/quote is in flight.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculating road distance...'**
+  String get custQuoteLoading;
+
+  /// ROAD-DISTANCE: footnote when quote fails and client falls back to straight-line estimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.'**
+  String get custPriceApproxDisclaimer;
+
+  /// ROAD-DISTANCE: label for the distance & ETA line on booking and order views.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip distance'**
+  String get custDistanceLabel;
 }
 
 class _AppLocalizationsDelegate

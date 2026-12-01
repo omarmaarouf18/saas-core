@@ -156,7 +156,7 @@
   "custDistanceLine": "{km} كم × {rate}",
   "custEstimate": "المتوقع",
   "custPriceNeedsDropoff": "اختار مكان التسليم عشان نحسب السعر.",
-  "custPriceDisclaimer": "ده تقدير بالمسافة المباشرة. السعر ممكن يتغير لو المندوب عرض سعر تاني ووافقت عليه.",
+  "custPriceDisclaimer": "السعر محسوب على مسافة الطريق. في المشاوير السعر ممكن يتغير بس لو اتقبل عرض سعر تاني.",
   "custPayCash": "كاش للمندوب",
   "custPayOnlineSoon": "الدفع الإلكتروني قريب",
   "custChooseDropoffFirst": "اختار مكان التسليم الأول",
@@ -1236,5 +1236,10 @@
   "mapUnavailableBody": "تقدر تكمّل استخدام باقي الشاشة عادي.",
   "geoSearching": "بندوّر على العنوان...",
   "geoFindingAddress": "بنحدد العنوان...",
-  "geoFallbackManual": "اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي."
+  "geoFallbackManual": "اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.",
+  "tripDistanceDuration": "{km} كم · {minutes} دقيقة",
+  "tripDistanceDurationApprox": "{km} كم · {minutes} دقيقة · تقريباً",
+  "custQuoteLoading": "بنحسب مسافة الطريق...",
+  "custPriceApproxDisclaimer": "ده تقدير تقريبي بالمسافة المباشرة — مسافة الطريق مش متاحة دلوقتي. السعر النهائي بيتحسب على مسافة الطريق وقت الحجز.",
+  "custDistanceLabel": "مسافة المشوار"
 }

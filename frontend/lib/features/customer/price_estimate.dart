@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/marketplace_service.dart';
 
-/// Client-side trip price estimate, the formula the old booking dialog used:
+/// Offline/failure fallback trip price estimate using straight-line distance:
 /// (tenant base price, or the service base price when the tenant has none)
-/// + straight-line km × tenant price per km, rounded to piasters. The server
-/// prices the job itself; this is only shown as "about X".
+/// + straight-line km × tenant price per km, rounded to piasters.
+///
+/// The booking page prefers the server quote (`POST /users/jobs/quote`, based on
+/// road distance) and uses this helper only when the quote request fails or is
+/// unavailable offline.
 @immutable
 class PriceEstimate {
   const PriceEstimate({

@@ -427,9 +427,9 @@
   "@custPriceNeedsDropoff": {
     "description": "FE-CUST-1 redesigned customer screens."
   },
-  "custPriceDisclaimer": "This is an estimate by straight-line distance. The price can change if the courier offers another price and you accept it.",
+  "custPriceDisclaimer": "Calculated by the road distance. For rides, the price may change only if a price offer is accepted.",
   "@custPriceDisclaimer": {
-    "description": "FE-CUST-1 redesigned customer screens."
+    "description": "ROAD-DISTANCE: footnote under the server quote breakdown on booking_page."
   },
   "custPayCash": "Cash to the courier",
   "@custPayCash": {
@@ -5128,5 +5128,41 @@
   "geoFallbackManual": "Address suggestions unavailable — you can type it manually.",
   "@geoFallbackManual": {
     "description": "ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited."
+  },
+  "tripDistanceDuration": "{km} km · {minutes} min",
+  "@tripDistanceDuration": {
+    "description": "ROAD-DISTANCE: road distance and duration display, e.g. 12.4 km · 25 min.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "tripDistanceDurationApprox": "{km} km · {minutes} min · approx.",
+  "@tripDistanceDurationApprox": {
+    "description": "ROAD-DISTANCE: estimated distance and duration display when distance_source is estimate.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "custQuoteLoading": "Calculating road distance...",
+  "@custQuoteLoading": {
+    "description": "ROAD-DISTANCE: small non-blocking hint while POST /users/jobs/quote is in flight."
+  },
+  "custPriceApproxDisclaimer": "Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.",
+  "@custPriceApproxDisclaimer": {
+    "description": "ROAD-DISTANCE: footnote when quote fails and client falls back to straight-line estimate."
+  },
+  "custDistanceLabel": "Trip distance",
+  "@custDistanceLabel": {
+    "description": "ROAD-DISTANCE: label for the distance & ETA line on booking and order views."
   }
 }
