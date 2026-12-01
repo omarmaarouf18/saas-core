@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/pricing/trip_quote.dart';
 import '../../l10n/l10n.dart';
 import '../../models/marketplace_service.dart';
 import '../../providers/auth_provider.dart';
@@ -35,10 +36,14 @@ class CustomerBookingPage extends StatefulWidget {
     super.key,
     required this.service,
     required this.pickup,
+    this.quoteService,
+    this.quoteDebounce = const Duration(milliseconds: 600),
   });
 
   final MarketplaceService service;
   final PickedPlace pickup;
+  final TripQuoteService? quoteService;
+  final Duration quoteDebounce;
 
   static Future<void> open(BuildContext context,
           {required MarketplaceService service, required PickedPlace pickup}) =>
@@ -66,10 +71,19 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
   final _packageNotes = TextEditingController();
   Map<BookingField, BookingError> _fieldErrors = const {};
 
+  Timer? _quoteTimer;
+  int _quoteSeq = 0;
+  bool _quoteInFlight = false;
+  bool _quoteQueued = false;
+  bool _quoteLoading = false;
+  bool _quoteFailed = false;
+  TripQuote? _quote;
+
   bool get _withPackage => packageApplies(widget.service.category);
 
   @override
   void dispose() {
+    _quoteTimer?.cancel();
     _recipientName.dispose();
     _recipientPhone.dispose();
     _recipientNotes.dispose();
@@ -134,7 +148,83 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
       } else {
         _dropoff = picked;
       }
+      _quote = null;
+      _quoteFailed = false;
     });
+    if (_dropoff != null) {
+      _scheduleQuote();
+    }
+  }
+
+  void _scheduleQuote() {
+    _quoteTimer?.cancel();
+    final dropoff = _dropoff;
+    if (dropoff == null || widget.service.id.trim().isEmpty) return;
+    final seq = ++_quoteSeq;
+    _quoteTimer = Timer(widget.quoteDebounce, () => _runQuote(seq));
+  }
+
+  Future<void> _runQuote(int seq) async {
+    if (!mounted || seq != _quoteSeq) return;
+    final dropoff = _dropoff;
+    if (dropoff == null) return;
+
+    final service = widget.quoteService ??
+        resolveTripQuoteService(context, context.read<MarketplaceProvider>());
+    if (service == null) {
+      setState(() {
+        _quoteLoading = false;
+        _quoteFailed = true;
+        _quote = null;
+      });
+      return;
+    }
+
+    if (_quoteInFlight) {
+      _quoteQueued = true;
+      setState(() => _quoteLoading = true);
+      return;
+    }
+
+    _quoteInFlight = true;
+    _quoteQueued = false;
+    setState(() {
+      _quoteLoading = true;
+      _quoteFailed = false;
+    });
+
+    try {
+      final result = await service.quote(
+        serviceId: widget.service.id,
+        fromLat: _pickup.latitude,
+        fromLng: _pickup.longitude,
+        toLat: dropoff.latitude,
+        toLng: dropoff.longitude,
+      );
+      if (!mounted) return;
+      if (seq == _quoteSeq) {
+        setState(() {
+          _quote = result;
+          _quoteFailed = false;
+          _quoteLoading = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      if (seq == _quoteSeq) {
+        setState(() {
+          _quote = null;
+          _quoteFailed = true;
+          _quoteLoading = false;
+        });
+      }
+    } finally {
+      _quoteInFlight = false;
+      if (mounted && _quoteQueued) {
+        _quoteQueued = false;
+        unawaited(_runQuote(_quoteSeq));
+      }
+    }
   }
 
   Future<void> _submit() async {
@@ -428,37 +518,26 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
               header: true,
               child: Text(l10n.custPriceTitle, style: sectionTitle)),
           const SizedBox(height: QdSpace.x2),
-          estimate == null
-              ? QdPriceBreakdown(
-                  key: const Key('cust_book_price'),
-                  lines: [
-                    QdPriceLine(
-                        label: l10n.custBaseFare,
-                        value: formatMoney(l10n, baseFareOf(service))),
-                    QdPriceLine(
-                        label: l10n.custPerKm,
-                        value: formatMoney(l10n, service.tenantPricePerKM)),
-                  ],
-                  note: l10n.custPriceNeedsDropoff,
-                )
-              : QdPriceBreakdown(
-                  key: const Key('cust_book_price'),
-                  lines: [
-                    QdPriceLine(
-                        label: l10n.custBaseFare,
-                        value: formatMoney(l10n, estimate.base)),
-                    QdPriceLine(
-                      label: l10n.custDistanceLine(
-                          formatKm(estimate.distanceKm),
-                          formatMoney(l10n, estimate.ratePerKm)),
-                      value: formatMoney(l10n, estimate.distanceCost),
-                    ),
-                  ],
-                  totalLabel: l10n.custEstimate,
-                  totalValue:
-                      l10n.custAboutAmount(formatMoney(l10n, estimate.total)),
-                  note: l10n.custPriceDisclaimer,
+          if (_quoteLoading) ...[
+            Row(
+              key: const Key('cust_book_quote_loading'),
+              children: [
+                SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: c.textSecondary),
                 ),
+                const SizedBox(width: QdSpace.x2),
+                Expanded(
+                  child: Text(l10n.custQuoteLoading,
+                      style: QdText.caption.copyWith(color: c.textSecondary)),
+                ),
+              ],
+            ),
+            const SizedBox(height: QdSpace.x2),
+          ],
+          _buildPriceBreakdown(l10n, c, service, estimate),
           const SizedBox(height: QdSpace.x5),
           QdCard(
             key: const Key('cust_book_payment'),
@@ -524,6 +603,86 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPriceBreakdown(
+    AppLocalizations l10n,
+    QdColors c,
+    MarketplaceService service,
+    PriceEstimate? estimate,
+  ) {
+    final quote = _quote;
+    if (quote != null) {
+      final base = baseFareOf(service);
+      final distanceCost =
+          (quote.price - base) < 0 ? 0.0 : (quote.price - base);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: QdSpace.x2),
+            child: TripDistanceEtaRow(
+              key: const Key('cust_book_distance_eta'),
+              text: formatTripDistanceDuration(
+                l10n,
+                quote.distanceKm,
+                quote.durationMin,
+                approx: quote.isEstimate,
+              ),
+            ),
+          ),
+          QdPriceBreakdown(
+            key: const Key('cust_book_price'),
+            lines: [
+              QdPriceLine(
+                  label: l10n.custBaseFare, value: formatMoney(l10n, base)),
+              QdPriceLine(
+                label: l10n.custDistanceLine(formatKm(quote.distanceKm),
+                    formatMoney(l10n, service.tenantPricePerKM)),
+                value: formatMoney(l10n, distanceCost),
+              ),
+            ],
+            totalLabel:
+                quote.isEstimate ? l10n.custEstimate : l10n.custPriceTitle,
+            totalValue: quote.isEstimate
+                ? l10n.custAboutAmount(formatMoney(l10n, quote.price))
+                : formatMoney(l10n, quote.price),
+            note: l10n.custPriceDisclaimer,
+          ),
+        ],
+      );
+    }
+    if (estimate == null) {
+      return QdPriceBreakdown(
+        key: const Key('cust_book_price'),
+        lines: [
+          QdPriceLine(
+              label: l10n.custBaseFare,
+              value: formatMoney(l10n, baseFareOf(service))),
+          QdPriceLine(
+              label: l10n.custPerKm,
+              value: formatMoney(l10n, service.tenantPricePerKM)),
+        ],
+        note: l10n.custPriceNeedsDropoff,
+      );
+    }
+    return QdPriceBreakdown(
+      key: const Key('cust_book_price'),
+      lines: [
+        QdPriceLine(
+            label: l10n.custBaseFare, value: formatMoney(l10n, estimate.base)),
+        QdPriceLine(
+          label: l10n.custDistanceLine(formatKm(estimate.distanceKm),
+              formatMoney(l10n, estimate.ratePerKm)),
+          value: formatMoney(l10n, estimate.distanceCost),
+        ),
+      ],
+      totalLabel: l10n.custEstimate,
+      totalValue: l10n.custAboutAmount(formatMoney(l10n, estimate.total)),
+      note: _quoteFailed
+          ? l10n.custPriceApproxDisclaimer
+          : l10n.custPriceDisclaimer,
     );
   }
 }

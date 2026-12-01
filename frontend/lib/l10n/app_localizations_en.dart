@@ -524,7 +524,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get custPriceDisclaimer =>
-      'This is an estimate by straight-line distance. The price can change if the courier offers another price and you accept it.';
+      'Calculated by the road distance. For rides, the price may change only if a price offer is accepted.';
 
   @override
   String get custPayCash => 'Cash to the courier';
@@ -3939,4 +3939,24 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get geoFallbackManual =>
       'Address suggestions unavailable — you can type it manually.';
+
+  @override
+  String tripDistanceDuration(String km, String minutes) {
+    return '$km km · $minutes min';
+  }
+
+  @override
+  String tripDistanceDurationApprox(String km, String minutes) {
+    return '$km km · $minutes min · approx.';
+  }
+
+  @override
+  String get custQuoteLoading => 'Calculating road distance...';
+
+  @override
+  String get custPriceApproxDisclaimer =>
+      'Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.';
+
+  @override
+  String get custDistanceLabel => 'Trip distance';
 }

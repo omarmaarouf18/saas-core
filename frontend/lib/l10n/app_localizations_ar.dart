@@ -520,7 +520,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get custPriceDisclaimer =>
-      'ده تقدير بالمسافة المباشرة. السعر ممكن يتغير لو المندوب عرض سعر تاني ووافقت عليه.';
+      'السعر محسوب على مسافة الطريق. في المشاوير السعر ممكن يتغير بس لو اتقبل عرض سعر تاني.';
 
   @override
   String get custPayCash => 'كاش للمندوب';
@@ -3883,4 +3883,24 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get geoFallbackManual =>
       'اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.';
+
+  @override
+  String tripDistanceDuration(String km, String minutes) {
+    return '$km كم · $minutes دقيقة';
+  }
+
+  @override
+  String tripDistanceDurationApprox(String km, String minutes) {
+    return '$km كم · $minutes دقيقة · تقريباً';
+  }
+
+  @override
+  String get custQuoteLoading => 'بنحسب مسافة الطريق...';
+
+  @override
+  String get custPriceApproxDisclaimer =>
+      'ده تقدير تقريبي بالمسافة المباشرة — مسافة الطريق مش متاحة دلوقتي. السعر النهائي بيتحسب على مسافة الطريق وقت الحجز.';
+
+  @override
+  String get custDistanceLabel => 'مسافة المشوار';
 }

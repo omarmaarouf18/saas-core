@@ -460,3 +460,74 @@ func TestMongoDB_EnsureSeedData_OptIn(t *testing.T) {
 		t.Errorf("expected platform config to exist in s2 with SEED_DEMO_DATA, got %+v", cfg2)
 	}
 }
+
+func TestMongoDB_AcceptJobOffer_PersistsRoadDistanceAndSingleWinner(t *testing.T) {
+	s, cleanup := setupTestMongoDB(t)
+	if s == nil {
+		return
+	}
+	defer cleanup()
+
+	ctx := context.Background()
+	now := time.Now().UTC()
+	exp := now.Add(60 * time.Second)
+	jobID := "job-store-accept-distance-1"
+	if err := s.CreateJob(ctx, &models.Job{
+		ID:                       jobID,
+		OwnerID:                  "owner-store-1",
+		UserID:                   "cust-store-1",
+		ServiceID:                "svc-store-1",
+		Status:                   models.JobStatusPendingDispatch,
+		PaymentMethod:            "cod",
+		CurrentOfferedEmployeeID: "emp-1",
+		OfferExpiresAt:           &exp,
+		OfferedEmployeeIDs:       []string{"emp-1"},
+		Location:                 models.Location{Latitude: 30.0444, Longitude: 31.2357},
+		Destination:              models.Location{Latitude: 30.0600, Longitude: 31.2200},
+		CreatedAt:                now,
+		UpdatedAt:                now,
+	}); err != nil {
+		t.Fatalf("CreateJob: %v", err)
+	}
+
+	empLoc := &models.Location{Latitude: 30.045, Longitude: 31.236}
+	hist := models.JobStatusHistoryEntry{
+		Status:    models.JobStatusActive,
+		SubStatus: models.SubStatusHeadingToPickup,
+		At:        now,
+		ActorRole: models.ActorRoleEmployee,
+		ActorID:   "emp-1",
+	}
+
+	// First accept wins and persists distance_km, duration_min, distance_source.
+	if err := s.AcceptJobOffer(ctx, jobID, "emp-1", models.JobStatusActive, 12.4, 12.4, 25, models.DistanceSourceRoad, empLoc, nil, 0, 7, hist); err != nil {
+		t.Fatalf("first AcceptJobOffer failed: %v", err)
+	}
+
+	got := s.GetJob(ctx, jobID)
+	if got == nil {
+		t.Fatalf("GetJob returned nil")
+	}
+	if got.BookedDistance != 12.4 {
+		t.Errorf("BookedDistance = %v, want 12.4", got.BookedDistance)
+	}
+	if got.DistanceKM == nil || *got.DistanceKM != 12.4 {
+		t.Errorf("DistanceKM = %v, want 12.4", got.DistanceKM)
+	}
+	if got.DurationMin == nil || *got.DurationMin != 25 {
+		t.Errorf("DurationMin = %v, want 25", got.DurationMin)
+	}
+	if got.DistanceSource != models.DistanceSourceRoad {
+		t.Errorf("DistanceSource = %q, want %q", got.DistanceSource, models.DistanceSourceRoad)
+	}
+
+	// Second concurrent/duplicate accept loses with job_state_changed (ADR-0009 CAS unchanged).
+	err := s.AcceptJobOffer(ctx, jobID, "emp-1", models.JobStatusActive, 99.0, 99.0, 99, models.DistanceSourceEstimate, empLoc, nil, 0, 7, hist)
+	if err == nil {
+		t.Fatalf("expected second AcceptJobOffer to fail, got nil")
+	}
+	gotAfter := s.GetJob(ctx, jobID)
+	if gotAfter.DistanceKM == nil || *gotAfter.DistanceKM != 12.4 || gotAfter.DistanceSource != models.DistanceSourceRoad {
+		t.Errorf("second accept mutated job fields: %+v", gotAfter)
+	}
+}

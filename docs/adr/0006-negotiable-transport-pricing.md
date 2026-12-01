@@ -131,3 +131,28 @@ converges onto the respond panel with an explicit raced notice. The
 customer side needed no changes: `job_status_screen.dart` already renders
 `ProposedBy == "employee"` as the waiting case with the driver/employee
 role label.
+
+---
+
+## Road Distance Pricing & Server Quote (implementation note, 2026-12-01)
+
+To align `P_system` and its $[0.5, 1.5] \times P_{system}$ negotiation bounds with
+actual driving routes across all categories (including `transport`), the
+distance input in `P_system = TenantBasePrice + Distance × TenantPricePerKM`
+was updated from straight-line Haversine distance to the Google Routes API
+(`DRIVE`, `TRAFFIC_UNAWARE`, 2 s timeout, no caching) via the shared
+`priceTrip` helper in `services/user-service/internal/handlers/trip_pricing.go`.
+
+When the Routes API key is unset, the upstream request fails, or it times out,
+`priceTrip` falls back cleanly to `straight_line × 1.3` (`distance_source =
+"estimate"`) so pricing and booking are never blocked. Each priced `Job` locks
+and records `distance_km`, `duration_min`, and `distance_source` (`"road"` or
+`"estimate"`) at its existing pricing point — `TrackJob` for direct
+assignment, and `AcceptJobOffer` for cascade dispatch (leaving cascade dispatch
+pre-acceptance `booked_distance == 0` and `locked_escrow_amount == 0`).
+
+Customer pre-booking previews now call `POST /users/jobs/quote`, which invokes
+the same `priceTrip` function (returning `price`, `distance_km`, `duration_min`,
+`distance_source`, plus `suggested_price`, `min_price`, and `max_price` for
+transport) with zero persistence or server/client caching. Booking and cascade
+acceptance still recompute and lock the authoritative price via `priceTrip`.

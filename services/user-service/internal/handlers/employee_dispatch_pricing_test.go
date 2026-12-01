@@ -16,6 +16,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/project/shared/infra/jwtutil"
 	"github.com/project/user-service/internal/config"
+	"github.com/project/user-service/internal/geo"
 	"github.com/project/user-service/internal/models"
 	"github.com/project/user-service/internal/store"
 	"github.com/redis/go-redis/v9"
@@ -525,10 +526,20 @@ func TestPricing_EmployeeLocationVsBusinessAddress_EndToEnd(t *testing.T) {
 	})
 
 	// 2. Customer pickup location: Giza (30.0131, 31.2089)
-	// Destination: Heliopolis / Airport (30.1114, 31.3995) -> ~21.26 km actual trip
+	// Destination: Heliopolis / Airport (30.1114, 31.3995) -> 27.80 km road distance
+	routesSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"routes": []map[string]any{
+				{"distanceMeters": 27800, "duration": "1920s"},
+			},
+		})
+	}))
+	defer routesSrv.Close()
+	u.SetGeoClient(geo.NewClient(geo.Config{APIKey: "test-routes-key", RoutesBaseURL: routesSrv.URL}))
+
 	customerLoc := models.Location{Latitude: 30.0131, Longitude: 31.2089}
 	destinationLoc := models.Location{Latitude: 30.1114, Longitude: 31.3995}
-	actualTripDistance := haversineKm(customerLoc.Latitude, customerLoc.Longitude, destinationLoc.Latitude, destinationLoc.Longitude)
+	actualTripDistance := 27.8
 	expectedTripPrice := math.Round((50.0+(actualTripDistance*2.0))*100) / 100
 
 	// 3. Assigned courier is actually located far away in Alexandria (31.2001, 29.9187)

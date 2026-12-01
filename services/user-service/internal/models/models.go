@@ -336,6 +336,12 @@ func SanitizeAddressText(s string) string {
 	return string(clean)
 }
 
+// DistanceSource values stored on Job and returned by quote (ROAD-DISTANCE).
+const (
+	DistanceSourceRoad     = "road"
+	DistanceSourceEstimate = "estimate"
+)
+
 // Job represents a trackable unit of work linking an owner, employee, and service.
 type Job struct {
 	ID                       string     `json:"id"                            bson:"_id"`
@@ -360,6 +366,9 @@ type Job struct {
 	AgreedPrice              *float64   `json:"agreed_price,omitempty"              bson:"agreed_price,omitempty"`
 	PriceProposalExpiresAt   *time.Time `json:"price_proposal_expires_at,omitempty" bson:"price_proposal_expires_at,omitempty"`
 	BookedDistance           float64    `json:"booked_distance,omitempty"            bson:"booked_distance,omitempty"`
+	DistanceKM               *float64   `json:"distance_km,omitempty"                bson:"distance_km,omitempty"`
+	DurationMin              *int       `json:"duration_min,omitempty"               bson:"duration_min,omitempty"`
+	DistanceSource           string     `json:"distance_source,omitempty"            bson:"distance_source,omitempty"`
 	AssignedEmployeeLocation *Location  `json:"assigned_employee_location,omitempty" bson:"assigned_employee_location,omitempty"`
 	CurrentOfferedEmployeeID string     `json:"current_offered_employee_id,omitempty" bson:"current_offered_employee_id,omitempty"`
 	OfferExpiresAt           *time.Time `json:"offer_expires_at,omitempty"            bson:"offer_expires_at,omitempty"`
@@ -464,6 +473,9 @@ type OwnerJobResponse struct {
 	SubStatus                string                  `json:"sub_status,omitempty"`
 	StatusHistory            []JobStatusHistoryEntry `json:"status_history,omitempty"`
 	EstimatedDurationMinutes *int                    `json:"estimated_duration_minutes,omitempty"`
+	DistanceKM               *float64                `json:"distance_km,omitempty"`
+	DurationMin              *int                    `json:"duration_min,omitempty"`
+	DistanceSource           string                  `json:"distance_source,omitempty"`
 	CourierPhone             string                  `json:"courier_phone,omitempty"`
 	CustomerName             string                  `json:"customer_name,omitempty"`
 }
@@ -509,6 +521,9 @@ func NewOwnerJobResponse(j *Job) OwnerJobResponse {
 		SubStatus:                 v2SubStatusForDTO(j),
 		StatusHistory:             j.StatusHistory,
 		EstimatedDurationMinutes:  j.EstimatedDurationMinutes,
+		DistanceKM:                j.DistanceKM,
+		DurationMin:               j.DurationMin,
+		DistanceSource:            j.DistanceSource,
 	}
 }
 
@@ -539,6 +554,9 @@ type CustomerJobResponse struct {
 	SubStatus                string                  `json:"sub_status,omitempty"`
 	StatusHistory            []JobStatusHistoryEntry `json:"status_history,omitempty"`
 	EstimatedDurationMinutes *int                    `json:"estimated_duration_minutes,omitempty"`
+	DistanceKM               *float64                `json:"distance_km,omitempty"`
+	DurationMin              *int                    `json:"duration_min,omitempty"`
+	DistanceSource           string                  `json:"distance_source,omitempty"`
 	CourierPhone             string                  `json:"courier_phone,omitempty"`
 }
 
@@ -569,6 +587,9 @@ func NewCustomerJobResponse(j *Job) CustomerJobResponse {
 		SubStatus:                v2SubStatusForDTO(j),
 		StatusHistory:            SanitizeStatusHistoryForParticipant(j.StatusHistory),
 		EstimatedDurationMinutes: j.EstimatedDurationMinutes,
+		DistanceKM:               j.DistanceKM,
+		DurationMin:              j.DurationMin,
+		DistanceSource:           j.DistanceSource,
 	}
 }
 
@@ -609,6 +630,9 @@ type EmployeeJobResponse struct {
 	SubStatus                string                  `json:"sub_status,omitempty"`
 	StatusHistory            []JobStatusHistoryEntry `json:"status_history,omitempty"`
 	EstimatedDurationMinutes *int                    `json:"estimated_duration_minutes,omitempty"`
+	DistanceKM               *float64                `json:"distance_km,omitempty"`
+	DurationMin              *int                    `json:"duration_min,omitempty"`
+	DistanceSource           string                  `json:"distance_source,omitempty"`
 }
 
 // NewEmployeeJobResponse maps a Job struct to an EmployeeJobResponse DTO,
@@ -649,6 +673,9 @@ func NewEmployeeJobResponse(j *Job, requesterEmployeeID string) EmployeeJobRespo
 		SubStatus:                v2SubStatusForDTO(j),
 		StatusHistory:            SanitizeStatusHistoryForParticipant(j.StatusHistory),
 		EstimatedDurationMinutes: j.EstimatedDurationMinutes,
+		DistanceKM:               j.DistanceKM,
+		DurationMin:              j.DurationMin,
+		DistanceSource:           j.DistanceSource,
 	}
 	if j.CurrentOfferedEmployeeID != "" && j.CurrentOfferedEmployeeID == requesterEmployeeID {
 		resp.CurrentOfferedEmployeeID = j.CurrentOfferedEmployeeID
@@ -902,6 +929,28 @@ type CreateJobRequest struct {
 	// persisted they are snapshotted and never client-editable.
 	Recipient      *JobRecipient   `json:"recipient,omitempty"`
 	PackageDetails *PackageDetails `json:"package_details,omitempty"`
+}
+
+// QuoteJobRequest is the expected JSON body for POST /users/jobs/quote,
+// matching CreateJobRequest's service and pickup/destination fields.
+type QuoteJobRequest struct {
+	ServiceID   string    `json:"service_id"`
+	Location    Location  `json:"location"`
+	Destination *Location `json:"destination"`
+	UserID      string    `json:"user_id,omitempty"`
+	UserToken   string    `json:"user_token,omitempty"`
+}
+
+// QuoteJobResponse is returned by POST /users/jobs/quote. Transport quotes
+// also include suggested_price and the +/-50% negotiation bounds.
+type QuoteJobResponse struct {
+	Price          float64  `json:"price"`
+	DistanceKM     float64  `json:"distance_km"`
+	DurationMin    int      `json:"duration_min"`
+	DistanceSource string   `json:"distance_source"`
+	SuggestedPrice *float64 `json:"suggested_price,omitempty"`
+	MinPrice       *float64 `json:"min_price,omitempty"`
+	MaxPrice       *float64 `json:"max_price,omitempty"`
 }
 
 // DepositRequest is the expected JSON body for POST /users/wallet/deposit.

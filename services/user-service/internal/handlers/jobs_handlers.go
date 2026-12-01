@@ -580,9 +580,12 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Calculate ride cost: base_price + (distance × price_per_km) based on trip distance (pickup to destination).
-	dist := haversineKm(req.Location.Latitude, req.Location.Longitude, req.Destination.Latitude, req.Destination.Longitude)
-	escrowAmount := math.Round((svc.TenantBasePrice+(dist*svc.TenantPricePerKM))*100) / 100
+	// Calculate ride cost: base_price + (distance × price_per_km) based on trip road distance (pickup to destination).
+	tp := u.priceTrip(ctx, svc, req.Location, *req.Destination)
+	dist := tp.DistanceKM
+	escrowAmount := tp.Price
+	distCopy := tp.DistanceKM
+	durCopy := tp.DurationMin
 
 	isTransport := svc.Category == "transport"
 	now := time.Now().UTC()
@@ -630,6 +633,9 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 		Destination:              *req.Destination,
 		PaymentMethod:            req.PaymentMethod,
 		BookedDistance:           dist,
+		DistanceKM:               &distCopy,
+		DurationMin:              &durCopy,
+		DistanceSource:           tp.DistanceSource,
 		AssignedEmployeeLocation: &assignedLoc,
 		Recipient:                req.Recipient,
 		PackageDetails:           req.PackageDetails,
@@ -2382,8 +2388,11 @@ func (u *UserService) AcceptJobOffer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dist := haversineKm(job.Location.Latitude, job.Location.Longitude, job.Destination.Latitude, job.Destination.Longitude)
-	finalPrice := math.Round((svc.TenantBasePrice+(dist*svc.TenantPricePerKM))*100) / 100
+	tp := u.priceTrip(ctx, svc, job.Location, job.Destination)
+	dist := tp.DistanceKM
+	finalPrice := tp.Price
+	distCopy := tp.DistanceKM
+	durCopy := tp.DurationMin
 	assignedLoc := models.Location{Latitude: empLoc.Latitude, Longitude: empLoc.Longitude}
 
 	isTransport := svc.Category == "transport"
@@ -2449,7 +2458,7 @@ func (u *UserService) AcceptJobOffer(w http.ResponseWriter, r *http.Request) {
 	// ADR-0028 §2.10: server-side ETA snapshot for the courier -> pickup leg.
 	etaToPickup := models.EstimateDurationMinutes(
 		haversineKm(empLoc.Latitude, empLoc.Longitude, job.Location.Latitude, job.Location.Longitude))
-	if err := u.store.AcceptJobOffer(ctx, job.ID, callerID, nextStatus, dist, &assignedLoc, suggestedPrice, escrowToLock, etaToPickup, acceptEntry); err != nil {
+	if err := u.store.AcceptJobOffer(ctx, job.ID, callerID, nextStatus, dist, tp.DistanceKM, tp.DurationMin, tp.DistanceSource, &assignedLoc, suggestedPrice, escrowToLock, etaToPickup, acceptEntry); err != nil {
 		_ = u.store.ReleaseCourierLock(ctx, job.OwnerID, callerID, job.ID)
 		if escrowToLock > 0 {
 			_ = u.performRollbackEscrow(context.Background(), job.OwnerID, escrowToLock)
@@ -2466,6 +2475,9 @@ func (u *UserService) AcceptJobOffer(w http.ResponseWriter, r *http.Request) {
 	job.CurrentOfferedEmployeeID = ""
 	job.OfferExpiresAt = nil
 	job.BookedDistance = dist
+	job.DistanceKM = &distCopy
+	job.DurationMin = &durCopy
+	job.DistanceSource = tp.DistanceSource
 	job.AssignedEmployeeLocation = &assignedLoc
 	if suggestedPrice != nil {
 		job.SuggestedPrice = *suggestedPrice

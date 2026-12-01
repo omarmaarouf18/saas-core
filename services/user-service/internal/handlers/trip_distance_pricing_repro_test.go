@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/user-service/internal/geo"
 	"github.com/project/user-service/internal/models"
 )
 
@@ -26,9 +27,9 @@ func TestRepro_PricingFormulaUsesCourierDistanceInsteadOfTripDistance(t *testing
 	// Locations:
 	// Pickup (A): Cairo Downtown (30.0444, 31.2357)
 	pickupCairo := models.Location{Latitude: 30.0444, Longitude: 31.2357}
-	// Destination (B): Alexandria Library (31.2089, 29.9092) -> ~181.32 km actual trip
+	// Destination (B): Alexandria Library (31.2089, 29.9092) -> 210.0 km road distance
 	destAlexandria := models.Location{Latitude: 31.2089, Longitude: 29.9092}
-	actualTripDist := haversineKm(pickupCairo.Latitude, pickupCairo.Longitude, destAlexandria.Latitude, destAlexandria.Longitude)
+	actualTripDist := 210.0
 	expectedTripPrice := math.Round((basePrice+(actualTripDist*pricePerKM))*100) / 100
 
 	// Courier is stationed very close to customer at pickup: ~0.10 km (100 meters away)
@@ -52,6 +53,16 @@ func TestRepro_PricingFormulaUsesCourierDistanceInsteadOfTripDistance(t *testing
 			return
 		}
 		defer cleanup()
+
+		routesSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"routes": []map[string]any{
+					{"distanceMeters": 210000, "duration": "9000s"},
+				},
+			})
+		}))
+		defer routesSrv.Close()
+		u.SetGeoClient(geo.NewClient(geo.Config{APIKey: "test-routes-key", RoutesBaseURL: routesSrv.URL}))
 
 		ctx := context.Background()
 		ownerID := "repro-owner-direct"
@@ -115,6 +126,16 @@ func TestRepro_PricingFormulaUsesCourierDistanceInsteadOfTripDistance(t *testing
 			return
 		}
 		defer cleanup()
+
+		routesSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"routes": []map[string]any{
+					{"distanceMeters": 210000, "duration": "9000s"},
+				},
+			})
+		}))
+		defer routesSrv.Close()
+		u.SetGeoClient(geo.NewClient(geo.Config{APIKey: "test-routes-key", RoutesBaseURL: routesSrv.URL}))
 
 		ctx := context.Background()
 		ownerID := "repro-owner-cascade"
@@ -215,9 +236,10 @@ func TestRepro_PricingFormulaUsesCourierDistanceInsteadOfTripDistance(t *testing
 			t.Fatalf("seed UpsertEmployeeLocation: %v", err)
 		}
 
-		// Trip is very short: Cairo Downtown to Tahrir Museum (~0.43 km)
+		// Trip is very short: Cairo Downtown to Tahrir Museum (~0.43 km straight-line).
+		// With no Google Routes key configured here, booking uses the 1.3x estimate fallback.
 		destTahrirMuseum := models.Location{Latitude: 30.0478, Longitude: 31.2336}
-		shortTripDist := haversineKm(pickupCairo.Latitude, pickupCairo.Longitude, destTahrirMuseum.Latitude, destTahrirMuseum.Longitude)
+		shortTripDist := roundDistanceKM(haversineKm(pickupCairo.Latitude, pickupCairo.Longitude, destTahrirMuseum.Latitude, destTahrirMuseum.Longitude) * fallbackRoadFactor)
 		expectedShortTripPrice := math.Round((basePrice+(shortTripDist*pricePerKM))*100) / 100
 
 		courierDistance := haversineKm(pickupCairo.Latitude, pickupCairo.Longitude, courierFarAlexandria.Latitude, courierFarAlexandria.Longitude)

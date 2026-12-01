@@ -135,6 +135,9 @@ class EmployeeJobsProvider extends ChangeNotifier {
           recipient: existing.recipient,
           packageDetails: existing.packageDetails,
           distanceReview: existing.distanceReview,
+          distanceKm: existing.distanceKm,
+          durationMin: existing.durationMin,
+          distanceSource: existing.distanceSource,
         );
       }
     } catch (e) {
@@ -203,6 +206,9 @@ class EmployeeJobsProvider extends ChangeNotifier {
           recipient: existing.recipient,
           packageDetails: existing.packageDetails,
           distanceReview: existing.distanceReview,
+          distanceKm: existing.distanceKm,
+          durationMin: existing.durationMin,
+          distanceSource: existing.distanceSource,
         );
         return _jobs[index];
       }
@@ -273,6 +279,9 @@ class EmployeeJobsProvider extends ChangeNotifier {
             recipient: existing.recipient,
             packageDetails: existing.packageDetails,
             distanceReview: existing.distanceReview,
+            distanceKm: existing.distanceKm,
+            durationMin: existing.durationMin,
+            distanceSource: existing.distanceSource,
           );
         }
       }
@@ -373,6 +382,9 @@ class EmployeeJobsProvider extends ChangeNotifier {
           recipient: existing.recipient,
           packageDetails: existing.packageDetails,
           distanceReview: existing.distanceReview,
+          distanceKm: existing.distanceKm,
+          durationMin: existing.durationMin,
+          distanceSource: existing.distanceSource,
         );
       }
 
@@ -465,6 +477,9 @@ class EmployeeJobsProvider extends ChangeNotifier {
             recipient: existing.recipient,
             packageDetails: existing.packageDetails,
             distanceReview: existing.distanceReview,
+            distanceKm: existing.distanceKm,
+            durationMin: existing.durationMin,
+            distanceSource: existing.distanceSource,
           );
           return _jobs[index];
         }
