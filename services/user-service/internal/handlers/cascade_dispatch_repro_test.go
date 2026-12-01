@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/user-service/internal/geo"
 	"github.com/project/user-service/internal/models"
 )
 
@@ -182,6 +183,16 @@ func TestCascade_SequentialOffers_DeclineAdvancesAndPricingAtAccept(t *testing.T
 	}
 	defer cleanup()
 
+	routesSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"routes": []map[string]any{
+				{"distanceMeters": 29400, "duration": "2100s"},
+			},
+		})
+	}))
+	defer routesSrv.Close()
+	u.SetGeoClient(geo.NewClient(geo.Config{APIKey: "test-routes-key", RoutesBaseURL: routesSrv.URL}))
+
 	ctx := context.Background()
 	ownerID := "tenant-cascade-adv"
 	// ADR-0024: open subscription so TrackJob passes the closed-tenant gate.
@@ -312,13 +323,16 @@ func TestCascade_SequentialOffers_DeclineAdvancesAndPricingAtAccept(t *testing.T
 	if jobFinal.Status != models.JobStatusAwaitingPriceResponse {
 		t.Errorf("Expected transport job status to be awaiting_price_response, got %q", jobFinal.Status)
 	}
-	expectedDist := haversineKm(custLoc.Latitude, custLoc.Longitude, destLoc.Latitude, destLoc.Longitude)
+	expectedDist := 29.4
 	if math.Abs(jobFinal.BookedDistance-expectedDist) > 0.01 {
-		t.Errorf("Expected BookedDistance to be based on trip distance (~%.3f km), got %.3f km", expectedDist, jobFinal.BookedDistance)
+		t.Errorf("Expected BookedDistance to be road distance (%.3f km), got %.3f km", expectedDist, jobFinal.BookedDistance)
+	}
+	if jobFinal.DistanceSource != models.DistanceSourceRoad {
+		t.Errorf("Expected DistanceSource %q, got %q", models.DistanceSourceRoad, jobFinal.DistanceSource)
 	}
 	expectedPrice := math.Round((20.0+(expectedDist*5.0))*100) / 100
 	if math.Abs(jobFinal.SuggestedPrice-expectedPrice) > 0.02 {
-		t.Errorf("Expected SuggestedPrice based on trip distance (~%.2f), got %.2f", expectedPrice, jobFinal.SuggestedPrice)
+		t.Errorf("Expected SuggestedPrice based on road distance (~%.2f), got %.2f", expectedPrice, jobFinal.SuggestedPrice)
 	}
 }
 
