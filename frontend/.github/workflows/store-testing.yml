@@ -86,6 +86,16 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Require Maps API key
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          if [ -z "${MAPS_API_KEY:-}" ]; then
+            echo '::error::MAPS_API_KEY secret is not set; release builds would show "Map unavailable"'
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         if: steps.cfg.outputs.ready == 'true'
 
@@ -146,6 +156,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: bundle exec fastlane android internal
 
       - name: Remove keystore
@@ -197,6 +208,16 @@ jobs:
             echo "> ⚠️ **TestFlight skipped**: secrets/variables not set:$MISSING" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require Maps API key
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          if [ -z "${MAPS_API_KEY:-}" ]; then
+            echo '::error::MAPS_API_KEY secret is not set; release builds would show "Map unavailable"'
+            exit 1
           fi
 
       - uses: actions/checkout@v4
@@ -253,6 +274,7 @@ jobs:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_URL: https://github.com/${{ github.repository_owner }}/${{ vars.MATCH_REPOSITORY }}.git
           CERTS_TOKEN: ${{ steps.certs-token.outputs.token }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
           MATCH_GIT_BASIC_AUTHORIZATION=$(printf 'x-access-token:%s' "$CERTS_TOKEN" | base64 | tr -d '\n')
           export MATCH_GIT_BASIC_AUTHORIZATION
