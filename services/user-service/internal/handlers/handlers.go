@@ -409,6 +409,7 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("/users/jobs/track", u.TrackJob)
+	mux.HandleFunc("/users/jobs/quote", u.QuoteJob)
 	mux.HandleFunc("/users/jobs/get", u.GetJob)
 	mux.HandleFunc("/users/jobs/owner", u.GetOwnerJobs)
 	mux.HandleFunc("/users/jobs/mine", u.GetCustomerJobs)

@@ -931,6 +931,28 @@ type CreateJobRequest struct {
 	PackageDetails *PackageDetails `json:"package_details,omitempty"`
 }
 
+// QuoteJobRequest is the expected JSON body for POST /users/jobs/quote,
+// matching CreateJobRequest's service and pickup/destination fields.
+type QuoteJobRequest struct {
+	ServiceID   string    `json:"service_id"`
+	Location    Location  `json:"location"`
+	Destination *Location `json:"destination"`
+	UserID      string    `json:"user_id,omitempty"`
+	UserToken   string    `json:"user_token,omitempty"`
+}
+
+// QuoteJobResponse is returned by POST /users/jobs/quote. Transport quotes
+// also include suggested_price and the +/-50% negotiation bounds.
+type QuoteJobResponse struct {
+	Price          float64  `json:"price"`
+	DistanceKM     float64  `json:"distance_km"`
+	DurationMin    int      `json:"duration_min"`
+	DistanceSource string   `json:"distance_source"`
+	SuggestedPrice *float64 `json:"suggested_price,omitempty"`
+	MinPrice       *float64 `json:"min_price,omitempty"`
+	MaxPrice       *float64 `json:"max_price,omitempty"`
+}
+
 // DepositRequest is the expected JSON body for POST /users/wallet/deposit.
 type DepositRequest struct {
 	TenantID    string  `json:"tenant_id"`
