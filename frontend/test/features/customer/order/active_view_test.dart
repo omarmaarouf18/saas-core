@@ -176,6 +176,37 @@ void main() {
     await unmountOrder(tester, deps);
   });
 
+  testWidgets('TrackMap moves courier marker on live tracking update',
+      (tester) async {
+    final deps = CustomerTestDeps();
+    deps.map.setCourier(30.055, 31.23);
+    await pumpOrder(tester, deps, active);
+
+    final markerBefore = tester
+        .widget<FakeAppMap>(find.byType(FakeAppMap))
+        .config
+        .markers
+        .firstWhere((m) => m.id == 'courier_emp-1');
+    final offsetBefore =
+        tester.getTopLeft(find.byKey(const Key('ord_map_courier_emp-1')));
+    expect(markerBefore.position.latitude, closeTo(30.055, 1e-6));
+
+    deps.map.setCourier(30.068, 31.245);
+    await tester.pump();
+
+    final markerAfter = tester
+        .widget<FakeAppMap>(find.byType(FakeAppMap))
+        .config
+        .markers
+        .firstWhere((m) => m.id == 'courier_emp-1');
+    final offsetAfter =
+        tester.getTopLeft(find.byKey(const Key('ord_map_courier_emp-1')));
+    expect(markerAfter.position.latitude, closeTo(30.068, 1e-6));
+    expect(markerAfter.position.longitude, closeTo(31.245, 1e-6));
+    expect(offsetAfter, isNot(equals(offsetBefore)));
+    await unmountOrder(tester, deps);
+  });
+
   testWidgets('missing key shows map unavailable while chat and timeline work',
       (tester) async {
     final deps = CustomerTestDeps();

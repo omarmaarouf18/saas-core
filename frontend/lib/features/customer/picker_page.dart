@@ -299,181 +299,201 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
     final c = QdColors.of(context);
     return Scaffold(
       backgroundColor: c.fillMuted,
-      body: Column(
-        children: [
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Listener(
-                    onPointerDown: (_) => _programmaticTarget = null,
-                    child: AppMap(
-                      controller: _map,
-                      semanticLabel: widget.title,
-                      initialCenter: _center,
-                      initialZoom: 15,
-                      onMapReady: () {
-                        if (_map.center != _center) {
-                          _moveProgrammatically(_center);
-                        }
-                      },
-                      onCameraMove: (pos) =>
-                          _handleCameraPosition(pos, isIdle: false),
-                      onCameraIdle: (pos) =>
-                          _handleCameraPosition(pos, isIdle: true),
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Listener(
+                      onPointerDown: (_) => _programmaticTarget = null,
+                      child: AppMap(
+                        controller: _map,
+                        semanticLabel: widget.title,
+                        initialCenter: _center,
+                        initialZoom: 15,
+                        onMapReady: () {
+                          if (_map.center != _center) {
+                            _moveProgrammatically(_center);
+                          }
+                        },
+                        onCameraMove: (pos) =>
+                            _handleCameraPosition(pos, isIdle: false),
+                        onCameraIdle: (pos) =>
+                            _handleCameraPosition(pos, isIdle: true),
+                      ),
                     ),
                   ),
-                ),
-                // The pin's tip sits on the map centre.
-                const Positioned.fill(
-                  child: IgnorePointer(
-                    child: Center(
+                  // The pin's tip sits on the map centre.
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: QdMapPin.height),
+                          child: QdMapPin(key: Key('cust_picker_pin')),
+                        ),
+                      ),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    top: 0,
+                    start: 0,
+                    end: 0,
+                    child: SafeArea(
+                      bottom: false,
                       child: Padding(
-                        padding: EdgeInsets.only(bottom: QdMapPin.height),
-                        child: QdMapPin(key: Key('cust_picker_pin')),
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                            QdSpace.x3, QdSpace.x3, QdSpace.x3, 0),
+                        child: Row(
+                          children: [
+                            QdIconButton(
+                              key: const Key('cust_picker_back'),
+                              icon: Icons.arrow_back,
+                              label: MaterialLocalizations.of(context)
+                                  .backButtonTooltip,
+                              round: true,
+                              onPressed: () => Navigator.of(context).maybePop(),
+                            ),
+                            const SizedBox(width: QdSpace.x2),
+                            Flexible(child: QdMapLabel(label: widget.title)),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                PositionedDirectional(
-                  top: 0,
-                  start: 0,
-                  end: 0,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                          QdSpace.x3, QdSpace.x3, QdSpace.x3, 0),
-                      child: Row(
-                        children: [
-                          QdIconButton(
-                            key: const Key('cust_picker_back'),
-                            icon: Icons.arrow_back,
-                            label: MaterialLocalizations.of(context)
-                                .backButtonTooltip,
-                            round: true,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
-                          const SizedBox(width: QdSpace.x2),
-                          Flexible(child: QdMapLabel(label: widget.title)),
-                        ],
-                      ),
+                  PositionedDirectional(
+                    end: QdSpace.x3,
+                    bottom: QdSpace.x4,
+                    child: QdIconButton(
+                      key: const Key('cust_picker_my_location'),
+                      icon: Icons.my_location,
+                      label: l10n.custMyLocation,
+                      round: true,
+                      loading: _locating,
+                      onPressed: _locate,
                     ),
                   ),
-                ),
-                PositionedDirectional(
-                  end: QdSpace.x3,
-                  bottom: QdSpace.x4,
-                  child: QdIconButton(
-                    key: const Key('cust_picker_my_location'),
-                    icon: Icons.my_location,
-                    label: l10n.custMyLocation,
-                    round: true,
-                    loading: _locating,
-                    onPressed: _locate,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          QdDockedPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_denied) ...[
-                  QdBanner(
-                    key: const Key('cust_picker_denied'),
-                    tone: QdBannerTone.warning,
-                    icon: Icons.location_off_outlined,
-                    message: l10n.custLocationDenied,
-                    actionLabel: l10n.retry,
-                    onAction: _locate,
-                  ),
-                  const SizedBox(height: QdSpace.x3),
                 ],
-                if (widget.showNote) ..._savedPlaces(context),
-                Text(
-                  l10n.custPickerHint,
-                  style: QdText.body.copyWith(color: c.textSecondary),
-                ),
-                if (widget.showNote) ...[
-                  const SizedBox(height: 14),
-                  AddressSearchField(
-                    fieldKey: const Key('cust_picker_address'),
-                    label: l10n.bookAddressLabel,
-                    hint: l10n.bookAddressHint,
-                    controller: _address,
-                    textInputAction: TextInputAction.next,
-                    maxRunes: kAddressTextMaxRunes,
-                    onChanged: (_) => _userTypedSincePin = true,
-                    onPlaceSelected: _applySelectedPlace,
-                    statusHint: _reversing
-                        ? _PinReversingHint(label: l10n.geoFindingAddress)
-                        : null,
-                  ),
-                  const SizedBox(height: QdSpace.x3),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: QdTextField(
-                          key: const Key('cust_picker_building'),
-                          label: l10n.addrBuildingLabel,
-                          hint: l10n.addrBuildingHint,
-                          controller: _building,
-                          textInputAction: TextInputAction.next,
-                          maxRunes: 50,
-                        ),
-                      ),
-                      const SizedBox(width: QdSpace.x2),
-                      Expanded(
-                        child: QdTextField(
-                          key: const Key('cust_picker_floor'),
-                          label: l10n.addrFloorLabel,
-                          hint: l10n.addrFloorHint,
-                          controller: _floor,
-                          textInputAction: TextInputAction.next,
-                          maxRunes: 20,
-                        ),
-                      ),
-                      const SizedBox(width: QdSpace.x2),
-                      Expanded(
-                        child: QdTextField(
-                          key: const Key('cust_picker_apartment'),
-                          label: l10n.addrApartmentLabel,
-                          hint: l10n.addrApartmentHint,
-                          controller: _apartment,
-                          textInputAction: TextInputAction.next,
-                          maxRunes: 20,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: QdSpace.x3),
-                  QdTextField(
-                    key: const Key('cust_picker_note'),
-                    label: l10n.custNoteLabel,
-                    hint: l10n.custNoteHint,
-                    controller: _note,
-                    textInputAction: TextInputAction.done,
-                    maxRunes: kAddressNoteMaxRunes,
-                  ),
-                ] else if (widget.reverseAddress && _reversing) ...[
-                  const SizedBox(height: QdSpace.x2),
-                  _PinReversingHint(label: l10n.geoFindingAddress),
-                ],
-                const SizedBox(height: 14),
-                QdButton(
-                  key: const Key('cust_picker_confirm'),
-                  label: l10n.custConfirmPlace,
-                  fullWidth: true,
-                  onPressed: _confirm,
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: (constraints.maxHeight - 150)
+                    .clamp(0.0, constraints.maxHeight),
+              ),
+              child: QdDockedPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_denied) ...[
+                              QdBanner(
+                                key: const Key('cust_picker_denied'),
+                                tone: QdBannerTone.warning,
+                                icon: Icons.location_off_outlined,
+                                message: l10n.custLocationDenied,
+                                actionLabel: l10n.retry,
+                                onAction: _locate,
+                              ),
+                              const SizedBox(height: QdSpace.x3),
+                            ],
+                            if (widget.showNote) ..._savedPlaces(context),
+                            Text(
+                              l10n.custPickerHint,
+                              style:
+                                  QdText.body.copyWith(color: c.textSecondary),
+                            ),
+                            if (widget.showNote) ...[
+                              const SizedBox(height: 14),
+                              AddressSearchField(
+                                fieldKey: const Key('cust_picker_address'),
+                                label: l10n.bookAddressLabel,
+                                hint: l10n.bookAddressHint,
+                                controller: _address,
+                                textInputAction: TextInputAction.next,
+                                maxRunes: kAddressTextMaxRunes,
+                                onChanged: (_) => _userTypedSincePin = true,
+                                onPlaceSelected: _applySelectedPlace,
+                                statusHint: _reversing
+                                    ? _PinReversingHint(
+                                        label: l10n.geoFindingAddress)
+                                    : null,
+                              ),
+                              const SizedBox(height: QdSpace.x3),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: QdTextField(
+                                      key: const Key('cust_picker_building'),
+                                      label: l10n.addrBuildingLabel,
+                                      hint: l10n.addrBuildingHint,
+                                      controller: _building,
+                                      textInputAction: TextInputAction.next,
+                                      maxRunes: 50,
+                                    ),
+                                  ),
+                                  const SizedBox(width: QdSpace.x2),
+                                  Expanded(
+                                    child: QdTextField(
+                                      key: const Key('cust_picker_floor'),
+                                      label: l10n.addrFloorLabel,
+                                      hint: l10n.addrFloorHint,
+                                      controller: _floor,
+                                      textInputAction: TextInputAction.next,
+                                      maxRunes: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: QdSpace.x2),
+                                  Expanded(
+                                    child: QdTextField(
+                                      key: const Key('cust_picker_apartment'),
+                                      label: l10n.addrApartmentLabel,
+                                      hint: l10n.addrApartmentHint,
+                                      controller: _apartment,
+                                      textInputAction: TextInputAction.next,
+                                      maxRunes: 20,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: QdSpace.x3),
+                              QdTextField(
+                                key: const Key('cust_picker_note'),
+                                label: l10n.custNoteLabel,
+                                hint: l10n.custNoteHint,
+                                controller: _note,
+                                textInputAction: TextInputAction.done,
+                                maxRunes: kAddressNoteMaxRunes,
+                              ),
+                            ] else if (widget.reverseAddress && _reversing) ...[
+                              const SizedBox(height: QdSpace.x2),
+                              _PinReversingHint(label: l10n.geoFindingAddress),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    QdButton(
+                      key: const Key('cust_picker_confirm'),
+                      label: l10n.custConfirmPlace,
+                      fullWidth: true,
+                      onPressed: _confirm,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
