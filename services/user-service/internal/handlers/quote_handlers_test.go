@@ -325,3 +325,321 @@ func TestQuoteJob_RateLimitClosedTenantAndValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestGeoQuoteBooking_E2E_FakeGoogle(t *testing.T) {
+	u, s, _, cleanup := setupDispatchTestHarness(t)
+	if u == nil {
+		return
+	}
+	defer cleanup()
+
+	ctx := context.Background()
+	ownerDirectID := "e2e-geo-owner-direct"
+	ownerCascadeID := "e2e-geo-owner-cascade"
+	empDirectID := "emp-under-" + ownerDirectID
+	empCascadeID := "emp-under-" + ownerCascadeID
+	custID := "e2e-geo-cust-1"
+
+	for _, oid := range []string{ownerDirectID, ownerCascadeID} {
+		if err := s.UpsertSubscription(ctx, &models.Subscription{
+			ID: "sub-" + oid, TenantID: oid, Tier: models.PlanPaid, ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
+		}); err != nil {
+			t.Fatalf("UpsertSubscription(%s): %v", oid, err)
+		}
+		if err := s.Deposit(ctx, oid, 1000.0); err != nil {
+			t.Fatalf("Deposit(%s): %v", oid, err)
+		}
+	}
+	mustCreateService(t, s, ctx, &models.Service{
+		ID:               "svc-e2e-direct",
+		TenantID:         ownerDirectID,
+		Name:             "Cairo Direct Express",
+		Category:         "delivery",
+		TenantBasePrice:  25.0,
+		TenantPricePerKM: 5.0,
+		Latitude:         30.0444,
+		Longitude:        31.2357,
+	})
+	mustCreateService(t, s, ctx, &models.Service{
+		ID:               "svc-e2e-cascade",
+		TenantID:         ownerCascadeID,
+		Name:             "Cairo Cascade Express",
+		Category:         "delivery",
+		TenantBasePrice:  25.0,
+		TenantPricePerKM: 5.0,
+		Latitude:         30.0444,
+		Longitude:        31.2357,
+	})
+	if err := s.UpsertEmployeeLocation(ctx, &models.EmployeeLocation{
+		TenantID: ownerDirectID, EmployeeID: empDirectID, Latitude: 30.0445, Longitude: 31.2358, UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("UpsertEmployeeLocation direct: %v", err)
+	}
+	if err := s.UpsertEmployeeLocation(ctx, &models.EmployeeLocation{
+		TenantID: ownerCascadeID, EmployeeID: empCascadeID, Latitude: 30.0446, Longitude: 31.2359, UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("UpsertEmployeeLocation cascade: %v", err)
+	}
+
+	fakeGoogle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/places:autocomplete":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"suggestions": []map[string]any{
+					{
+						"placePrediction": map[string]any{
+							"placeId": "ChIJ_zamalek_1",
+							"structuredFormat": map[string]any{
+								"mainText":      map[string]any{"text": "26th of July Corridor"},
+								"secondaryText": map[string]any{"text": "Zamalek, Cairo"},
+							},
+						},
+					},
+				},
+			})
+		case "/v1/places/ChIJ_zamalek_1":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"location":              map[string]any{"latitude": 30.0600, "longitude": 31.2200},
+				"shortFormattedAddress": "26th of July St, Zamalek",
+				"addressComponents": []map[string]any{
+					{"types": []string{"sublocality"}, "longText": "Zamalek"},
+				},
+			})
+		case "/maps/api/geocode/json":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "OK",
+				"results": []map[string]any{
+					{
+						"formatted_address": "15 Kasr El Nil St, Downtown",
+						"address_components": []map[string]any{
+							{"types": []string{"sublocality"}, "long_name": "Downtown"},
+						},
+					},
+				},
+			})
+		case "/directions/v2:computeRoutes":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"routes": []map[string]any{
+					{"distanceMeters": 12400, "duration": "1460s"},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer fakeGoogle.Close()
+
+	u.SetGeoClient(geo.NewClient(geo.Config{
+		APIKey:         "e2e-fake-key",
+		PlacesBaseURL:  fakeGoogle.URL,
+		GeocodeBaseURL: fakeGoogle.URL,
+		RoutesBaseURL:  fakeGoogle.URL,
+	}))
+
+	tokenCustDirect, _ := jwtutil.GenerateToken(custID, "user", ownerDirectID, "cust@e2e.test")
+	tokenEmpDirect, _ := jwtutil.GenerateToken(empDirectID, "employee", ownerDirectID, "empdirect@e2e.test")
+	tokenCustCascade, _ := jwtutil.GenerateToken(custID, "user", ownerCascadeID, "cust@e2e.test")
+	tokenEmpCascade, _ := jwtutil.GenerateToken(empCascadeID, "employee", ownerCascadeID, "empcascade@e2e.test")
+
+	pickup := models.Location{Latitude: 30.0444, Longitude: 31.2357}
+
+	t.Run("search -> pick -> quote -> direct book keeps booked price equal to quoted price", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/users/geo/autocomplete?q=Zamalek&session=sess123", nil)
+		req.Header.Set("Authorization", "Bearer "+tokenCustDirect)
+		rec := httptest.NewRecorder()
+		u.GeoAutocomplete(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("autocomplete = %d: %s", rec.Code, rec.Body.String())
+		}
+		var acResp struct {
+			Suggestions []geo.Suggestion `json:"suggestions"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &acResp)
+		if len(acResp.Suggestions) != 1 || acResp.Suggestions[0].PlaceID != "ChIJ_zamalek_1" {
+			t.Fatalf("unexpected suggestions: %+v", acResp.Suggestions)
+		}
+
+		req = httptest.NewRequest(http.MethodGet, "/users/geo/place?place_id="+acResp.Suggestions[0].PlaceID+"&session=sess123", nil)
+		req.Header.Set("Authorization", "Bearer "+tokenCustDirect)
+		rec = httptest.NewRecorder()
+		u.GeoPlace(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("place = %d: %s", rec.Code, rec.Body.String())
+		}
+		var place geo.PlaceDetails
+		_ = json.Unmarshal(rec.Body.Bytes(), &place)
+
+		dropoff := models.Location{Latitude: place.Lat, Longitude: place.Lng, Address: place.Address}
+		quoteBody, _ := json.Marshal(map[string]any{
+			"service_id":  "svc-e2e-direct",
+			"location":    pickup,
+			"destination": dropoff,
+		})
+		req = httptest.NewRequest(http.MethodPost, "/users/jobs/quote", bytes.NewReader(quoteBody))
+		req.Header.Set("Authorization", "Bearer "+tokenCustDirect)
+		rec = httptest.NewRecorder()
+		u.QuoteJob(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("quote = %d: %s", rec.Code, rec.Body.String())
+		}
+		var quoteResp models.QuoteJobResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &quoteResp)
+
+		bookBody, _ := json.Marshal(map[string]any{
+			"service_id":     "svc-e2e-direct",
+			"user_id":        tokenCustDirect,
+			"employee_id":    tokenEmpDirect,
+			"location":       pickup,
+			"destination":    dropoff,
+			"payment_method": "wallet",
+		})
+		req = httptest.NewRequest(http.MethodPost, "/users/jobs/track", bytes.NewReader(bookBody))
+		req.Header.Set("Authorization", "Bearer "+tokenCustDirect)
+		rec = httptest.NewRecorder()
+		u.TrackJob(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("track = %d: %s", rec.Code, rec.Body.String())
+		}
+		var trackResp struct {
+			Job models.Job `json:"job"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &trackResp)
+		if trackResp.Job.LockedEscrowAmount != quoteResp.Price {
+			t.Errorf("booked LockedEscrowAmount = %v, want quoted %v", trackResp.Job.LockedEscrowAmount, quoteResp.Price)
+		}
+		if trackResp.Job.DistanceKM == nil || *trackResp.Job.DistanceKM != quoteResp.DistanceKM {
+			t.Errorf("booked DistanceKM = %v, want %v", trackResp.Job.DistanceKM, quoteResp.DistanceKM)
+		}
+		if trackResp.Job.DurationMin == nil || *trackResp.Job.DurationMin != quoteResp.DurationMin {
+			t.Errorf("booked DurationMin = %v, want %v", trackResp.Job.DurationMin, quoteResp.DurationMin)
+		}
+		if trackResp.Job.DistanceSource != models.DistanceSourceRoad {
+			t.Errorf("booked DistanceSource = %q, want road", trackResp.Job.DistanceSource)
+		}
+	})
+
+	t.Run("pin move -> reverse -> quote -> book", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/users/geo/reverse?lat=30.0444&lng=31.2357", nil)
+		req.Header.Set("Authorization", "Bearer "+tokenCustDirect)
+		rec := httptest.NewRecorder()
+		u.GeoReverse(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("reverse = %d: %s", rec.Code, rec.Body.String())
+		}
+		var rev geo.ReverseResult
+		_ = json.Unmarshal(rec.Body.Bytes(), &rev)
+		if rev.Address == "" {
+			t.Fatalf("expected non-empty reversed address")
+		}
+
+		pinPickup := models.Location{Latitude: 30.0444, Longitude: 31.2357, Address: rev.Address}
+		dropoff := models.Location{Latitude: 30.0600, Longitude: 31.2200, Address: "Zamalek"}
+		quoteBody, _ := json.Marshal(map[string]any{
+			"service_id":  "svc-e2e-direct",
+			"location":    pinPickup,
+			"destination": dropoff,
+		})
+		req = httptest.NewRequest(http.MethodPost, "/users/jobs/quote", bytes.NewReader(quoteBody))
+		req.Header.Set("Authorization", "Bearer "+tokenCustDirect)
+		rec = httptest.NewRecorder()
+		u.QuoteJob(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("quote = %d: %s", rec.Code, rec.Body.String())
+		}
+		var quoteResp models.QuoteJobResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &quoteResp)
+
+		bookBody, _ := json.Marshal(map[string]any{
+			"service_id":     "svc-e2e-direct",
+			"user_id":        tokenCustDirect,
+			"employee_id":    tokenEmpDirect,
+			"location":       pinPickup,
+			"destination":    dropoff,
+			"payment_method": "wallet",
+		})
+		req = httptest.NewRequest(http.MethodPost, "/users/jobs/track", bytes.NewReader(bookBody))
+		req.Header.Set("Authorization", "Bearer "+tokenCustDirect)
+		rec = httptest.NewRecorder()
+		u.TrackJob(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("track = %d: %s", rec.Code, rec.Body.String())
+		}
+		var trackResp struct {
+			Job models.Job `json:"job"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &trackResp)
+		if trackResp.Job.LockedEscrowAmount != quoteResp.Price {
+			t.Errorf("booked price = %v, want quoted %v", trackResp.Job.LockedEscrowAmount, quoteResp.Price)
+		}
+	})
+
+	t.Run("cascade booking defers price until accept, then stores road distance and price", func(t *testing.T) {
+		dropoff := models.Location{Latitude: 30.0600, Longitude: 31.2200}
+
+		quoteBody, _ := json.Marshal(map[string]any{
+			"service_id":  "svc-e2e-cascade",
+			"location":    pickup,
+			"destination": dropoff,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/users/jobs/quote", bytes.NewReader(quoteBody))
+		req.Header.Set("Authorization", "Bearer "+tokenCustCascade)
+		rec := httptest.NewRecorder()
+		u.QuoteJob(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("quote = %d: %s", rec.Code, rec.Body.String())
+		}
+		var quoteResp models.QuoteJobResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &quoteResp)
+
+		bookBody, _ := json.Marshal(map[string]any{
+			"service_id":     "svc-e2e-cascade",
+			"user_id":        tokenCustCascade,
+			"location":       pickup,
+			"destination":    dropoff,
+			"payment_method": "wallet",
+		})
+		req = httptest.NewRequest(http.MethodPost, "/users/jobs/track", bytes.NewReader(bookBody))
+		req.Header.Set("Authorization", "Bearer "+tokenCustCascade)
+		rec = httptest.NewRecorder()
+		u.TrackJob(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("cascade track = %d: %s", rec.Code, rec.Body.String())
+		}
+		var trackResp struct {
+			Job models.Job `json:"job"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &trackResp)
+		if trackResp.Job.Status != "pending_dispatch" || trackResp.Job.BookedDistance != 0 || trackResp.Job.LockedEscrowAmount != 0 {
+			t.Fatalf("cascade booking must defer pricing: status=%s dist=%v escrow=%v", trackResp.Job.Status, trackResp.Job.BookedDistance, trackResp.Job.LockedEscrowAmount)
+		}
+
+		acceptBody, _ := json.Marshal(map[string]string{
+			"job_id":      trackResp.Job.ID,
+			"employee_id": tokenEmpCascade,
+		})
+		req = httptest.NewRequest(http.MethodPost, "/users/employee/jobs/accept", bytes.NewReader(acceptBody))
+		req.Header.Set("Authorization", "Bearer "+tokenEmpCascade)
+		rec = httptest.NewRecorder()
+		u.AcceptJobOffer(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("accept = %d: %s", rec.Code, rec.Body.String())
+		}
+		var acceptResp struct {
+			Job models.Job `json:"job"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &acceptResp)
+		if acceptResp.Job.LockedEscrowAmount != quoteResp.Price {
+			t.Errorf("accepted escrow = %v, want quoted %v", acceptResp.Job.LockedEscrowAmount, quoteResp.Price)
+		}
+		if acceptResp.Job.DistanceKM == nil || *acceptResp.Job.DistanceKM != 12.4 {
+			t.Errorf("accepted DistanceKM = %v, want 12.4", acceptResp.Job.DistanceKM)
+		}
+		if acceptResp.Job.DurationMin == nil || *acceptResp.Job.DurationMin != 25 {
+			t.Errorf("accepted DurationMin = %v, want 25", acceptResp.Job.DurationMin)
+		}
+		if acceptResp.Job.DistanceSource != models.DistanceSourceRoad {
+			t.Errorf("accepted DistanceSource = %q, want road", acceptResp.Job.DistanceSource)
+		}
+	})
+}

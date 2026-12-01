@@ -194,6 +194,49 @@ void main() {
     expect(find.text('20 Hassan Sabry St, Zamalek'), findsOneWidget);
   });
 
+  testWidgets(
+      'failed /geo/reverse preserves user text and retries on next camera stop',
+      (tester) async {
+    final geo = FakeGeoService(
+      nextReverse: const GeoReverseResult(
+        address: '12 Brazil St, Zamalek',
+        area: 'Zamalek',
+      ),
+    );
+    await _openPickerWithGeo(tester, geo);
+
+    // 1. User types or gets an initial address.
+    await tester.enterText(
+      find.byKey(const Key('cust_picker_address')),
+      'My typed building 7',
+    );
+    await tester.pumpAndSettle();
+
+    // 2. Move > 15 m while /geo/reverse fails: typed text stays intact.
+    geo.reverseError = const GeoException(
+      GeoFailureKind.unavailable,
+      statusCode: 503,
+      errorCode: 'geo_unavailable',
+    );
+    await tester.drag(find.byType(AppMap), const Offset(-100, 60));
+    await tester.pumpAndSettle();
+    expect(geo.reverseCalls, hasLength(1));
+    expect(find.text('My typed building 7'), findsOneWidget);
+    expect(find.byKey(const Key('cust_picker_reversing')), findsNothing);
+
+    // 3. Because the failed reverse did not record _lastReversedPos, a small
+    // nudge (<= 15 m from the failed point, still > 15 m from initial) retries.
+    geo.reverseError = null;
+    geo.nextReverse = const GeoReverseResult(
+      address: '18 Gezira Club St',
+      area: 'Zamalek',
+    );
+    await tester.drag(find.byType(AppMap), const Offset(-2, 0));
+    await tester.pumpAndSettle();
+    expect(geo.reverseCalls, hasLength(2));
+    expect(find.text('18 Gezira Club St'), findsOneWidget);
+  });
+
   group('Item 4 fallbacks and RTL', () {
     testWidgets(
         'geo_unavailable on reverse and autocomplete falls back to manual typing in picker',
@@ -374,6 +417,35 @@ void main() {
             'اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.'),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'narrow 320px RTL [ar] picker with open suggestions renders without overflow',
+        (tester) async {
+      final geo = FakeGeoService(
+        nextSuggestions: const [
+          GeoSuggestion(
+            placeId: 'ChIJ_narrow_1',
+            primary: '٢٦ شارع يوليو بجوار محطة المترو الرئيسي',
+            secondary: 'الزمالك، محافظة القاهرة، مصر',
+          ),
+        ],
+      );
+      await _openPickerWithGeo(tester, geo, locale: ar);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('cust_picker_address')),
+        'الزمالك',
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('addr_search_suggestions')), findsOneWidget);
+      expect(find.byKey(const Key('addr_suggestion_0')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

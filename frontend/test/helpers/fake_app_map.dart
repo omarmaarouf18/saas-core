@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:frontend/core/maps/app_map.dart';
 import 'package:frontend/core/maps/map_marker_renderer.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gmf;
 
 /// Default [AppMapViewBuilder] for widget tests: renders markers, polylines,
 /// drag-to-pan, tap, and imperative camera moves without native platform views.
@@ -267,27 +268,33 @@ class FakeAppMapState extends State<FakeAppMap> implements AppMapHandle {
   }
 
   Widget _buildMarker(BuildContext context, AppMapMarker m, Size size) {
-    final pt = _project(m.position, size);
+    final gmfMarker =
+        buildGoogleMapMarker(m, gmf.BitmapDescriptor.defaultMarker);
+    final pt = _project(
+      AppLatLng(gmfMarker.position.latitude, gmfMarker.position.longitude),
+      size,
+    );
     final w = m.icon.size.width;
     final h = m.icon.size.height;
     Widget child = buildAppMarkerWidget(context, m.icon);
-    if (m.onTap != null) {
-      child = GestureDetector(onTap: m.onTap, child: child);
+    if (gmfMarker.onTap != null) {
+      child = GestureDetector(onTap: gmfMarker.onTap, child: child);
     }
-    if (m.semanticLabel != null) {
+    final accessibleTitle = gmfMarker.infoWindow.title;
+    if (accessibleTitle != null && accessibleTitle.isNotEmpty) {
       child = Semantics(
-        button: m.onTap != null,
+        button: gmfMarker.consumeTapEvents,
         selected: m.selected,
-        label: m.semanticLabel,
+        label: accessibleTitle,
         excludeSemantics: true,
-        onTap: m.onTap,
+        onTap: gmfMarker.onTap,
         child: child,
       );
     }
     return Positioned(
       key: m.markerKey,
-      left: pt.dx - w * m.anchor.dx,
-      top: pt.dy - h * m.anchor.dy,
+      left: pt.dx - w * gmfMarker.anchor.dx,
+      top: pt.dy - h * gmfMarker.anchor.dy,
       width: w,
       height: h,
       child: child,

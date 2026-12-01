@@ -263,4 +263,28 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('narrow 320px Arabic RTL booking quote renders without overflow',
+      (tester) async {
+    final quoteSvc = _FakeQuoteService()
+      ..nextQuote = const TripQuote(
+        price: 124.0,
+        distanceKm: 12.4,
+        durationMin: 25,
+        distanceSource: 'road',
+      );
+    await _pumpBooking(tester, quoteSvc, locale: ar);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpAndSettle();
+
+    await _pickDropoff(tester, locale: ar);
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('cust_book_distance_eta')), findsOneWidget);
+    expect(find.byKey(const Key('cust_book_price')), findsOneWidget);
+    expect(find.text('12.4 كم · 25 دقيقة'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

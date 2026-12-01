@@ -69,4 +69,46 @@ func TestContract_FrontendToUser_QuoteJob(t *testing.T) {
 		respRaw := []byte(`{"price":87.0,"distance_km":12.4,"duration_min":25,"distance_source":"road","suggested_price":87.0,"min_price":43.5,"max_price":130.5}`)
 		AssertJSONTagMap(t, respRaw, []string{"price", "distance_km", "duration_min", "distance_source", "suggested_price", "min_price", "max_price"})
 	})
+
+	t.Run("Error codes and Dart consumer contract parity", func(t *testing.T) {
+		dartSrc, err := os.ReadFile(filepath.Join(rootDir, "frontend/lib/core/pricing/trip_quote.dart"))
+		if err != nil {
+			t.Fatalf("read trip_quote.dart: %v", err)
+		}
+		for _, token := range []string{
+			`'/users/jobs/quote'`,
+			`'service_id'`,
+			`'location'`,
+			`'destination'`,
+			`'price'`,
+			`'distance_km'`,
+			`'duration_min'`,
+			`'distance_source'`,
+			`'suggested_price'`,
+			`'min_price'`,
+			`'max_price'`,
+		} {
+			if !strings.Contains(string(dartSrc), token) {
+				t.Errorf("trip_quote.dart missing contract token %s", token)
+			}
+		}
+
+		quoteHandlerSrc, err := os.ReadFile(filepath.Join(rootDir, "services/user-service/internal/handlers/quote_handlers.go"))
+		if err != nil {
+			t.Fatalf("read quote_handlers.go: %v", err)
+		}
+		for _, code := range []string{"invalid_coordinates", "errCodeGeoRateLimitedClient", "rejectIfTenantClosed"} {
+			if !strings.Contains(string(quoteHandlerSrc), code) {
+				t.Errorf("quote_handlers.go missing expected error handling token %q", code)
+			}
+		}
+
+		for _, errPayload := range []string{
+			`{"error":"service_unavailable"}`,
+			`{"error":"too many requests, locked out for 30 seconds","code":"rate_limited"}`,
+			`{"error":"invalid_coordinates","message":"destination is required"}`,
+		} {
+			AssertJSONTagMap(t, []byte(errPayload), []string{"error"})
+		}
+	})
 }

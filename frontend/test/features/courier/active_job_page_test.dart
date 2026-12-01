@@ -400,5 +400,36 @@ void main() {
       expect(find.byKey(const Key('courier_map_self')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('live location updates move courier_map_self marker',
+        (tester) async {
+      final deps = CourierTestDeps();
+      deps.location.lastKnownPosition = position(30.0500, 31.2400);
+      await _pump(tester, courierJob(subStatus: 'picked_up'), deps: deps);
+
+      final markerBefore = tester
+          .widget<FakeAppMap>(find.byType(FakeAppMap))
+          .config
+          .markers
+          .firstWhere((m) => m.id == 'self');
+      final posBefore =
+          tester.getTopLeft(find.byKey(const Key('courier_map_self')));
+      expect(markerBefore.position.latitude, closeTo(30.0500, 1e-6));
+
+      deps.location.lastKnownPosition = position(30.0620, 31.2510);
+      deps.location.notifyListeners();
+      await tester.pump();
+
+      final markerAfter = tester
+          .widget<FakeAppMap>(find.byType(FakeAppMap))
+          .config
+          .markers
+          .firstWhere((m) => m.id == 'self');
+      final posAfter =
+          tester.getTopLeft(find.byKey(const Key('courier_map_self')));
+      expect(markerAfter.position.latitude, closeTo(30.0620, 1e-6));
+      expect(markerAfter.position.longitude, closeTo(31.2510, 1e-6));
+      expect(posAfter, isNot(equals(posBefore)));
+    });
   });
 }
