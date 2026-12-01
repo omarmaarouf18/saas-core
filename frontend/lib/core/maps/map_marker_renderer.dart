@@ -175,8 +175,18 @@ Future<Uint8List> renderAppMarkerPng(
 
 /// In-memory cache of rasterized Google Maps [gmf.BitmapDescriptor] icons.
 class AppMarkerBitmapCache {
+  AppMarkerBitmapCache({
+    @visibleForTesting
+    Future<Uint8List> Function(AppMarkerIcon icon, QdColors colors)? renderer,
+  }) : _renderer = renderer ?? renderAppMarkerPng;
+
+  static const int _maxAttempts = 2; // Initial attempt + 1 retry on next build.
+
+  final Future<Uint8List> Function(AppMarkerIcon icon, QdColors colors)
+      _renderer;
   final Map<Object, gmf.BitmapDescriptor> _cache = {};
   final Set<Object> _inFlight = {};
+  final Map<Object, int> _failures = {};
 
   Object _keyOf(AppMarkerIcon icon, QdColors c) => Object.hash(
         icon,
@@ -188,6 +198,7 @@ class AppMarkerBitmapCache {
 
   /// Returns a cached descriptor, or triggers async rasterization and invokes
   /// [onReady] once available so the map refreshes with the crisp bitmap.
+  /// Logs failures with [debugPrint] and allows one retry on the next build.
   gmf.BitmapDescriptor resolve(
     AppMarkerIcon icon,
     QdColors colors, {
@@ -196,17 +207,26 @@ class AppMarkerBitmapCache {
     final key = _keyOf(icon, colors);
     final cached = _cache[key];
     if (cached != null) return cached;
+    final failures = _failures[key] ?? 0;
+    if (failures >= _maxAttempts) {
+      return gmf.BitmapDescriptor.defaultMarker;
+    }
     if (_inFlight.add(key)) {
-      renderAppMarkerPng(icon, colors).then((bytes) {
+      _renderer(icon, colors).then((bytes) {
         _cache[key] = gmf.BitmapDescriptor.bytes(
           bytes,
           width: icon.size.width,
           height: icon.size.height,
         );
+        _failures.remove(key);
         _inFlight.remove(key);
         onReady?.call();
-      }).catchError((_) {
+      }).catchError((Object error, StackTrace stackTrace) {
         _inFlight.remove(key);
+        _failures[key] = failures + 1;
+        debugPrint(
+          'AppMarkerBitmapCache: failed to render ${icon.kind.name}: $error\n$stackTrace',
+        );
       });
     }
     return gmf.BitmapDescriptor.defaultMarker;

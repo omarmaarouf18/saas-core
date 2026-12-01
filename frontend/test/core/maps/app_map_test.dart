@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,5 +179,67 @@ void main() {
     );
     expect(unlabeled.infoWindow, gmf.InfoWindow.noText);
     expect(unlabeled.consumeTapEvents, isFalse);
+  });
+
+  test('AppMarkerBitmapCache debug-logs render failure and allows one retry',
+      () async {
+    final logs = <String>[];
+    final prevDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    addTearDown(() => debugPrint = prevDebugPrint);
+
+    const icon = AppMarkerIcon.pickupRing();
+    final validPng = await renderAppMarkerPng(icon, QdColors.light);
+
+    // Case 1: transient failure on 1st build, succeeds on the 2nd build retry.
+    var calls = 0;
+    var readyCount = 0;
+    final transientCache = AppMarkerBitmapCache(
+      renderer: (_, __) async {
+        calls++;
+        if (calls == 1) throw StateError('transient raster fail');
+        return Uint8List.fromList(validPng);
+      },
+    );
+
+    final first = transientCache.resolve(icon, QdColors.light,
+        onReady: () => readyCount++);
+    expect(first, gmf.BitmapDescriptor.defaultMarker);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 1);
+    expect(readyCount, 0);
+    expect(logs, hasLength(1));
+    expect(logs.single, contains('transient raster fail'));
+
+    final retry = transientCache.resolve(icon, QdColors.light,
+        onReady: () => readyCount++);
+    expect(retry, gmf.BitmapDescriptor.defaultMarker);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 2);
+    expect(readyCount, 1);
+
+    final cached = transientCache.resolve(icon, QdColors.light);
+    expect(cached, isNot(gmf.BitmapDescriptor.defaultMarker));
+
+    // Case 2: persistent failure logs twice and stops after 1 retry.
+    logs.clear();
+    var persistentCalls = 0;
+    final failingCache = AppMarkerBitmapCache(
+      renderer: (_, __) async {
+        persistentCalls++;
+        throw StateError('permanent raster fail');
+      },
+    );
+    failingCache.resolve(icon, QdColors.light);
+    await Future<void>.delayed(Duration.zero);
+    failingCache.resolve(icon, QdColors.light);
+    await Future<void>.delayed(Duration.zero);
+    failingCache.resolve(icon, QdColors.light);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(persistentCalls, 2);
+    expect(logs, hasLength(2));
   });
 }
