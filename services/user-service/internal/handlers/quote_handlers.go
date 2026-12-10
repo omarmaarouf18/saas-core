@@ -24,7 +24,7 @@ func (u *UserService) quoteRateLimiter() *handlerutil.RateLimiter {
 }
 
 // QuoteJob handles POST /users/jobs/quote for authenticated customers, returning
-// the road-distance (or 1.3x estimate fallback) fare computed by priceTrip
+// the road-distance (or straight-line estimate) fare computed by priceTrip
 // without storing or caching any quote or route result.
 func (u *UserService) QuoteJob(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {

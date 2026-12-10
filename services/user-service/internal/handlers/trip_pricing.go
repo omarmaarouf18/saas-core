@@ -14,7 +14,10 @@ import (
 )
 
 // fallbackRoadFactor approximates road distance from straight-line distance
-// when Google Routes API is unavailable, times out, or has no key configured.
+// when Google Routes API is configured but fails, times out, or is rate
+// limited. Without GOOGLE_MAPS_SERVER_KEY there is no road distance at all and
+// trips are priced on the straight-line distance, exactly as before
+// ROAD-DISTANCE (MAPS-NOKEY): prices do not rise until the key exists.
 const fallbackRoadFactor = 1.3
 
 const (
@@ -39,6 +42,10 @@ func newFallbackLogger(now func() time.Time, emit func(reason string)) *fallback
 	}
 	if emit == nil {
 		emit = func(reason string) {
+			if reason == fallbackReasonUnavailable {
+				log.Printf("[USER] Routes API not configured, pricing on straight-line distance (reason=%s)", reason)
+				return
+			}
 			log.Printf("[USER] Routes API fallback to 1.3x straight-line estimate (reason=%s)", reason)
 		}
 	}
@@ -98,29 +105,30 @@ func priceTripWithGeoAndLogger(
 	from, to models.Location,
 	fbLog *fallbackLogger,
 ) TripPrice {
-	var distKM float64
-	var durationMin int
-	source := models.DistanceSourceEstimate
-	fallbackReason := fallbackReasonUnavailable
-
-	if geoClient != nil {
-		route, err := geoClient.ComputeRoute(ctx, from.Latitude, from.Longitude, to.Latitude, to.Longitude)
-		if err == nil {
-			distKM = roundDistanceKM(route.DistanceKM())
-			durationMin = route.DurationMinutes()
-			source = models.DistanceSourceRoad
-			fallbackReason = ""
-		} else {
-			fallbackReason = classifyRoutesFallbackReason(err)
-		}
-	}
-	if source == models.DistanceSourceEstimate {
-		fbLog.log(fallbackReason)
-		straight := haversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude)
-		distKM = roundDistanceKM(straight * fallbackRoadFactor)
-		durationMin = models.EstimateDurationMinutes(distKM)
+	if geoClient == nil || !geoClient.Available() {
+		// No key configured: price on the plain straight-line distance, the
+		// pre-ROAD-DISTANCE formula (unrounded, so fares match it to the cent).
+		fbLog.log(fallbackReasonUnavailable)
+		distKM := haversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude)
+		return finishTripPrice(svc, distKM, models.EstimateDurationMinutes(distKM), models.DistanceSourceEstimate)
 	}
 
+	route, err := geoClient.ComputeRoute(ctx, from.Latitude, from.Longitude, to.Latitude, to.Longitude)
+	if err == nil {
+		return finishTripPrice(svc, roundDistanceKM(route.DistanceKM()), route.DurationMinutes(), models.DistanceSourceRoad)
+	}
+
+	// Key configured but Routes failed: approximate road distance as 1.3x the
+	// straight line so pricing never blocks on Google.
+	fbLog.log(classifyRoutesFallbackReason(err))
+	straight := haversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude)
+	distKM := roundDistanceKM(straight * fallbackRoadFactor)
+	return finishTripPrice(svc, distKM, models.EstimateDurationMinutes(distKM), models.DistanceSourceEstimate)
+}
+
+// finishTripPrice turns a trip distance into the fare: base price plus the
+// per-km price, and the 0.5x-1.5x negotiation band for transport.
+func finishTripPrice(svc *models.Service, distKM float64, durationMin int, source string) TripPrice {
 	price := roundMoney(svc.TenantBasePrice + (distKM * svc.TenantPricePerKM))
 	res := TripPrice{
 		Price:          price,

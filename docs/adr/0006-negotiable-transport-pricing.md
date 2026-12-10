@@ -143,9 +143,11 @@ was updated from straight-line Haversine distance to the Google Routes API
 (`DRIVE`, `TRAFFIC_UNAWARE`, 2 s timeout, no caching) via the shared
 `priceTrip` helper in `services/user-service/internal/handlers/trip_pricing.go`.
 
-When the Routes API key is unset, the upstream request fails, or it times out,
-`priceTrip` falls back cleanly to `straight_line × 1.3` (`distance_source =
-"estimate"`) so pricing and booking are never blocked. Each priced `Job` locks
+When the upstream request fails or times out, `priceTrip` falls back cleanly
+to `straight_line × 1.3` (`distance_source = "estimate"`) so pricing and
+booking are never blocked. When the Routes API key is unset, `priceTrip` prices
+on the plain straight-line distance, exactly as before this change, so a
+deploy without the key raises no fare (MAPS-NOKEY). Each priced `Job` locks
 and records `distance_km`, `duration_min`, and `distance_source` (`"road"` or
 `"estimate"`) at its existing pricing point — `TrackJob` for direct
 assignment, and `AcceptJobOffer` for cascade dispatch (leaving cascade dispatch
