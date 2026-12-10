@@ -137,7 +137,14 @@ jobs:
             # TLS cert paths are hardcoded literals in docker-compose.yml (not from .env),
             # so we pass dummy values. config.Load() only checks non-empty strings, not
             # file existence — actual file reads happen later in main() via tlsutil.
-            docker run --rm --env-file .env \
+            # The weft chat port (CHAT-WEFT2) refuses to start while the
+            # removed shared secrets are set; compose blanks them for it, so
+            # the preflight does too.
+            EXTRA_ENV=()
+            case "$IMAGE" in
+              */weft-saas-chat:*) EXTRA_ENV=(-e JWT_SECRET= -e INTERNAL_SERVICE_TOKEN= -e GATEWAY_SECRET=) ;;
+            esac
+            docker run --rm --env-file .env "${EXTRA_ENV[@]}" \
               -e TLS_CERT_PATH=/preflight-dummy \
               -e TLS_KEY_PATH=/preflight-dummy \
               -e TLS_CA_PATH=/preflight-dummy \
@@ -288,6 +295,11 @@ jobs:
                 HTTP_STATUS=$(docker exec $CONTAINER curl -s -k -o /dev/null -w "%{http_code}" "http://localhost:${PORT}/health" 2>/dev/null || echo "000")
               fi
 
+              # Distroless images (the weft chat port) have no curl: their own
+              # probe binary answers instead (CHAT-WEFT2).
+              if [ "$HTTP_STATUS" != "200" ] && docker exec "$CONTAINER" /app -healthcheck >/dev/null 2>&1; then
+                HTTP_STATUS=200
+              fi
               if [ "$HTTP_STATUS" = "200" ]; then
                 echo "$SVC health check passed (HTTP 200)"
                 SUCCESS=1
@@ -412,6 +424,11 @@ jobs:
                   HTTP_STATUS=$(docker exec $CONTAINER curl -s -k -o /dev/null -w "%{http_code}" "http://localhost:${PORT}/health" 2>/dev/null || echo "000")
                 fi
 
+                # Distroless images (the weft chat port) have no curl: their own
+                # probe binary answers instead (CHAT-WEFT2).
+                if [ "$HTTP_STATUS" != "200" ] && docker exec "$CONTAINER" /app -healthcheck >/dev/null 2>&1; then
+                  HTTP_STATUS=200
+                fi
                 if [ "$HTTP_STATUS" = "200" ]; then
                   echo "$SVC health check passed (HTTP 200)"
                   SUCCESS=1
