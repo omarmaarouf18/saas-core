@@ -71,7 +71,16 @@ func LoadConfig() *Config {
 	if cfg.AdminToken == "" {
 		cfg.AdminToken = "CHANGE_ME_64_HEX"
 	}
-	jwtutil.Init(cfg.JWTSecret)
+	// The suite mints user tokens the way the auth-service does: Ed25519
+	// when JWT_SIGNING_KEYS is set (staging_up.sh generates it; the weft chat
+	// port accepts nothing else), else HS256 with JWT_SECRET.
+	keys, err := jwtutil.KeyConfigFromEnv(cfg.JWTSecret, true)
+	if err != nil {
+		panic("e2e: " + err.Error())
+	}
+	if err := jwtutil.Configure(keys); err != nil {
+		panic("e2e: " + err.Error())
+	}
 	return cfg
 }
 

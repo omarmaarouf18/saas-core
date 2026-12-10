@@ -161,6 +161,10 @@ func TestPushL10N_DeviceLanguagePerToken(t *testing.T) {
 	common := []string{
 		"PATH=" + os.Getenv("PATH"),
 		"JWT_SECRET=" + cfg.JWTSecret,
+		// The test mints its user token with the suite's keys
+		// (cfg.GenerateJWT): Ed25519 when staging_up.sh set them.
+		"JWT_PUBLIC_KEYS=" + os.Getenv("JWT_PUBLIC_KEYS"),
+		"JWT_ACCEPT_HS256=" + os.Getenv("JWT_ACCEPT_HS256"),
 		"INTERNAL_SERVICE_TOKEN=" + internalToken,
 		"TLS_CA_PATH=" + filepath.Join(tmp, "ca.crt"),
 		"REDIS_URI=" + cfg.RedisURI,

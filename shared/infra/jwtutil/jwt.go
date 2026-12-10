@@ -2,6 +2,7 @@ package jwtutil
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -91,7 +92,10 @@ func Init(secret string) {
 	if secret == "" {
 		panic("JWT_SECRET is required and must not be empty")
 	}
+	keysMu.Lock()
 	jwtSecret = []byte(secret)
+	keys = &keyState{secret: jwtSecret, hs256: true, public: map[string]ed25519.PublicKey{}}
+	keysMu.Unlock()
 }
 
 func SetRedisClient(client *redis.Client) {
@@ -147,8 +151,22 @@ func GenerateToken(userID string, role string, tenantID string, email string, am
 			ID:        uuidStr,
 		},
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(getSecret())
+	return SignClaims(claims)
+}
+
+// SignClaims signs claims as they are, with the key GenerateToken uses
+// (Ed25519 with a kid header, or HS256 in legacy mode). Tests use it to build
+// tokens GenerateToken never makes, such as already-expired ones.
+func SignClaims(claims Claims) (string, error) {
+	method, key, kid, err := currentKeys().signer()
+	if err != nil {
+		return "", err
+	}
+	token := jwt.NewWithClaims(method, claims)
+	if kid != "" {
+		token.Header["kid"] = kid
+	}
+	return token.SignedString(key)
 }
 
 // GenerateTokenWithAMR generates a token with the specified authentication method references.
@@ -157,12 +175,8 @@ func GenerateTokenWithAMR(userID string, role string, tenantID string, email str
 }
 
 func ValidateToken(tokenStr string) (*Claims, error) {
-	token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
-		return getSecret(), nil
-	})
+	st := currentKeys()
+	token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, st.verifyKey, jwt.WithValidMethods(st.methods()))
 
 	var isExpired bool
 	if err != nil {

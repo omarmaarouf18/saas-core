@@ -4,16 +4,20 @@ import (
 	"errors"
 	"os"
 	"strings"
+
+	"github.com/project/shared/infra/jwtutil"
 )
 
 type Config struct {
-	Port                   string
-	MongoURI               string
-	MongoDatabase          string
-	AppEnv                 string
-	GatewaySecret          string
-	InternalServiceToken   string
-	JWTSecret              string
+	Port                 string
+	MongoURI             string
+	MongoDatabase        string
+	AppEnv               string
+	GatewaySecret        string
+	InternalServiceToken string
+	JWTSecret            string
+	// JWTKeys selects HS256 or Ed25519 tokens (jwtutil.KeyConfigFromEnv).
+	JWTKeys                jwtutil.KeyConfig
 	DocumentSigningSecret  string
 	DocumentEncryptionKey  string
 	OTPAESKey              string
@@ -57,6 +61,10 @@ func Load() (*Config, error) {
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		return nil, errors.New("config: required env var JWT_SECRET is empty")
+	}
+	jwtKeys, err := jwtutil.KeyConfigFromEnv(jwtSecret, true)
+	if err != nil {
+		return nil, err
 	}
 
 	docSigningSecret := os.Getenv("DOCUMENT_SIGNING_SECRET")
@@ -188,6 +196,7 @@ func Load() (*Config, error) {
 		GatewaySecret:          gatewaySecret,
 		InternalServiceToken:   internalServiceToken,
 		JWTSecret:              jwtSecret,
+		JWTKeys:                jwtKeys,
 		DocumentSigningSecret:  docSigningSecret,
 		DocumentEncryptionKey:  docEncryptionKey,
 		OTPAESKey:              os.Getenv("OTP_AES_KEY"),

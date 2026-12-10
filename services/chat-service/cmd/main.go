@@ -57,7 +57,9 @@ func main() {
 	}
 
 	// Initialize JWT utility package.
-	jwtutil.Init(cfg.JWTSecret)
+	if err := jwtutil.Configure(cfg.JWTKeys); err != nil {
+		log.Fatalf("[CHAT] Failed to configure JWT keys: %v", err)
+	}
 
 	// Initialize TLS configuration to fail fast if missing/unreadable.
 	tlsConfig, err := tlsutil.LoadServerTLSConfig(cfg.TLSCertPath, cfg.TLSKeyPath, cfg.TLSCAPath)

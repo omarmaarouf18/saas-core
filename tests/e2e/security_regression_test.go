@@ -79,7 +79,8 @@ func TestSecurity_JWTExpiry(t *testing.T) {
 
 	cfg := LoadConfig()
 
-	// Generate a token signed with the REAL secret, but expired 2 hours ago
+	// Generate a token signed with the REAL key (Ed25519 when the suite has
+	// JWT_SIGNING_KEYS, else the HS256 secret), but expired 2 hours ago
 	claims := jwtutil.Claims{
 		UserID:   "expired-user",
 		Role:     "user",
@@ -90,8 +91,7 @@ func TestSecurity_JWTExpiry(t *testing.T) {
 			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-3 * time.Hour)),
 		},
 	}
-	tokenObj := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	expiredToken, err := tokenObj.SignedString([]byte(cfg.JWTSecret))
+	expiredToken, err := jwtutil.SignClaims(claims)
 	if err != nil {
 		t.Fatalf("Failed to create expired token: %v", err)
 	}
