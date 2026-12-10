@@ -150,10 +150,10 @@ services:
   # ports/saas-chat. Same routes, Mongo collections and WebSocket protocol;
   # Ed25519 tokens only, callers identified by their mTLS certificates.
   # Pinned by tag and digest to the image weft's images.yml built from dev @
-  # 2c9b44b (PR 76 merged). The image line stays right under the service name:
+  # c01e05a (PR 78: ticket context_id as free text). The image line stays right under the service name:
   # deploy.yml's preflight reads it with grep -A2.
   chat-service:
-    image: ghcr.io/omarmaarouf18/weft-saas-chat:sha-2c9b44b@sha256:b8933a53e533e44e10a9e3a47848bd1646a97d22e80ef5a62970fd7315755387
+    image: ghcr.io/omarmaarouf18/weft-saas-chat:sha-c01e05a@sha256:ce66e29be147dd51c9dee9ff092a13d20657a44d1ad3152494f95018b13cf8fd
     container_name: saas-chat-service
     logging: *default-logging
     mem_limit: 56m
