@@ -144,6 +144,12 @@ jobs:
             case "$IMAGE" in
               */weft-saas-chat:*) EXTRA_ENV=(-e JWT_SECRET= -e INTERNAL_SERVICE_TOKEN= -e GATEWAY_SECRET=) ;;
             esac
+            # JWT_SIGNING_KEYS (the Ed25519 seed) reaches only the auth-service in
+            # compose; every verifier refuses it, so the preflight blanks it for
+            # the others exactly like compose does (DEPLOY-SIGNKEY).
+            if [ "$svc" != "auth-service" ]; then
+              EXTRA_ENV+=(-e JWT_SIGNING_KEYS=)
+            fi
             docker run --rm --env-file .env "${EXTRA_ENV[@]}" \
               -e TLS_CERT_PATH=/preflight-dummy \
               -e TLS_KEY_PATH=/preflight-dummy \
