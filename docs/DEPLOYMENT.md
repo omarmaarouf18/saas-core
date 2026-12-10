@@ -219,6 +219,12 @@ RESEND_FROM_EMAIL=Quick Delivery <noreply@yourdomain.com>
 # install it with the commands in step 9.4.
 FCM_SERVICE_ACCOUNT_JSON_B64=
 FCM_PROJECT_ID=<firebase project id>
+# Google Maps Platform server key (user-service: Places, Geocoding, Routes). Leave
+# empty until you have it: trips are then priced on straight-line distance, as
+# before road-distance pricing, and address search falls back to manual typing.
+# With the key, trips are priced on road distance (expect higher fares). Restrict
+# the key to the VM's IP and to Places API (New), Geocoding API and Routes API.
+GOOGLE_MAPS_SERVER_KEY=
 ```
 
 ### Step 5.3: Generate Internal mTLS Certificates

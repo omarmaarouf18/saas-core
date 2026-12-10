@@ -237,9 +237,9 @@ func TestRepro_PricingFormulaUsesCourierDistanceInsteadOfTripDistance(t *testing
 		}
 
 		// Trip is very short: Cairo Downtown to Tahrir Museum (~0.43 km straight-line).
-		// With no Google Routes key configured here, booking uses the 1.3x estimate fallback.
+		// With no Google Routes key configured here, booking prices the plain straight-line distance.
 		destTahrirMuseum := models.Location{Latitude: 30.0478, Longitude: 31.2336}
-		shortTripDist := roundDistanceKM(haversineKm(pickupCairo.Latitude, pickupCairo.Longitude, destTahrirMuseum.Latitude, destTahrirMuseum.Longitude) * fallbackRoadFactor)
+		shortTripDist := haversineKm(pickupCairo.Latitude, pickupCairo.Longitude, destTahrirMuseum.Latitude, destTahrirMuseum.Longitude)
 		expectedShortTripPrice := math.Round((basePrice+(shortTripDist*pricePerKM))*100) / 100
 
 		courierDistance := haversineKm(pickupCairo.Latitude, pickupCairo.Longitude, courierFarAlexandria.Latitude, courierFarAlexandria.Longitude)

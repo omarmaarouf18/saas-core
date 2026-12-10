@@ -153,7 +153,7 @@ func TestQuoteJob_HappyPathMatchesTrackJobAndFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("fallback returns 1.3x estimate when Routes key missing", func(t *testing.T) {
+	t.Run("without a Routes key the quote is the plain straight-line price", func(t *testing.T) {
 		u.SetGeoClient(geo.NewClient(geo.Config{APIKey: ""}))
 		defer u.SetGeoClient(geo.NewClient(geo.Config{APIKey: "test-routes-key", RoutesBaseURL: routesSrv.URL}))
 
@@ -171,7 +171,7 @@ func TestQuoteJob_HappyPathMatchesTrackJobAndFallback(t *testing.T) {
 		}
 		var qResp models.QuoteJobResponse
 		_ = json.Unmarshal(qRec.Body.Bytes(), &qResp)
-		wantDist := roundDistanceKM(haversineKm(pickup.Latitude, pickup.Longitude, dropoff.Latitude, dropoff.Longitude) * fallbackRoadFactor)
+		wantDist := haversineKm(pickup.Latitude, pickup.Longitude, dropoff.Latitude, dropoff.Longitude)
 		wantPrice := roundMoney(delivSvc.TenantBasePrice + wantDist*delivSvc.TenantPricePerKM)
 		if qResp.DistanceSource != models.DistanceSourceEstimate || qResp.DistanceKM != wantDist || qResp.Price != wantPrice {
 			t.Errorf("fallback quote = %+v, want dist=%v price=%v source=estimate", qResp, wantDist, wantPrice)

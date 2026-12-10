@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,7 +61,35 @@ func TestPriceTrip_RoadAndFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("falls back to straight-line x 1.3 on missing key, error, or timeout", func(t *testing.T) {
+	// MAPS-NOKEY: without GOOGLE_MAPS_SERVER_KEY trips are priced exactly as
+	// before ROAD-DISTANCE (plain straight-line distance, no 1.3x), so a
+	// release without the key does not raise any fare.
+	t.Run("prices on plain straight-line distance when no key is configured", func(t *testing.T) {
+		straight := haversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude)
+		legacyPrice := math.Round((svc.TenantBasePrice+(straight*svc.TenantPricePerKM))*100) / 100
+		for name, client := range map[string]*geo.Client{
+			"empty key":  geo.NewClient(geo.Config{APIKey: ""}),
+			"nil client": nil,
+		} {
+			t.Run(name, func(t *testing.T) {
+				tp := priceTripWithGeo(context.Background(), client, svc, from, to)
+				if tp.Price != legacyPrice {
+					t.Errorf("Price = %v, want pre-ROAD-DISTANCE price %v", tp.Price, legacyPrice)
+				}
+				if tp.DistanceKM != straight {
+					t.Errorf("DistanceKM = %v, want straight-line %v", tp.DistanceKM, straight)
+				}
+				if tp.DistanceSource != models.DistanceSourceEstimate {
+					t.Errorf("DistanceSource = %q, want %q", tp.DistanceSource, models.DistanceSourceEstimate)
+				}
+				if tp.DurationMin != models.EstimateDurationMinutes(straight) {
+					t.Errorf("DurationMin = %d, want %d", tp.DurationMin, models.EstimateDurationMinutes(straight))
+				}
+			})
+		}
+	})
+
+	t.Run("falls back to straight-line x 1.3 on upstream error or timeout", func(t *testing.T) {
 		straight := haversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude)
 		wantDist := roundDistanceKM(straight * fallbackRoadFactor)
 		wantPrice := roundMoney(svc.TenantBasePrice + wantDist*svc.TenantPricePerKM)
@@ -70,10 +99,6 @@ func TestPriceTrip_RoadAndFallback(t *testing.T) {
 			name   string
 			client *geo.Client
 		}{
-			{
-				name:   "missing key",
-				client: geo.NewClient(geo.Config{APIKey: ""}),
-			},
 			{
 				name: "upstream 500",
 				client: func() *geo.Client {

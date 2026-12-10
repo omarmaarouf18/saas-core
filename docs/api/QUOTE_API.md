@@ -7,7 +7,7 @@ This document specifies the pre-booking trip quote endpoint exposed by `user-ser
 - **Endpoint**: `POST /users/jobs/quote`
 - **Purpose**: Computes the exact pre-booking fare, driving road distance (`distance_km`), driving duration (`duration_min`), and distance source (`road` or `estimate`) using the same `priceTrip` function used by `TrackJob` (for direct bookings) and `AcceptJobOffer` (for cascade dispatch bookings).
 - **No persistence & no caching**: Quotes do not write to MongoDB and never cache Google Routes API results in memory, Redis, or on the client (per Google Maps Platform Terms of Service).
-- **Fallback**: When Google Routes API fails, times out (2 s), or `GOOGLE_MAPS_SERVER_KEY` is unset, `priceTrip` falls back to `straight-line Haversine distance × 1.3` with `distance_source: "estimate"`. Quotes are never blocked by Routes API failures.
+- **Fallback**: When Google Routes API fails or times out (2 s), `priceTrip` falls back to `straight-line Haversine distance × 1.3` with `distance_source: "estimate"`. When `GOOGLE_MAPS_SERVER_KEY` is unset, it prices the plain straight-line distance (the pre-road-distance fare), also with `distance_source: "estimate"`. Quotes are never blocked by Routes API failures.
 - **Cascade bookings**: For cascade-dispatched jobs (`employee_id` omitted at `TrackJob`), the quote computes the fare from the service tariff (`tenant_base_price + distance_km × tenant_price_per_km`), and `AcceptJobOffer` recomputes with `priceTrip` at courier acceptance.
 
 ## Authentication & Rate Limiting (ADR-0016)

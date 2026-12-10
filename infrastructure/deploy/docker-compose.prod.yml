@@ -274,6 +274,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
       JWT_ACCEPT_HS256: ${JWT_ACCEPT_HS256:-false}
+      # Optional until the Google key exists: empty prices trips on straight-line distance and disables address search (MAPS-NOKEY).
+      GOOGLE_MAPS_SERVER_KEY: ${GOOGLE_MAPS_SERVER_KEY:-}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       # Same key as the auth-service documents and chat attachments; without
       # a valid 64-hex key user-service refuses to start in production.
