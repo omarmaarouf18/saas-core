@@ -13,7 +13,9 @@
 ## Changes
 1. `infrastructure/deploy/docker-compose.prod.yml`:
    - `chat-service` runs `ghcr.io/omarmaarouf18/weft-saas-chat`, published by weft's
-     `images.yml`. The tag is the placeholder `0.0.0-unpublished` until a weft release exists.
+     `images.yml`. Pinned to `sha-2c9b44b@sha256:b8933a53…5387`, built from weft `dev` @ 2c9b44b
+     (PR 76 merged) by a manual `images.yml` run; the package is public (anonymous manifest
+     pull answered 200). The placeholder guard in `build-and-publish.yml` stays for later edits.
    - Certificates are mounted at `/certs`, and attachments live on a new `weft_chat_data` volume.
      `attachments_data` is kept for a rollback.
    - Environment: `MONGO_DATABASE` is the old database. `JWT_PUBLIC_KEYS` and
