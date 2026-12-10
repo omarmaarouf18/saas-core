@@ -204,6 +204,10 @@ JWT_SIGNING_KEYS=
 JWT_PUBLIC_KEYS=
 JWT_ACCEPT_HS256=false
 
+# chat-service runs the weft port (CHAT-WEFT2). It needs JWT_PUBLIC_KEYS above and the
+# exact browser origins allowed to open /chat/ws, comma-separated ("*" is not accepted).
+CHAT_ALLOWED_ORIGINS=https://kyc.yourdomain.com
+
 # AES-256 Key for OTP encryption at rest (64 hex chars / 32 bytes via `openssl rand -hex 32`)
 OTP_AES_KEY=<GENERATE_64_HEX_CHARS>
 

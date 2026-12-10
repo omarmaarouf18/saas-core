@@ -92,6 +92,11 @@ jobs:
           grep -n "KYC_CONSOLE_IMAGE_TAG" saas-core-deploy/docker-compose.yml >/dev/null || {
             echo "::error::KYC_CONSOLE_IMAGE_TAG placeholder lost during sync"; exit 1;
           }
+          # CHAT-WEFT2: chat-service runs the weft port, pinned to a published
+          # weft-saas-chat tag in docker-compose.prod.yml.
+          if grep -n "weft-saas-chat:0.0.0-unpublished" saas-core-deploy/docker-compose.yml; then
+            echo "::error::pin the published ghcr.io/omarmaarouf18/weft-saas-chat tag in infrastructure/deploy/docker-compose.prod.yml first"; exit 1;
+          fi
 
           echo "=== Syncing Caddyfile ==="
           cp saas-core/infrastructure/deploy/Caddyfile saas-core-deploy/Caddyfile
