@@ -172,6 +172,8 @@ services:
       APP_ENV: ${APP_ENV}
       LOG_LEVEL: ${LOG_LEVEL}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
+      JWT_ACCEPT_HS256: ${JWT_ACCEPT_HS256:-false}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       ATTACHMENT_ENCRYPTION_KEY: ${DOCUMENT_ENCRYPTION_KEY}
       ATTACHMENT_SIGNING_SECRET: ${DOCUMENT_SIGNING_SECRET}
@@ -213,6 +215,9 @@ services:
       APP_ENV: ${APP_ENV}
       LOG_LEVEL: ${LOG_LEVEL}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_SIGNING_KEYS: ${JWT_SIGNING_KEYS:-}
+      JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
+      JWT_ACCEPT_HS256: ${JWT_ACCEPT_HS256:-false}
       DOCUMENT_SIGNING_SECRET: ${DOCUMENT_SIGNING_SECRET}
       DOCUMENT_ENCRYPTION_KEY: ${DOCUMENT_ENCRYPTION_KEY}
       GATEWAY_SECRET: ${GATEWAY_SECRET}
@@ -267,6 +272,8 @@ services:
       APP_ENV: ${APP_ENV}
       LOG_LEVEL: ${LOG_LEVEL}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
+      JWT_ACCEPT_HS256: ${JWT_ACCEPT_HS256:-false}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       # Same key as the auth-service documents and chat attachments; without
       # a valid 64-hex key user-service refuses to start in production.
@@ -310,6 +317,8 @@ services:
       APP_ENV: ${APP_ENV}
       LOG_LEVEL: ${LOG_LEVEL}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:-}
+      JWT_ACCEPT_HS256: ${JWT_ACCEPT_HS256:-false}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       TLS_CERT_PATH: /app/certs/notification-service.crt
       TLS_KEY_PATH: /app/certs/notification-service.key

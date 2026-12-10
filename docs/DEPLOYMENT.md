@@ -187,6 +187,23 @@ DOCUMENT_SIGNING_SECRET=<GENERATE_STRONG_SECRET>
 GATEWAY_SECRET=<GENERATE_STRONG_SECRET>
 INTERNAL_SERVICE_TOKEN=<GENERATE_STRONG_SECRET>
 
+# Ed25519 user tokens (CHAT-WEFT). Empty keeps HS256 with JWT_SECRET. The weft chat
+# port accepts Ed25519 only, so set these before switching chat to it.
+#   JWT_SIGNING_KEYS  auth-service only: kid:base64(32-byte seed); the first item signs
+#   JWT_PUBLIC_KEYS   every service: kid:base64(32-byte public key)
+#   JWT_ACCEPT_HS256  true keeps tokens issued before the switch valid (24 h); then false
+# Generate a pair (the seed never leaves the VM):
+#   openssl genpkey -algorithm ed25519 -out /tmp/jwt.pem
+#   KID=prod-$(date -u +%Y%m%d)
+#   echo "JWT_SIGNING_KEYS=$KID:$(openssl pkey -in /tmp/jwt.pem -outform DER | tail -c 32 | base64)"
+#   echo "JWT_PUBLIC_KEYS=$KID:$(openssl pkey -in /tmp/jwt.pem -pubout -outform DER | tail -c 32 | base64)"
+#   shred -u /tmp/jwt.pem
+# To rotate, put the new key first in JWT_SIGNING_KEYS and add its public half to
+# JWT_PUBLIC_KEYS; drop the old one 24 h later.
+JWT_SIGNING_KEYS=
+JWT_PUBLIC_KEYS=
+JWT_ACCEPT_HS256=false
+
 # AES-256 Key for OTP encryption at rest (64 hex chars / 32 bytes via `openssl rand -hex 32`)
 OTP_AES_KEY=<GENERATE_64_HEX_CHARS>
 

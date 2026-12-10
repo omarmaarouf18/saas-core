@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"strings"
+
+	"github.com/project/shared/infra/jwtutil"
 )
 
 type Config struct {
@@ -19,6 +21,8 @@ type Config struct {
 	MongoURI               string
 	MongoDatabase          string
 	JWTSecret              string
+	// JWTKeys selects HS256 or Ed25519 tokens (jwtutil.KeyConfigFromEnv).
+	JWTKeys                jwtutil.KeyConfig
 	InternalServiceToken   string
 	AuthServiceURL         string
 	ChatServiceURL         string
@@ -63,6 +67,10 @@ func Load() (*Config, error) {
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		return nil, errors.New("config: required env var JWT_SECRET is empty")
+	}
+	jwtKeys, err := jwtutil.KeyConfigFromEnv(jwtSecret, false)
+	if err != nil {
+		return nil, err
 	}
 
 	internalServiceToken := os.Getenv("INTERNAL_SERVICE_TOKEN")
@@ -175,6 +183,7 @@ func Load() (*Config, error) {
 		MongoURI:               mongoURI,
 		MongoDatabase:          dbName,
 		JWTSecret:              jwtSecret,
+		JWTKeys:                jwtKeys,
 		InternalServiceToken:   internalServiceToken,
 		AuthServiceURL:         authServiceURL,
 		ChatServiceURL:         chatServiceURL,

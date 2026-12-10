@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/tlsutil"
 	"github.com/project/user-service/internal/models"
 )
 
@@ -1225,8 +1226,11 @@ func (u *UserService) GetJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 1. Internal trusted token check (empty-secret guard, QA audit Q23)
-	isInternal := u.internalServiceToken != "" &&
-		subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(u.internalServiceToken)) == 1
+	// The weft chat service holds no internal token; its verified mTLS
+	// certificate stands in for it on this route (CHAT-WEFT).
+	isInternal := (u.internalServiceToken != "" &&
+		subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(u.internalServiceToken)) == 1) ||
+		tlsutil.PeerIs(r, tlsutil.CallerChatService)
 
 	var (
 		resolvedRequester string

@@ -62,6 +62,7 @@ STAGING_SECRET_KEYS=(
   REDIS_PASSWORD
   REDIS_URI
   JWT_SECRET
+  JWT_SIGNING_KEYS
   GATEWAY_SECRET
   INTERNAL_SERVICE_TOKEN
   ADMIN_API_TOKEN
@@ -147,6 +148,49 @@ if [ ! -f "$ENV_FILE" ]; then
   done < "$STAGING_DIR/.env.staging.example" > "$ENV_FILE"
 fi
 
+# ensure_ed25519_keys — give the env file an Ed25519 token key pair when it has
+# none (a fresh file still holds the CHANGE_ME_ED25519_* placeholders; an env
+# file created before CHAT-WEFT lacks the keys). JWT_SIGNING_KEYS is
+# kid:base64(32-byte seed), JWT_PUBLIC_KEYS kid:base64(32-byte public key),
+# the formats both saas-core's jwtutil and the weft chat port read. The
+# private key only ever lives in a mode-600 temp file and the env file.
+ensure_ed25519_keys() {
+  local current
+  current="$(env_file_value JWT_SIGNING_KEYS)"
+  if [ -n "$current" ] && [ "$current" != "CHANGE_ME_ED25519_SIGNING_KEYS" ]; then
+    return 0
+  fi
+  echo "[STAGING] Generating an Ed25519 token key pair..."
+  local tmp kid seed pub line seen_sign=0 seen_pub=0 seen_accept=0
+  tmp="$(mktemp)"
+  chmod 600 "$tmp"
+  openssl genpkey -algorithm ed25519 -out "$tmp" 2>/dev/null
+  # The DER encodings end with the 32-byte seed and the 32-byte public key.
+  seed="$(openssl pkey -in "$tmp" -outform DER | tail -c 32 | base64 | tr -d '\n')"
+  pub="$(openssl pkey -in "$tmp" -pubout -outform DER | tail -c 32 | base64 | tr -d '\n')"
+  rm -f "$tmp"
+  kid="staging-$(date -u +%Y%m%d%H%M%S)"
+  mask_secret "$seed"
+  local new_file="$ENV_FILE.new"
+  ( umask 077
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        JWT_SIGNING_KEYS=*) line="JWT_SIGNING_KEYS=$kid:$seed"; seen_sign=1 ;;
+        JWT_PUBLIC_KEYS=*) line="JWT_PUBLIC_KEYS=$kid:$pub"; seen_pub=1 ;;
+        JWT_ACCEPT_HS256=*) seen_accept=1 ;;
+      esac
+      printf '%s\n' "$line"
+    done < "$ENV_FILE"
+    [ "$seen_sign" = 1 ] || printf 'JWT_SIGNING_KEYS=%s\n' "$kid:$seed"
+    [ "$seen_pub" = 1 ] || printf 'JWT_PUBLIC_KEYS=%s\n' "$kid:$pub"
+    # A pre-existing stack may hold live HS256 tokens: keep them valid.
+    [ "$seen_accept" = 1 ] || printf 'JWT_ACCEPT_HS256=true\n'
+  ) > "$new_file"
+  mv "$new_file" "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+}
+ensure_ed25519_keys
+
 # Register the secrets of the (freshly created or pre-existing) env file before
 # the compose validation below can print them.
 mask_env_secrets
@@ -186,6 +230,9 @@ if [ -n "${GITHUB_ENV:-}" ] && [ -f "$GITHUB_ENV" ]; then
     echo "STAGING_MONGO_URI=mongodb://${MONGO_INITDB_ROOT_USERNAME:-staging_root}:${MONGO_INITDB_ROOT_PASSWORD}@localhost:${STAGING_MONGO_PORT:-27018}/?authSource=admin"
     echo "STAGING_REDIS_URI=redis://:${REDIS_PASSWORD}@localhost:${STAGING_REDIS_PORT:-6381}/0"
     echo "JWT_SECRET=$JWT_SECRET"
+    echo "JWT_SIGNING_KEYS=$JWT_SIGNING_KEYS"
+    echo "JWT_PUBLIC_KEYS=$JWT_PUBLIC_KEYS"
+    echo "JWT_ACCEPT_HS256=$JWT_ACCEPT_HS256"
     echo "INTERNAL_SERVICE_TOKEN=$INTERNAL_SERVICE_TOKEN"
     echo "ADMIN_API_TOKEN=$ADMIN_API_TOKEN"
   } >> "$GITHUB_ENV"

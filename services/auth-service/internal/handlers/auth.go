@@ -1166,7 +1166,10 @@ func (a *Auth) GetUser(w http.ResponseWriter, r *http.Request) {
 	// (notification push fan-out) need device_tokens + tenant_id and
 	// authenticate via X-Internal-Token; end-user callers (Flutter profile)
 	// must not receive other-device tokens or tenant echoes — strip them.
-	isInternal := a.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(a.internalServiceToken)) == 1
+	// The weft chat service has no internal token: it is recognised by its
+	// verified mTLS certificate instead (CHAT-WEFT).
+	isInternal := (a.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(a.internalServiceToken)) == 1) ||
+		tlsutil.PeerIs(r, tlsutil.CallerChatService)
 	if isInternal {
 		lookupID = id
 	} else {
@@ -2904,6 +2907,15 @@ func writeReviewerAuthError(w http.ResponseWriter, err error) {
 // Defaulting to requiring both as the safer option (internal network context + reviewer token).
 // Enforces rate limiting keyed by token hash prefix + forwarded client IP (trusted via internal token), with a global ceiling.
 func (a *Auth) authenticateReviewer(r *http.Request) (*models.Reviewer, error) {
+	return a.authenticateReviewerFrom(r)
+}
+
+// authenticateReviewerFrom is authenticateReviewer where, besides the
+// X-Internal-Token, a verified mTLS certificate named in certCallers counts
+// as the internal network context. Only GET /auth/reviewer/verify passes a
+// name (the weft chat service, which holds no internal token), so the
+// reviewer write endpoints still require the token.
+func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) (*models.Reviewer, error) {
 	// FLAGGED: Operationally, KYB/KYE reviews could be performed by internal staff via an internal network
 	// or remote staff over HTTPS. As it is unclear whether remote access is required without the internal token,
 	// we default to the safer option of requiring BOTH the X-Internal-Token (internal network context)
@@ -2914,7 +2926,8 @@ func (a *Auth) authenticateReviewer(r *http.Request) (*models.Reviewer, error) {
 	// Empty-secret precondition mirrors GetUser: ConstantTimeCompare on two
 	// empty byte slices returns 1, which would authenticate any caller if the
 	// configured token were ever empty.
-	if a.internalServiceToken == "" || subtle.ConstantTimeCompare([]byte(internalToken), []byte(a.internalServiceToken)) != 1 {
+	tokenOK := a.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(internalToken), []byte(a.internalServiceToken)) == 1
+	if !tokenOK && !tlsutil.PeerIs(r, certCallers...) {
 		return nil, errors.New("unauthorized internal token")
 	}
 
@@ -3007,7 +3020,7 @@ func (a *Auth) VerifyReviewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
+	reviewer, err := a.authenticateReviewerFrom(r, tlsutil.CallerChatService)
 	if err != nil {
 		writeReviewerAuthError(w, err)
 		return

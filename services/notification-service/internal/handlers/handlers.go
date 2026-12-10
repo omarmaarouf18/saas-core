@@ -467,7 +467,10 @@ func (n *Notification) Send(w http.ResponseWriter, r *http.Request) {
 
 	gotToken := r.Header.Get("X-Internal-Token")
 	// Empty-secret guard (QA audit Q23): never authenticate when unconfigured.
-	if n.internalServiceToken == "" || subtle.ConstantTimeCompare([]byte(gotToken), []byte(n.internalServiceToken)) != 1 {
+	// The weft chat service holds no internal token; its verified mTLS
+	// certificate stands in for it on this route (CHAT-WEFT).
+	tokenOK := n.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(gotToken), []byte(n.internalServiceToken)) == 1
+	if !tokenOK && !tlsutil.PeerIs(r, tlsutil.CallerChatService) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized: internal token required"})
 		return
 	}
