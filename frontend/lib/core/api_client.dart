@@ -462,7 +462,17 @@ class ApiClient {
       );
     }
 
-    if (response.statusCode == 401 && !isAuthEndpoint && onRetry != null) {
+    // A wrong password or one-time code is not an expired session: refreshing
+    // and repeating the call would count one mistake twice towards the
+    // server's lockout. A 401 for the token itself has another message.
+    final isWrongCredential = body is Map &&
+        const {'invalid password', 'invalid or expired OTP code'}
+            .contains(body['error']);
+
+    if (response.statusCode == 401 &&
+        !isAuthEndpoint &&
+        !isWrongCredential &&
+        onRetry != null) {
       final refreshedToken = await _attemptTokenRefresh();
       if (refreshedToken != null) {
         return await onRetry();

@@ -46,6 +46,9 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
   @override
   bool isLoading = false;
 
+  /// Passwords given to [requestEmailChange], in order.
+  final List<String> emailChangePasswords = [];
+
   @override
   bool isRestoringSession = false;
 
@@ -256,7 +259,9 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
   }
 
   @override
-  Future<String?> requestEmailChange(String newEmail) async {
+  Future<String?> requestEmailChange(String newEmail,
+      {required String password}) async {
+    emailChangePasswords.add(password);
     if (!await _run('requestEmailChange', newEmail)) throw Exception(error);
     return devOtp;
   }

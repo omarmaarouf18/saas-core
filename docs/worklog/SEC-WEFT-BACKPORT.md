@@ -34,7 +34,6 @@
 - `gosec` on auth-service and user-service: no findings.
 - The new user-service handler tests fail on the base commit and pass with the fix.
 - Whole Flutter suite (1523 tests, goldens included) and `flutter analyze`: pass.
-
 - `make check`: pass before each commit. The cloud container cannot reach `vuln.go.dev`, so the pinned
   `govulncheck` read the same database from its public bucket (`-db https://storage.googleapis.com/go-vulndb`).
 

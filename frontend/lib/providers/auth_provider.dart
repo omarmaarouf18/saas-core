@@ -435,21 +435,26 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Initiates an email change by sending a 6-digit OTP code to the new email address.
-  Future<String?> requestEmailChange(String newEmail) async {
+  /// The server asks for the current [password] (400 without it, 401 when wrong).
+  Future<String?> requestEmailChange(String newEmail,
+      {required String password}) async {
     _isLoading = true;
     _error = null;
     _lastErrorCode = null;
     _lastErrorReason = null;
+    _lastErrorStatusCode = null;
     notifyListeners();
 
     try {
       final res = await apiClient.post('/auth/email-change/request', {
         'new_email': newEmail,
+        'password': password,
       });
       return res['dev_otp'] as String?;
     } catch (e) {
       debugPrint('Request email change error: $e');
       _error = _fail(e);
+      _lastErrorStatusCode = e is ApiClientException ? e.statusCode : null;
       rethrow;
     } finally {
       _isLoading = false;

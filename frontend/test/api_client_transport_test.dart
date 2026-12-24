@@ -50,6 +50,29 @@ void main() {
     );
   });
 
+  for (final error in ['invalid password', 'invalid or expired OTP code']) {
+    test('401 "$error" is sent once and keeps the session', () async {
+      final overrides = installMockHttp(
+          (req) => MockHttpResponse(401, jsonBody: {'error': error}));
+      var authFailed = 0;
+      final api = ApiClient(baseUrl: 'https://ci.local/api/v1', appVersion: 't')
+        ..setToken('jwt')
+        ..onAuthFailed = () async {
+          authFailed++;
+        };
+
+      await expectLater(
+        api.post('/auth/email-change/request', {'password': 'x'}),
+        throwsA(isA<ApiClientException>()
+            .having((e) => e.statusCode, 'statusCode', 401)),
+      );
+
+      expect(overrides.requests, hasLength(1));
+      expect(authFailed, 0);
+      expect(api.currentToken, 'jwt');
+    });
+  }
+
   test('two concurrent 401s share ONE refresh (single-flight completer)',
       () async {
     var walletOrLedgerAttempts = 0;
