@@ -9,8 +9,8 @@ import '../auth/auth_forms.dart';
 import '../auth/widgets/otp_code_form.dart';
 import 'account_nav.dart';
 
-/// Email change in two steps: the new email (a code is sent there), then
-/// the code on the A-OTP boxes.
+/// Email change in two steps: the new email and the current password (a code
+/// is sent to the new email), then the code on the A-OTP boxes.
 ///
 /// Behaviour kept from EmailChangeDialog: an outside tap or drag never
 /// closes it (the step-1 email would be lost), the close button is off
@@ -49,16 +49,20 @@ class EmailChangeSheet extends StatefulWidget {
 
 class _EmailChangeSheetState extends State<EmailChangeSheet> {
   final _email = TextEditingController();
+  final _password = TextEditingController();
   int _step = 1;
   String? _target;
   String? _devOtp;
   String? _emailError;
+  String? _passwordError;
   String? _requestError;
   bool _busy = false;
 
   @override
   void dispose() {
     _email.dispose();
+    _password.clear();
+    _password.dispose();
     super.dispose();
   }
 
@@ -72,14 +76,18 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
         value.toLowerCase() == (auth.user?.email ?? '').toLowerCase()) {
       error = l10n.acctSameEmail;
     }
+    final passwordError =
+        _password.text.trim().isEmpty ? l10n.authPasswordRequired : null;
     setState(() {
       _emailError = error;
+      _passwordError = passwordError;
       _requestError = null;
     });
-    if (error != null) return;
+    if (error != null || passwordError != null) return;
     setState(() => _busy = true);
     try {
-      final dev = await auth.requestEmailChange(value);
+      final dev =
+          await auth.requestEmailChange(value, password: _password.text);
       if (!mounted) return;
       setState(() {
         _step = 2;
@@ -88,7 +96,13 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _requestError = auth.error ?? friendlyErrorMessage(e));
+        setState(() {
+          if (auth.lastErrorStatusCode == 401) {
+            _passwordError = l10n.acctWrongPassword;
+          } else {
+            _requestError = auth.error ?? friendlyErrorMessage(e);
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -114,7 +128,8 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
   Future<OtpOutcome> _resend() async {
     final auth = context.read<AuthProvider>();
     try {
-      final dev = await auth.requestEmailChange(_target!);
+      final dev =
+          await auth.requestEmailChange(_target!, password: _password.text);
       return OtpOutcome.success(devOtp: dev);
     } catch (e) {
       return OtpOutcome.failure(auth.error ?? friendlyErrorMessage(e));
@@ -193,10 +208,24 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
           ltr: true,
           errorText: _emailError,
           keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) {
+            if (_emailError != null) setState(() => _emailError = null);
+          },
+        ),
+        const SizedBox(height: QdSpace.x4),
+        QdTextField(
+          key: const Key('email_change_password'),
+          label: l10n.authPasswordLabel,
+          controller: _password,
+          obscure: true,
+          enabled: !_busy,
+          errorText: _passwordError,
+          autofillHints: const [AutofillHints.password],
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _request(),
           onChanged: (_) {
-            if (_emailError != null) setState(() => _emailError = null);
+            if (_passwordError != null) setState(() => _passwordError = null);
           },
         ),
         const SizedBox(height: QdSpace.x5),

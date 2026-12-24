@@ -100,12 +100,15 @@ void main() {
       await tester.tap(find.byKey(const Key('email_change_send')));
       await tester.pump();
       expect(find.text('This is already your email'), findsOneWidget);
+      expect(find.text('Enter your password'), findsOneWidget);
       expect(deps.auth.calls, isEmpty);
 
       await typeInto(tester, 'email_change_input', 'new@example.com');
+      await typeInto(tester, 'email_change_password', 'Mona-pass-1');
       await tester.tap(find.byKey(const Key('email_change_send')));
       await tester.pump();
       expect(deps.auth.calls, ['requestEmailChange:new@example.com']);
+      expect(deps.auth.emailChangePasswords, ['Mona-pass-1']);
       expect(find.text('new@example.com'), findsOneWidget);
       expect(find.text('Test mode: we filled in the code 424242 for you.'),
           findsOneWidget);
@@ -117,6 +120,29 @@ void main() {
       expect(find.text('Your email was changed.'), findsOneWidget);
     });
 
+    testWidgets('wrong password is said on the field and can be corrected',
+        (tester) async {
+      final deps = AccountTestDeps();
+      deps.auth.failNext['requestEmailChange'] =
+          const AuthFailure('invalid password', status: 401);
+      await openSheet(tester, deps);
+      await typeInto(tester, 'email_change_input', 'new@example.com');
+      await typeInto(tester, 'email_change_password', 'Mona-pass-1');
+      await tester.tap(find.byKey(const Key('email_change_send')));
+      await tester.pump();
+      expect(find.text("That password isn't right."), findsOneWidget);
+      expect(find.byKey(const Key('email_change_error')), findsNothing);
+
+      await typeInto(tester, 'email_change_password', 'Mona-pass-2');
+      await tester.pump();
+      expect(find.text("That password isn't right."), findsNothing);
+      await tester.tap(find.byKey(const Key('email_change_send')));
+      await tester.pump();
+      expect(deps.auth.emailChangePasswords, ['Mona-pass-1', 'Mona-pass-2']);
+      expect(find.byKey(const Key('email_change_code')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 60));
+    });
+
     testWidgets('step 2: wrong code shows the error and stays open',
         (tester) async {
       final deps = AccountTestDeps()..auth.devOtp = null;
@@ -124,6 +150,7 @@ void main() {
           const AuthFailure('invalid or expired OTP code', status: 401);
       await openSheet(tester, deps);
       await typeInto(tester, 'email_change_input', 'new@example.com');
+      await typeInto(tester, 'email_change_password', 'Mona-pass-1');
       await tester.tap(find.byKey(const Key('email_change_send')));
       await tester.pump();
       await tester.enterText(find.byKey(const Key('qd_otp_field')), '111111');
@@ -140,6 +167,7 @@ void main() {
           const AuthFailure('email already registered', status: 409);
       await openSheet(tester, deps);
       await typeInto(tester, 'email_change_input', 'taken@example.com');
+      await typeInto(tester, 'email_change_password', 'Mona-pass-1');
       await tester.tap(find.byKey(const Key('email_change_send')));
       await tester.pump();
       expect(find.text('email already registered'), findsOneWidget);

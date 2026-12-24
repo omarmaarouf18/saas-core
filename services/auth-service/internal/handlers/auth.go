@@ -719,6 +719,15 @@ func (a *Auth) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Wrong codes are counted apart from wrong passwords: signing in with a
+	// correct password must not buy more guesses at the code.
+	if locked, remaining := a.limiter.IsCodeLocked(req.Email); locked {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{
+			"error": fmt.Sprintf("too many failed attempts for this email. Please try again in %.0f seconds.", remaining.Seconds()),
+		})
+		return
+	}
+
 	ctx := r.Context()
 
 	// 1. Check if user already exists in DB (2FA login verification flow)
@@ -733,6 +742,7 @@ func (a *Auth) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		if err := a.store.VerifyOTP(ctx, req.Email, req.OTP); err != nil {
 			a.limiter.RecordFailure(clientIP)
 			a.limiter.RecordFailure(req.Email)
+			a.limiter.RecordCodeFailure(req.Email)
 			writeJSON(w, http.StatusUnauthorized, map[string]string{
 				"error": "invalid or expired OTP code",
 			})
@@ -741,6 +751,7 @@ func (a *Auth) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 
 		a.limiter.Reset(clientIP)
 		a.limiter.Reset(req.Email)
+		a.limiter.ResetCode(req.Email)
 
 		log.Printf("[AUTH] 2FA Login OTP verified: email=%s role=%s", user.Email, user.Role)
 
@@ -773,6 +784,7 @@ func (a *Auth) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.limiter.RecordFailure(clientIP)
 		a.limiter.RecordFailure(req.Email)
+		a.limiter.RecordCodeFailure(req.Email)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{
 			"error": "invalid or expired OTP code",
 		})
@@ -782,6 +794,7 @@ func (a *Auth) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 	// Reset limits on success
 	a.limiter.Reset(clientIP)
 	a.limiter.Reset(req.Email)
+	a.limiter.ResetCode(req.Email)
 
 	// Build real user record now that OTP verification succeeded
 	newUserID, err := generateID()
@@ -3331,6 +3344,15 @@ func (a *Auth) VerifyResetCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Wrong codes are counted apart from wrong passwords: signing in with a
+	// correct password must not buy more guesses at the code.
+	if locked, remaining := a.limiter.IsCodeLocked(req.Email); locked {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{
+			"error": fmt.Sprintf("too many attempts for this email. Please try again in %.0f seconds.", remaining.Seconds()),
+		})
+		return
+	}
+
 	ctx := r.Context()
 
 	// Validate OTP against MongoDB and mint the phase-2 token atomically
@@ -3342,6 +3364,7 @@ func (a *Auth) VerifyResetCode(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.limiter.RecordFailure(clientIP)
 		a.limiter.RecordFailure(req.Email)
+		a.limiter.RecordCodeFailure(req.Email)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{
 			"error": "invalid or expired OTP code",
 		})
@@ -3351,6 +3374,7 @@ func (a *Auth) VerifyResetCode(w http.ResponseWriter, r *http.Request) {
 	// Reset limiter on successful code verification
 	a.limiter.Reset(clientIP)
 	a.limiter.Reset(req.Email)
+	a.limiter.ResetCode(req.Email)
 
 	log.Printf("[AUTH] Password reset code verified for email=%s", req.Email)
 
@@ -3804,15 +3828,6 @@ func (a *Auth) RequestEmailChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check if new_email is already registered to another account
-	existing := a.store.GetByEmail(ctx, newEmail)
-	if existing != nil && existing.ID != user.ID {
-		writeJSON(w, http.StatusConflict, map[string]string{
-			"error": "email is already registered to another account",
-		})
-		return
-	}
-
 	clientIP := a.getClientIP(r)
 
 	// Rate limiting checks
@@ -3826,6 +3841,39 @@ func (a *Auth) RequestEmailChange(w http.ResponseWriter, r *http.Request) {
 	if locked, remaining := a.limiter.IsLocked(user.ID); locked {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{
 			"error": fmt.Sprintf("too many attempts for this user. Please try again in %.0f seconds.", remaining.Seconds()),
+		})
+		return
+	}
+
+	// The address is how an account is recovered, so a session alone (a stolen
+	// token) must not be enough to move it: the password is asked again, as
+	// for switching two-factor sign-in off. Checked before the lookup below,
+	// which tells whether an address is registered.
+	if req.Password == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "current password is required to change the email address",
+		})
+		return
+	}
+	hash := []byte(user.Password)
+	if len(hash) == 0 {
+		hash = dummyBcryptHash // same cost as a real check; refused below
+	}
+	if err := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)); err != nil || user.Password == "" {
+		a.limiter.RecordFailure(clientIP)
+		a.limiter.RecordFailure(user.ID)
+		shipSecurityEvent(ctx, "EMAIL_CHANGE_WRONG_PASSWORD", "auth-service", user.ID, user.TenantID, "email change refused: wrong password", clientIP)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{
+			"error": "invalid password",
+		})
+		return
+	}
+
+	// Check if new_email is already registered to another account
+	existing := a.store.GetByEmail(ctx, newEmail)
+	if existing != nil && existing.ID != user.ID {
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": "email is already registered to another account",
 		})
 		return
 	}
@@ -3853,6 +3901,9 @@ func (a *Auth) RequestEmailChange(w http.ResponseWriter, r *http.Request) {
 	if err := a.dispatcher.Dispatch(newEmail, otpCode); err != nil {
 		log.Printf("[AUTH] Email change OTP dispatch error for %s via %s: %v", newEmail, a.dispatcher.Name(), err)
 	}
+
+	// Tell the current address while its owner can still stop the change.
+	a.notifyEmailChange(ctx, user, newEmail, otp.EmailChangeRequested, clientIP)
 
 	resp := map[string]any{
 		"status":  "success",
@@ -3976,6 +4027,7 @@ func (a *Auth) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 	}
 
 	reRevokeAfterPersist(ctx, "EMAIL_CHANGE_REREVOKE_FAILED", user.ID, user.TenantID, clientIP, user.ID)
+	a.notifyEmailChange(ctx, user, pending.NewEmail, otp.EmailChangeDone, clientIP)
 
 	// The fresh token below must outlive the revocations above. ValidateToken
 	// rejects iat <= the stored revocation second (SEC-07 `<=` rule), and
@@ -4018,6 +4070,21 @@ func (a *Auth) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 		"token":   token,
 		"user":    updatedUser,
 	})
+}
+
+// notifyEmailChange tells the address user had before the change that it is
+// about to change or has changed. The change goes on when the notice cannot be
+// sent (the mail provider being down must not lock an address in place), but
+// the failure is a security event.
+func (a *Auth) notifyEmailChange(ctx context.Context, user *models.User, newEmail string, stage otp.EmailChangeStage, clientIP string) {
+	n, ok := a.dispatcher.(otp.EmailChangeNotifier)
+	if !ok {
+		return
+	}
+	if err := n.NotifyEmailChange(user.Email, newEmail, stage); err != nil {
+		log.Printf("[AUTH] Email change notice for user_id=%s via %s failed: %v", user.ID, a.dispatcher.Name(), err)
+		shipSecurityEvent(ctx, "EMAIL_CHANGE_NOTICE_FAILED", "auth-service", user.ID, user.TenantID, "the previous address was not told about the email change", clientIP)
+	}
 }
 
 // GetInternalOverviewStats returns overview statistics for admin console aggregation.

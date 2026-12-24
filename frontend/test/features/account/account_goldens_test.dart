@@ -92,6 +92,7 @@ final Map<String, _Account> _accountScreens = {
       await tester.tap(find.byKey(const Key('details_change_email')));
       await tester.pumpAndSettle();
       await typeInto(tester, 'email_change_input', 'mona.ali@example.com');
+      await typeInto(tester, 'email_change_password', 'Mona-pass-1');
       await tester.tap(find.byKey(const Key('email_change_send')));
       await tester.pumpAndSettle();
     }
