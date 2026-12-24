@@ -275,13 +275,13 @@ func TestContract_AuthService(t *testing.T) {
 		}
 		devOTP = parsed.DevOTP
 
-		// Propagate the verified bcrypt hash of "Password123!" from pending_signups to our seeded owner
+		// Propagate the verified bcrypt hash of "Password123!" from pending_signups to our seeded owner and customer
 		var pendingDoc struct {
 			Password string `bson:"password"`
 		}
 		err = db.client.Database("staging_auth_db").Collection("pending_signups").FindOne(ctx, bson.M{"email": signupEmail}).Decode(&pendingDoc)
 		if err == nil && pendingDoc.Password != "" {
-			_, _ = authUsers.UpdateOne(ctx, bson.M{"_id": ownerID}, bson.M{"$set": bson.M{"password": pendingDoc.Password}})
+			_, _ = authUsers.UpdateMany(ctx, bson.M{"_id": bson.M{"$in": []string{ownerID, customerID}}}, bson.M{"$set": bson.M{"password": pendingDoc.Password}})
 		}
 	})
 
@@ -768,8 +768,26 @@ func TestContract_AuthService(t *testing.T) {
 
 		_ = FlushAllAuthRateLimits(ctx, cfg.RedisURI)
 
+		// Negative: No password -> 400, wrong password -> 401
+		respNoPwd, _, err := PostJSON(ctx, reqURL, customerToken, map[string]string{"new_email": newCustomerEmail})
+		if err != nil {
+			t.Fatalf("Request failed: %v", err)
+		}
+		if respNoPwd.StatusCode != http.StatusBadRequest {
+			t.Errorf("Expected 400 without the current password, got %d", respNoPwd.StatusCode)
+		}
+		respBadPwd, _, err := PostJSON(ctx, reqURL, customerToken, map[string]string{"new_email": newCustomerEmail, "password": "WrongPassword999!"})
+		if err != nil {
+			t.Fatalf("Request failed: %v", err)
+		}
+		if respBadPwd.StatusCode != http.StatusUnauthorized {
+			t.Errorf("Expected 401 for a wrong password, got %d", respBadPwd.StatusCode)
+		}
+
+		_ = FlushAllAuthRateLimits(ctx, cfg.RedisURI)
+
 		// Happy Path: New email request -> 200 OK
-		respGood, body, err := PostJSON(ctx, reqURL, customerToken, map[string]string{"new_email": newCustomerEmail})
+		respGood, body, err := PostJSON(ctx, reqURL, customerToken, map[string]string{"new_email": newCustomerEmail, "password": "Password123!"})
 		if err != nil {
 			t.Fatalf("Request failed: %v", err)
 		}
@@ -810,7 +828,7 @@ func TestContract_AuthService(t *testing.T) {
 
 		// Re-request valid OTP since FindOneAndDelete consumed the previous pending request
 		reqURL := fmt.Sprintf("%s/api/v1/auth/email-change/request", cfg.GatewayURL)
-		respReq, reqBody, err := PostJSON(ctx, reqURL, customerToken, map[string]string{"new_email": newCustomerEmail})
+		respReq, reqBody, err := PostJSON(ctx, reqURL, customerToken, map[string]string{"new_email": newCustomerEmail, "password": "Password123!"})
 		if err != nil || respReq.StatusCode != http.StatusOK {
 			t.Fatalf("Failed to re-request email change OTP: %v (status %d)", err, respReq.StatusCode)
 		}

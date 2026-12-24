@@ -10,9 +10,19 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// The address ceiling bounds the failures of one client address over all
+// accounts, whatever succeeds in between. It is far above the per-address
+// lockout because many customers can share one address (mobile carriers).
+const (
+	ipCeilingThreshold  = 50
+	ipCeilingWindow     = 15 * time.Minute
+	ipCeilingLockoutTTL = 15 * time.Minute
+)
+
 type RateLimiter struct {
 	ipLimiter               *ratelimit.AuthRateLimiter
 	emailLimiter            *ratelimit.AuthRateLimiter
+	codeLimiter             *ratelimit.AuthRateLimiter
 	generalLimiter          *ratelimit.RateLimiter
 	reviewerLimiter         *ratelimit.ReviewerRateLimiter
 	client                  *redis.Client
@@ -28,6 +38,7 @@ func NewRateLimiter(client *redis.Client) *RateLimiter {
 	return &RateLimiter{
 		ipLimiter:               ratelimit.NewAuthRateLimiter(client, "auth:ip"),
 		emailLimiter:            ratelimit.NewAuthRateLimiter(client, "auth:email"),
+		codeLimiter:             ratelimit.NewAuthRateLimiter(client, "auth:code"),
 		generalLimiter:          gen,
 		reviewerLimiter:         ratelimit.NewReviewerRateLimiter(client, "auth:reviewer"),
 		client:                  client,
@@ -53,12 +64,19 @@ func (rl *RateLimiter) getLimiter(key string) *ratelimit.AuthRateLimiter {
 }
 
 // IsLocked checks if a key (email or IP) is currently locked out.
-// Returns true and the remaining duration if locked.
+// Returns true and the remaining duration if locked. For a client address it
+// also reads the ceiling that RecordFailure counts.
 func (rl *RateLimiter) IsLocked(key string) (bool, time.Duration) {
 	if key == "" {
 		return false, 0
 	}
-	return rl.getLimiter(key).IsLocked(key)
+	if locked, remaining := rl.getLimiter(key).IsLocked(key); locked {
+		return true, remaining
+	}
+	if strings.Contains(key, "@") {
+		return false, 0
+	}
+	return rl.isCeilingLocked(key)
 }
 
 // RecordFailure records a failure for a key and returns the lockout duration if locked.
@@ -66,15 +84,91 @@ func (rl *RateLimiter) RecordFailure(key string) time.Duration {
 	if key == "" {
 		return 0
 	}
-	return rl.getLimiter(key).RecordFailure(key)
+	backoff := rl.getLimiter(key).RecordFailure(key)
+	if !strings.Contains(key, "@") {
+		backoff = max(backoff, rl.recordCeilingFailure(key))
+	}
+	return backoff
 }
 
-// Reset resets the failure record for a key upon successful auth.
+// Reset resets the failure record for a key upon successful auth. It leaves
+// the ceiling of an address and the wrong codes of an account alone: someone
+// who guesses passwords can sign in to an account of their own in between, and
+// someone who guesses codes may already know the password.
 func (rl *RateLimiter) Reset(key string) {
 	if key == "" {
 		return
 	}
 	rl.getLimiter(key).Reset(key)
+}
+
+// IsCodeLocked checks whether one-time codes of an account may be tried.
+func (rl *RateLimiter) IsCodeLocked(email string) (bool, time.Duration) {
+	return rl.codeLimiter.IsLocked(email)
+}
+
+// RecordCodeFailure counts a wrong one-time code of an account.
+func (rl *RateLimiter) RecordCodeFailure(email string) time.Duration {
+	return rl.codeLimiter.RecordFailure(email)
+}
+
+// ResetCode forgets the wrong codes of an account. Only a correct code may
+// call it: a correct password proves nothing about the code.
+func (rl *RateLimiter) ResetCode(email string) {
+	rl.codeLimiter.Reset(email)
+}
+
+func ceilingKeys(key string) (count, lockout string) {
+	return "ratelimit:auth:ipceiling:count:" + key, "ratelimit:auth:ipceiling:lockout:" + key
+}
+
+func (rl *RateLimiter) isCeilingLocked(key string) (bool, time.Duration) {
+	if rl.client == nil {
+		log.Printf("[SECURITY CRITICAL] Redis address ceiling unavailable (FAIL CLOSED)")
+		return true, 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	_, lockoutKey := ceilingKeys(key)
+	ttl, err := rl.client.TTL(ctx, lockoutKey).Result()
+	if err != nil {
+		log.Printf("[SECURITY CRITICAL] Redis address ceiling check error (FAIL CLOSED): %v", err)
+		return true, 5 * time.Minute
+	}
+	return ttl > 0, max(ttl, 0)
+}
+
+// The window is fixed: it starts at the first failure and is not extended, so
+// occasional mistakes behind a shared address never add up over the day.
+const ceilingRecordFailureScript = `
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+end
+if count >= tonumber(ARGV[1]) then
+    redis.call('DEL', KEYS[1])
+    redis.call('SET', KEYS[2], '1', 'EX', tonumber(ARGV[3]))
+    return tonumber(ARGV[3])
+end
+return 0
+`
+
+func (rl *RateLimiter) recordCeilingFailure(key string) time.Duration {
+	if rl.client == nil {
+		return 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	countKey, lockoutKey := ceilingKeys(key)
+	sec, err := rl.client.Eval(ctx, ceilingRecordFailureScript, []string{countKey, lockoutKey},
+		ipCeilingThreshold, int(ipCeilingWindow.Seconds()), int(ipCeilingLockoutTTL.Seconds())).Int64()
+	if err != nil {
+		log.Printf("[SECURITY CRITICAL] Redis address ceiling record error (FAIL CLOSED): %v", err)
+		return 5 * time.Minute
+	}
+	return time.Duration(sec) * time.Second
 }
 
 // IsReviewerLocked checks if a reviewer key (IP or token hash) is locked out.

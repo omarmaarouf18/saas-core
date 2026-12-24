@@ -163,3 +163,34 @@ func TestResendDispatcher_Dispatch_InputSanitizationAndValidation(t *testing.T) 
 		t.Errorf("expected error for empty code, got nil")
 	}
 }
+
+func TestResendDispatcher_NotifyEmailChange(t *testing.T) {
+	var got resend.SendEmailRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = resend.SendEmailRequest{}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"m1"}`))
+	}))
+	defer server.Close()
+	client := resend.NewCustomClient(server.Client(), "key")
+	client.BaseURL, _ = url.Parse(server.URL + "/")
+	d := NewResendDispatcherWithClient("key", "from@example.com", client)
+
+	for stage, want := range map[EmailChangeStage]string{EmailChangeRequested: "reset your password now", EmailChangeDone: "contact support"} {
+		if err := d.NotifyEmailChange("old@example.com", "new.owner@evil.test", stage); err != nil {
+			t.Fatal(err)
+		}
+		if len(got.To) != 1 || got.To[0] != "old@example.com" || got.From != "from@example.com" || !strings.Contains(got.Text, want) {
+			t.Errorf("stage %d: %+v", stage, got)
+		}
+		if strings.Contains(got.Text+got.Html, "new.owner@") || !strings.Contains(got.Text, "n***@evil.test") {
+			t.Errorf("stage %d: new address not masked: %s", stage, got.Text)
+		}
+	}
+	if err := d.NotifyEmailChange("", "a@b.test", EmailChangeDone); err == nil {
+		t.Error("an empty destination was accepted")
+	}
+}
