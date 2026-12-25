@@ -183,7 +183,7 @@ func (u *UserService) GeoAutocomplete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	lang := geo.NormalizeLang(r.Header.Get("Accept-Language"))
-	suggestions, err := u.geo.client.Autocomplete(r.Context(), q, session, lang)
+	suggestions, err := u.geo.client.AutocompleteAnyLayout(r.Context(), q, session, lang)
 	if err != nil {
 		writeGeoClientError(w, r, err)
 		return
@@ -240,7 +240,7 @@ func (u *UserService) GeoPlace(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, details)
 }
 
-// GeoReverse resolves a human-readable address and area from coordinates using Google Geocoding API.
+// GeoReverse resolves a human-readable address and area from coordinates using Google Geocoding API v4.
 func (u *UserService) GeoReverse(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})

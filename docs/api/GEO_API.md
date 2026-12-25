@@ -13,7 +13,7 @@ This document specifies the server-proxied Google Maps Platform endpoints expose
 
 - **Authentication**: Required (`Authorization: Bearer <jwt>`). Any valid non-revoked user role (`user`, `customer`, `owner`, `employee`) is accepted.
 - **Language**: Read from `Accept-Language` (`ar` when the preferred tag starts with `ar`, otherwise `en`).
-- **Egypt Bias**: Places requests send `includedRegionCodes: ["eg"]` and `regionCode: "eg"`; Geocoding requests send `region=eg`.
+- **Egypt Bias**: Places requests send `includedRegionCodes: ["eg"]` and `regionCode: "eg"`; Geocoding requests send `regionCode=eg`.
 
 ## Rate Limiting (ADR-0016)
 
@@ -32,6 +32,8 @@ Rate-limit rejections return HTTP `429 Too Many Requests` with `"code": "rate_li
 ### 1. `GET /users/geo/autocomplete`
 
 Queries Google Places API (New) `places:autocomplete` and returns up to 5 suggestions.
+
+**Wrong keyboard language**: text typed with the keyboard left on the other language is converted key by key (`hgjpvdv` is `التحرير`, `ؤشهقخ` is `cairo`). Text that cannot be real Latin (`hg...` for `ال...`, bracket keys, five or more letters without a vowel, common address words such as `ahvu`) is searched as Arabic first. Otherwise the text is searched as typed, and converted only when Google finds nothing. A search is one Google request, never more than two.
 
 **Query Parameters**
 - `q` (required): search text, 3–100 Unicode runes after trimming.
@@ -70,7 +72,7 @@ Resolves coordinates, formatted address, and area for a `place_id` via Places AP
 
 ### 3. `GET /users/geo/reverse`
 
-Reverse-geocodes coordinates via Google Geocoding API. Google terms: no caching except `place_id` / `lat-lng`. Client pickers skip `/geo/reverse` in widget state when the camera stops within 15 m of the last reverse-geocoded point in the current picker session.
+Reverse-geocodes coordinates via Google Geocoding API v4 (`GET /v4/geocode/location/{lat},{lng}`; same billing SKU as v3, and the only version the free Maps Demo Key supports). Google terms: no caching except `place_id` / `lat-lng`. Client pickers skip `/geo/reverse` in widget state when the camera stops within 15 m of the last reverse-geocoded point in the current picker session.
 
 **Query Parameters**
 - `lat` (required): finite float in `[-90, 90]`.
