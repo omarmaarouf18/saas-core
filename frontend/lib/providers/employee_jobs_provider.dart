@@ -70,29 +70,6 @@ class EmployeeJobsProvider extends ChangeNotifier {
     return const [];
   }
 
-  Future<void> simulateAction({
-    required String email,
-    required String action,
-  }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
-    try {
-      await apiClient.post('/auth/employee/action', {
-        'email': email,
-        'action': action,
-      });
-    } catch (e) {
-      debugPrint('Error simulating employee action: $e');
-      _error = friendlyErrorMessage(e);
-      rethrow;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
   Future<void> completeJob(String jobId, {bool cashCollected = false}) =>
       completeJobWithAmount(jobId, cashCollected: cashCollected);
 

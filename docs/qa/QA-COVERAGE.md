@@ -83,7 +83,7 @@ Every endpoint was audited against pre-existing test suites (excluding `tests/e2
 | 11 | `auth-service` | `POST` | `/auth/reset-password` | `ResetPassword` | Canonical | services/auth-service/internal/handlers/auth_test.go:2989 (`TestResetPassword_Success`) | ✅ Yes |
 | 12 | `auth-service` | `POST` | `/auth/refresh` | `Refresh` | Canonical | services/auth-service/internal/handlers/auth_test.go:508 (`TestAuthHandlers`) | ✅ Yes |
 | 13 | `auth-service` | `POST` | `/auth/employee/toggle` | `ToggleEmployee` | Canonical | services/auth-service/internal/handlers/auth_paid_tier_gating_test.go:135 (`TestToggleEmployee_PaidTierGating`) | ✅ Yes |
-| 14 | `auth-service` | `POST` | `/auth/employee/action` | `SimulateEmployeeAction` | Canonical | services/auth-service/internal/handlers/account_suspension_test.go:252 (`TestVerifyEmployeeAssignment_SuspendedChecks`) | ✅ Yes |
+| 14 | `auth-service` | `POST` | `/auth/employee/action` | `SimulateEmployeeAction` | Removed | Endpoint removed (#15) | — |
 | 15 | `auth-service` | `GET` | `/auth/audit-log` | `GetAuditLog` | Canonical | services/auth-service/internal/handlers/account_suspension_test.go:669 (`TestSuspendAndReactivateLifecycle`) | ✅ Yes |
 | 16 | `auth-service` | `GET` | `/auth/employees` | `GetEmployees` | Canonical | services/auth-service/internal/handlers/auth_test.go:2438 (`TestGetEmployees`) | ✅ Yes |
 | 17 | `auth-service` | `GET` | `/auth/user` | `GetUser` | Canonical | services/auth-service/internal/handlers/auth_test.go:471 (`TestAuthHandlers`) | ✅ Yes |
@@ -519,7 +519,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 | 11 | `auth-service` | `POST` | `/auth/reset-password` | `contract_auth_test.go` | Invalid OTP/token (400), happy path (200) | ✅ PASS |
 | 12 | `auth-service` | `POST` | `/auth/refresh` | `contract_auth_test.go` | Invalid refresh token (401), valid rotation (200) | ✅ PASS |
 | 13 | `auth-service` | `POST` | `/auth/employee/toggle` | `contract_auth_test.go` | Missing employee (404), unauthorized (403), toggle (200) | ✅ PASS |
-| 14 | `auth-service` | `POST` | `/auth/employee/action` | `contract_auth_test.go` | Role check, simulated action dispatch (200) | ✅ PASS |
+| 14 | `auth-service` | `POST` | `/auth/employee/action` | — | Endpoint removed (#15) | — |
 | 15 | `auth-service` | `GET` | `/auth/audit-log` | `contract_auth_test.go` | Owner/reviewer auth guard, pagination clamping (200) | ✅ PASS |
 | 16 | `auth-service` | `GET` | `/auth/employees` | `contract_auth_test.go` | Tenant roster query, pagination, schema verification (200) | ✅ PASS |
 | 17 | `auth-service` | `GET` | `/auth/user` | `contract_auth_test.go` | Token auth, profile schema + device_tokens array (200) | ✅ PASS |
