@@ -38,7 +38,7 @@ func setupAttachmentTestServer(t *testing.T) (*Chat, *store.MongoDB, func()) {
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 
 	hub := chat.NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	tempDir, err := os.MkdirTemp("", "chat_attach_storage_*")
 	if err != nil {

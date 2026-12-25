@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -643,7 +644,7 @@ func setupTestChat(t *testing.T) (*Chat, *store.MongoDB, func()) {
 	}
 
 	hub := chat.NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	c := NewChat(hub, s, cfg, rdb)
 	cleanup := func() {
@@ -1957,7 +1958,7 @@ func TestTicketChatMessageMasking(t *testing.T) {
 	defer mongoStore.Close(ctx)
 
 	hub := chat.NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	c := &Chat{
 		store: mongoStore,
@@ -2013,5 +2014,79 @@ func TestTicketChatMessageMasking(t *testing.T) {
 	}
 	if custSenderUsername != "alice" {
 		t.Errorf("Expected customer username 'alice', got %q", custSenderUsername)
+	}
+}
+
+// TestWebSocket_ShutdownFlushesAndWaits follows main's shutdown order: stopping
+// the hub must close the open sockets, after what was already queued for them,
+// and WaitForConnections must return once the pumps have ended.
+func TestWebSocket_ShutdownFlushesAndWaits(t *testing.T) {
+	c, _, cleanup := setupTestChat(t)
+	if c == nil {
+		return
+	}
+	defer cleanup()
+
+	server := httptest.NewServer(http.HandlerFunc(c.HandleWebSocket))
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	header := http.Header{"Origin": []string{"http://localhost:3000"}}
+	token, err := jwtutil.GenerateToken("client-1", "user", "", "customer@test.com")
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL+"?token="+token, header)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+
+	if err := conn.WriteJSON(map[string]string{"action": "subscribe", "channel": "job:123"}); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	var got map[string]any
+	if err := conn.ReadJSON(&got); err != nil {
+		t.Fatalf("read confirmation: %v", err)
+	}
+
+	expired, cancelExpired := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancelExpired()
+	if err := c.WaitForConnections(expired); err == nil {
+		t.Error("WaitForConnections = nil while a connection is open, want an error")
+	}
+
+	if !c.hub.Publish(&chat.Message{Channel: "job:123", Type: "message", Content: "last one"}) {
+		t.Fatal("Publish = false on a running hub")
+	}
+	c.hub.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.WaitForConnections(ctx); err != nil {
+		t.Fatalf("WaitForConnections after hub.Close: %v", err)
+	}
+
+	if err := conn.ReadJSON(&got); err != nil {
+		t.Fatalf("the queued message was lost at shutdown: %v", err)
+	}
+	if got["content"] != "last one" {
+		t.Errorf("content = %v, want %q", got["content"], "last one")
+	}
+	var closeErr *websocket.CloseError
+	if _, _, err := conn.ReadMessage(); !errors.As(err, &closeErr) {
+		t.Errorf("read after shutdown: %v, want a WebSocket close frame", err)
+	}
+
+	// A connection that arrives after the hub stopped is told to go away.
+	late, _, err := websocket.DefaultDialer.Dial(wsURL+"?token="+token, header)
+	if err != nil {
+		t.Fatalf("late dial: %v", err)
+	}
+	defer late.Close()
+	_ = late.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := late.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseGoingAway) {
+		t.Errorf("late connection: %v, want close code 1001", err)
 	}
 }

@@ -36,24 +36,54 @@ type Message struct {
 
 // Client represents a single WebSocket connection registered with the Hub.
 type Client struct {
-	ID        string          // unique connection ID (from token)
-	Username  string          // point-in-time username of the client resolved at connection init time
-	Channels  map[string]bool // channels this client is subscribed to
-	Send      chan []byte     // outbound message buffer
-	closeOnce sync.Once
+	ID       string          // unique connection ID (from token)
+	Username string          // point-in-time username of the client resolved at connection init time
+	Channels map[string]bool // channels this client is subscribed to
+	Send     chan []byte     // outbound message buffer; write to it only through TrySend
+
+	sendMu     sync.Mutex // orders TrySend against CloseSend
+	sendClosed bool
 }
 
 // CloseSend safely closes the Send channel at most once, preventing panics on concurrent closes.
 func (c *Client) CloseSend() {
-	c.closeOnce.Do(func() {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	if !c.sendClosed {
+		c.sendClosed = true
 		close(c.Send)
-	})
+	}
+}
+
+// TrySend queues data for the client without blocking. It reports false when
+// the buffer is full or the hub has already closed the client; a plain send on
+// Send would panic in the second case.
+func (c *Client) TrySend(data []byte) bool {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	if c.sendClosed {
+		return false
+	}
+	select {
+	case c.Send <- data:
+		return true
+	default:
+		return false
+	}
 }
 
 type hubPubSubPayload struct {
 	OriginInstanceID string   `json:"origin_instance_id"`
 	Message          *Message `json:"message"`
 }
+
+const (
+	// redisOpTimeout bounds one Redis publish, subscribe or unsubscribe.
+	redisOpTimeout = 3 * time.Second
+	// drainTimeout bounds how long a stopping hub keeps delivering messages
+	// whose senders were already waiting (ADR-0005 addendum).
+	drainTimeout = 1 * time.Second
+)
 
 // Hub maintains the set of active clients and broadcasts messages
 // to clients subscribed to the target channel.
@@ -68,8 +98,18 @@ type Hub struct {
 	pubsub     *redis.PubSub
 	activeSubs map[string]int // channel -> count of local clients
 	subCancel  context.CancelFunc
-	stopOnce   sync.Once
+	subDone    chan struct{} // closed when redisSubscriberLoop has returned
 
+	running  bool          // the event loop is taken, by Run or by Close (guarded by mu)
+	stopped  bool          // clients were closed, no new ones are accepted (guarded by mu)
+	stopOnce sync.Once     // closes stop
+	stop     chan struct{} // closed by Close to ask Run to return
+	shutOnce sync.Once     // runs shutdown
+	done     chan struct{} // closed when the hub has fully stopped
+
+	// Only Run receives from these unbuffered channels, so a plain send blocks
+	// forever once the hub has stopped. Use RegisterClient, UnregisterClient
+	// and Publish, which also return when the hub stops.
 	Register   chan *Client  // register requests from connections
 	Unregister chan *Client  // unregister requests from connections
 	Broadcast  chan *Message // inbound messages to broadcast
@@ -88,6 +128,8 @@ func NewHub() *Hub {
 		channels:   make(map[string]map[*Client]bool),
 		instanceID: instID,
 		activeSubs: make(map[string]int),
+		stop:       make(chan struct{}),
+		done:       make(chan struct{}),
 		Register:   make(chan *Client),
 		Unregister: make(chan *Client),
 		Broadcast:  make(chan *Message),
@@ -102,12 +144,21 @@ func (h *Hub) SetRedisClient(rdb *redis.Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	if h.stopped {
+		return
+	}
+
 	h.rdb = rdb
 	ctx, cancel := context.WithCancel(context.Background())
 	h.subCancel = cancel
 	h.pubsub = rdb.Subscribe(ctx, "account:events")
 
-	go h.redisSubscriberLoop(ctx, h.pubsub)
+	subDone := make(chan struct{})
+	h.subDone = subDone
+	go func(pubsub *redis.PubSub) {
+		defer close(subDone)
+		h.redisSubscriberLoop(ctx, pubsub)
+	}(h.pubsub)
 	log.Printf("[HUB] Connected to Redis Pub/Sub for cross-replica chat fan-out (Instance ID: %s)", h.instanceID)
 }
 
@@ -144,12 +195,69 @@ func (h *Hub) DisconnectUser(userID string) {
 	}
 }
 
-// Close gracefully stops the Redis Pub/Sub subscriber loop and closes all active WebSocket client connections.
+// Close stops the hub and returns once it has stopped: Run has returned, the
+// Redis subscriber loop has ended and every client's Send channel is closed.
+// It is safe to call more than once, concurrently, and on a hub whose Run was
+// never started.
 func (h *Hub) Close() {
-	h.stopOnce.Do(func() {
+	h.stopOnce.Do(func() { close(h.stop) })
+
+	h.mu.Lock()
+	running := h.running
+	h.running = true // claim the loop, so that a late Run returns at once
+	h.mu.Unlock()
+
+	if !running {
+		h.shutdown()
+	}
+	<-h.done
+}
+
+// Done returns a channel that is closed when the hub has fully stopped.
+func (h *Hub) Done() <-chan struct{} {
+	return h.done
+}
+
+// RegisterClient adds a client to the hub. It reports false if the hub has
+// stopped; the caller must then close the connection itself.
+func (h *Hub) RegisterClient(client *Client) bool {
+	select {
+	case h.Register <- client:
+		return true
+	case <-h.done:
+		return false
+	}
+}
+
+// UnregisterClient removes a client from the hub. After the hub has stopped it
+// is a no-op, because stopping already removed every client.
+func (h *Hub) UnregisterClient(client *Client) {
+	select {
+	case h.Unregister <- client:
+	case <-h.done:
+	}
+}
+
+// Publish hands a message to the hub for delivery. It reports false if the hub
+// stopped before accepting it.
+func (h *Hub) Publish(msg *Message) bool {
+	select {
+	case h.Broadcast <- msg:
+		return true
+	case <-h.done:
+		return false
+	}
+}
+
+// shutdown closes all clients and the Redis subscription, then marks the hub
+// as done. Only the first call has an effect.
+func (h *Hub) shutdown() {
+	h.shutOnce.Do(func() {
 		h.mu.Lock()
+		h.stopped = true
 		cancel := h.subCancel
 		pubsub := h.pubsub
+		subDone := h.subDone
 
 		for client := range h.clients {
 			client.CloseSend()
@@ -160,14 +268,19 @@ func (h *Hub) Close() {
 		h.mu.Unlock()
 
 		h.subMu.Lock()
-		defer h.subMu.Unlock()
-
 		if cancel != nil {
 			cancel()
 		}
 		if pubsub != nil {
 			_ = pubsub.Close()
 		}
+		h.subMu.Unlock()
+
+		// Wait without subMu: the loop may need it to finish its last event.
+		if subDone != nil {
+			<-subDone
+		}
+		close(h.done)
 	})
 }
 
@@ -221,12 +334,34 @@ func redisChannelName(channel string) string {
 	return "chat:channel:" + channel
 }
 
-// Run starts the hub's main event loop. Must be called as a goroutine.
+// Run is the hub's main event loop. It blocks until ctx is cancelled or Close
+// is called, then delivers the messages whose senders are already waiting,
+// closes every client and returns. A stopped hub cannot be started again, and
+// Run must be called at most once.
 //
-//	go hub.Run()
-func (h *Hub) Run() {
+//	go hub.Run(ctx)
+func (h *Hub) Run(ctx context.Context) {
+	h.mu.Lock()
+	if h.running {
+		h.mu.Unlock()
+		log.Printf("[HUB] Run ignored: the hub is already running or closed")
+		return
+	}
+	h.running = true
+	h.mu.Unlock()
+
+	defer h.shutdown()
+
 	for {
 		select {
+		case <-ctx.Done():
+			h.drain()
+			return
+
+		case <-h.stop:
+			h.drain()
+			return
+
 		case client := <-h.Register:
 			h.mu.Lock()
 			h.clients[client] = true
@@ -264,33 +399,58 @@ func (h *Hub) Run() {
 			log.Printf("[HUB] Client unregistered: %s (total: %d)", client.ID, h.ClientCount())
 
 		case msg := <-h.Broadcast:
-			// 1. Immediate local delivery on publishing instance (in-process)
-			h.deliverLocal(msg)
-
-			// 2. Publish to Redis for remote replica fan-out
-			h.mu.RLock()
-			rdb := h.rdb
-			h.mu.RUnlock()
-
-			if rdb != nil {
-				payload := hubPubSubPayload{
-					OriginInstanceID: h.instanceID,
-					Message:          msg,
-				}
-				data, err := json.Marshal(payload)
-				if err != nil {
-					log.Printf("[HUB] Failed to marshal PubSub message payload: %v", err)
-					continue
-				}
-
-				topic := redisChannelName(msg.Channel)
-				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				if err := rdb.Publish(ctx, topic, data).Err(); err != nil {
-					log.Printf("[REDIS-PUBSUB-WARNING] Failed to publish message to topic %s: %v", topic, err)
-				}
-				cancel()
-			}
+			// Not derived from ctx: a message already accepted is still
+			// published while the hub is being stopped.
+			h.broadcast(context.Background(), msg)
 		}
+	}
+}
+
+// drain delivers the messages whose senders are already blocked on Broadcast.
+// It ends when none is waiting or after drainTimeout, whichever comes first.
+func (h *Hub) drain() {
+	ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
+	defer cancel()
+
+	for ctx.Err() == nil {
+		select {
+		case msg := <-h.Broadcast:
+			h.broadcast(ctx, msg)
+		default:
+			return
+		}
+	}
+}
+
+// broadcast delivers msg to local clients, then publishes it to Redis for the
+// other replicas.
+func (h *Hub) broadcast(ctx context.Context, msg *Message) {
+	// 1. Immediate local delivery on publishing instance (in-process)
+	h.deliverLocal(msg)
+
+	// 2. Publish to Redis for remote replica fan-out
+	h.mu.RLock()
+	rdb := h.rdb
+	h.mu.RUnlock()
+
+	if rdb == nil {
+		return
+	}
+
+	data, err := json.Marshal(hubPubSubPayload{
+		OriginInstanceID: h.instanceID,
+		Message:          msg,
+	})
+	if err != nil {
+		log.Printf("[HUB] Failed to marshal PubSub message payload: %v", err)
+		return
+	}
+
+	topic := redisChannelName(msg.Channel)
+	ctx, cancel := context.WithTimeout(ctx, redisOpTimeout)
+	defer cancel()
+	if err := rdb.Publish(ctx, topic, data).Err(); err != nil {
+		log.Printf("[REDIS-PUBSUB-WARNING] Failed to publish message to topic %s: %v", topic, err)
 	}
 }
 
@@ -303,14 +463,15 @@ func (h *Hub) syncRedisSubscription(channel string) {
 	h.mu.RLock()
 	count := h.activeSubs[channel]
 	pubsub := h.pubsub
+	stopped := h.stopped
 	h.mu.RUnlock()
 
-	if pubsub == nil {
+	if pubsub == nil || stopped {
 		return
 	}
 
 	topic := redisChannelName(channel)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), redisOpTimeout)
 	defer cancel()
 
 	if count > 0 {
@@ -331,6 +492,10 @@ func (h *Hub) syncRedisSubscription(channel string) {
 // Subscribe adds a client to a named channel.
 func (h *Hub) Subscribe(client *Client, channel string) {
 	h.mu.Lock()
+	if h.stopped {
+		h.mu.Unlock()
+		return
+	}
 
 	if _, exists := h.channels[channel]; !exists {
 		h.channels[channel] = make(map[*Client]bool)
@@ -420,10 +585,8 @@ func (h *Hub) sendToClient(client *Client, msg *Message) {
 		return
 	}
 
-	select {
-	case client.Send <- data:
-	default:
-		// Client buffer full — drop message to prevent blocking the hub.
+	if !client.TrySend(data) {
+		// Client buffer full or closed — drop message to prevent blocking the hub.
 		log.Printf("[HUB] Dropped message for slow client %s", client.ID)
 	}
 }

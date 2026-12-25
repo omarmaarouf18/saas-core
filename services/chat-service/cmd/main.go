@@ -84,8 +84,10 @@ func main() {
 	}
 
 	// Create and start the WebSocket hub.
+	hubCtx, stopHub := context.WithCancel(context.Background())
+	defer stopHub()
 	hub := chat.NewHub()
-	go hub.Run()
+	go hub.Run(hubCtx)
 
 	// Connect to Redis.
 	redisClient, err := ratelimit.NewRedisClient(cfg.RedisURI)
@@ -141,23 +143,38 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	// Graceful shutdown.
+	// Graceful shutdown. The steps fit in the 10 s Docker waits before SIGKILL.
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		sigCh := make(chan os.Signal, 1)
 		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 		<-sigCh
 		log.Println("[CHAT] Shutting down...")
 
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 9*time.Second)
 		defer shutdownCancel()
 
-		if err := server.Shutdown(shutdownCtx); err != nil {
+		// 1. Finish in-flight HTTP requests; they may still publish to the hub.
+		httpCtx, httpCancel := context.WithTimeout(shutdownCtx, 5*time.Second)
+		defer httpCancel()
+		if err := server.Shutdown(httpCtx); err != nil {
 			log.Printf("[ERROR] server shutdown error: %v", err)
 		}
+
+		// 2. Stop the hub. Close waits until it has drained and closed its clients.
+		stopHub()
 		hub.Close()
+
+		// 3. Let the WebSocket pumps flush. Shutdown does not track hijacked connections.
+		if err := chatHandlers.WaitForConnections(shutdownCtx); err != nil {
+			log.Printf("[CHAT] WebSocket connections still open at shutdown: %v", err)
+		}
+
 		if err := mongoStore.Close(shutdownCtx); err != nil {
 			log.Printf("[ERROR] mongo store close error: %v", err)
 		}
+		log.Println("[CHAT] Shutdown complete")
 	}()
 
 	log.Printf("Chat Service listening on %s (HTTPS)", addr)
@@ -165,4 +182,6 @@ func main() {
 	if err := server.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Server error: %v", err)
 	}
+	// ListenAndServeTLS returns as soon as Shutdown starts, not when it ends.
+	<-shutdownDone
 }

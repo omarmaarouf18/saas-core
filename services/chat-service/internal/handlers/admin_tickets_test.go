@@ -88,7 +88,7 @@ func setupAdminTicketsTestEnvironment(t *testing.T) (*Chat, *store.MongoDB, stri
 	}
 
 	hub := chat.NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	c := NewChat(hub, mongoStore, cfg, nil)
 	return c, mongoStore, validReviewerToken, mockServer
@@ -558,7 +558,7 @@ func TestAdminResolveTicket_NotificationAndChatMessageDelivery(t *testing.T) {
 	}
 
 	hub := chat.NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	c := NewChat(hub, mongoStore, cfg, nil)
 
@@ -988,7 +988,7 @@ func TestAdminTickets_CircuitBreaker_OpenHalfOpenClosedLifecycle(t *testing.T) {
 	}
 
 	hub := chat.NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	c := NewChat(hub, mongoStore, cfg, nil)
 
