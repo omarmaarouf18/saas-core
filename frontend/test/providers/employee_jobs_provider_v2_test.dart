@@ -138,7 +138,7 @@ void main() {
         'job_id': 'job-1',
         'cash_collected': true,
         'actual_cash_amount': 45.5,
-        'requester_id': 'emp-jwt',
+        'requester_token': 'emp-jwt',
       });
 
       await provider.completeJobWithAmount('job-1',

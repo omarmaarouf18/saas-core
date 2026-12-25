@@ -87,7 +87,7 @@ class OwnerProvider extends ChangeNotifier {
     try {
       // 1. Fetch Wallet Balance
       final walletRes = await apiClient
-          .get('/users/wallet', queryParams: {'tenant_id': tenantId});
+          .get('/users/wallet', queryParams: {'tenant_token': tenantId});
       _walletBalance = (walletRes['total_balance'] as num?)?.toDouble() ?? 0.0;
       _escrowBalance = (walletRes['escrow_balance'] as num?)?.toDouble() ?? 0.0;
       _withdrawableBalance =
@@ -95,13 +95,13 @@ class OwnerProvider extends ChangeNotifier {
 
       // 2. Fetch Subscription status
       final subRes = await apiClient
-          .get('/users/subscription', queryParams: {'tenant_id': tenantId});
+          .get('/users/subscription', queryParams: {'tenant_token': tenantId});
       _subscriptionTier = subRes['tier'] ?? 'free';
       _subscriptionExpiresAt = _expiryOf(subRes['expires_at']);
 
       // 3. Fetch Ledger entries
       final ledgerRes = await apiClient
-          .get('/users/ledger', queryParams: {'tenant_id': tenantId});
+          .get('/users/ledger', queryParams: {'tenant_token': tenantId});
       _ledgerEntries = ledgerRes['entries'] as List<dynamic>? ?? [];
       _dashboardHydrated = true;
       _dashboardError = null;
@@ -138,7 +138,7 @@ class OwnerProvider extends ChangeNotifier {
 
     try {
       await apiClient.post('/users/wallet/deposit', {
-        'tenant_id': token,
+        'tenant_token': token,
         'amount': amount,
       });
       // Re-fetch wallet and ledger data on success
@@ -264,7 +264,7 @@ class OwnerProvider extends ChangeNotifier {
 
   // ---------------------------------------------------------------------------
   // API Call: Fetch Tenant Audit Log
-  // Convention: Paired query parameters: tenant_id (RAW ID) and requester_id (JWT).
+  // Convention: Paired query parameters: tenant_id (RAW ID) and requester_token (JWT).
   // Why: auth-service verifies the requester identity (JWT) matches tenant_id.
   // ---------------------------------------------------------------------------
   Future<void> fetchAuditLog({
@@ -278,7 +278,7 @@ class OwnerProvider extends ChangeNotifier {
     try {
       final res = await apiClient.get('/auth/audit-log', queryParams: {
         'tenant_id': tenantId, // RAW ID convention
-        'requester_id': requesterToken, // JWT token convention
+        'requester_token': requesterToken, // JWT token convention
       });
       _auditLogEntries = res['entries'] as List<dynamic>? ?? [];
       _auditLogError = null;
@@ -464,9 +464,9 @@ class OwnerProvider extends ChangeNotifier {
 
     try {
       final res = await apiClient.post('/users/subscription', {
-        'tenant_id': tenantId,
+        'tenant_token': tenantId,
         'tier': tier,
-        'requester_id': tenantId,
+        'requester_token': tenantId,
       });
 
       if (res is Map) {
@@ -540,7 +540,7 @@ class OwnerProvider extends ChangeNotifier {
       final res = await apiClient.post('/users/jobs/cancel', {
         'job_id': jobId,
         'reason': trimmedReason,
-        'requester_id': ownerToken,
+        'requester_token': ownerToken,
       });
 
       final index = _ownerJobs.indexWhere((j) => j.id == jobId);
@@ -595,7 +595,7 @@ class OwnerProvider extends ChangeNotifier {
       final res = await apiClient.post('/users/jobs/respond-cancellation', {
         'job_id': jobId,
         'decision': decision,
-        'requester_id': ownerToken,
+        'requester_token': ownerToken,
       });
 
       await fetchOwnerJobs(ownerToken);

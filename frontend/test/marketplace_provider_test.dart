@@ -90,7 +90,7 @@ void main() {
         .lastWhere((r) => r.uri.path.endsWith('/users/jobs/track'));
     expect(jsonDecode(posted.body!), {
       'service_id': 'svc-9',
-      'user_id': 'cust-tok',
+      'user_token': 'cust-tok',
       'location': {'latitude': 30.05, 'longitude': 31.23},
       'destination': {'latitude': 30.15, 'longitude': 31.33},
       'payment_method': 'cod',
@@ -150,7 +150,7 @@ void main() {
         friendlyErrorMessage(ApiClientException('x', statusCode: 429)));
   });
 
-  test('fetchJobStatus queries id + requester_id and updates bookedJob',
+  test('fetchJobStatus queries id + requester_token and updates bookedJob',
       () async {
     // Backend contract (GET /users/jobs/get): the BARE job object, no envelope.
     final (provider, overrides) =
@@ -163,7 +163,7 @@ void main() {
     // Contract from the GetJob resolution fix: id is the JOB id and must not
     // be shadowed by any token parameter.
     expect(req.uri.queryParameters['id'], 'j1');
-    expect(req.uri.queryParameters['requester_id'], 'tok');
+    expect(req.uri.queryParameters['requester_token'], 'tok');
     expect(job!.status, 'active');
     expect(provider.bookedJob!.id, 'j1');
     expect(job.id, overrides.requests.single.uri.queryParameters['id']);
@@ -186,7 +186,7 @@ void main() {
         .lastWhere((r) => r.uri.path.endsWith('/users/jobs/rate'));
     expect(jsonDecode(posted.body!), {
       'job_id': 'j',
-      'rated_by': 'me',
+      'rated_by_token': 'me',
       'rated_user': 'them',
       'stars': 5,
       'comment': 'great',
@@ -229,7 +229,7 @@ void main() {
     expect(jsonDecode(posted.body!), {
       'job_id': 'j9',
       'reason': 'courier never arrived',
-      'requester_id': 't',
+      'requester_token': 't',
     });
     expect(res['job_id'], 'j9');
     expect(res['status'], 'cancelled');

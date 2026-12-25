@@ -46,7 +46,7 @@ void main() {
     );
     expect(posted(o), {
       'service_id': 'svc-9',
-      'user_id': 'cust-tok',
+      'user_token': 'cust-tok',
       'location': {
         'latitude': 30.05,
         'longitude': 31.23,
@@ -90,7 +90,7 @@ void main() {
     );
     expect(posted(o), {
       'service_id': 's',
-      'user_id': 'u',
+      'user_token': 'u',
       'location': {'latitude': 1, 'longitude': 1},
       'destination': {'latitude': 2, 'longitude': 2},
       'payment_method': 'cod',

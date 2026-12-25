@@ -30,7 +30,7 @@ class EmployeeJobsProvider extends ChangeNotifier {
     try {
       final res = await apiClient.get(
         '/users/jobs/get',
-        queryParams: {'requester_id': employeeToken},
+        queryParams: {'requester_token': employeeToken},
       );
 
       if (res is List) {
@@ -98,7 +98,7 @@ class EmployeeJobsProvider extends ChangeNotifier {
         'cash_collected': cashCollected,
         if (actualCashAmount != null && actualCashAmount > 0)
           'actual_cash_amount': actualCashAmount,
-        if (token.isNotEmpty) 'requester_id': token,
+        if (token.isNotEmpty) 'requester_token': token,
       });
 
       final index = _jobs.indexWhere((j) => j.id == jobId);
@@ -233,7 +233,7 @@ class EmployeeJobsProvider extends ChangeNotifier {
       final token = apiClient.currentToken ?? '';
       final res = await apiClient.post('/users/employee/jobs/$jobId/accept', {
         'job_id': jobId,
-        if (token.isNotEmpty) 'requester_id': token,
+        if (token.isNotEmpty) 'requester_token': token,
       });
 
       if (res is Map && res['job'] != null) {
@@ -304,7 +304,7 @@ class EmployeeJobsProvider extends ChangeNotifier {
       final token = apiClient.currentToken ?? '';
       await apiClient.post('/users/employee/jobs/$jobId/decline', {
         'job_id': jobId,
-        if (token.isNotEmpty) 'requester_id': token,
+        if (token.isNotEmpty) 'requester_token': token,
       });
 
       _jobs.removeWhere((j) => j.id == jobId);
@@ -344,7 +344,7 @@ class EmployeeJobsProvider extends ChangeNotifier {
       final res = await apiClient.post('/users/jobs/request-cancellation', {
         'job_id': jobId,
         'reason': trimmedReason,
-        'requester_id': employeeToken,
+        'requester_token': employeeToken,
       });
 
       final index = _jobs.indexWhere((j) => j.id == jobId);
