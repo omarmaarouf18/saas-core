@@ -4,7 +4,7 @@
 - Task ID: COURIER-RETRIAGE. Items: GitHub issues #34 and #36.
 - Paths: `services/user-service/internal/**` (this part). The app part (`frontend/lib/features/courier/**`,
   `frontend/lib/providers/auth_provider.dart`, job model) follows when the frontend is free.
-- Branch: `agent/COURIER-RETRIAGE-courier-price-contact`, from `logic-exploitation` @ 38650a2d. No hot path.
+- Branch: `claude/courier-price-contact`, from `logic-exploitation` @ 38650a2d. No hot path.
 
 ## Issue #34: each finding against the current code
 | # | State | Evidence |
@@ -53,6 +53,12 @@
   part will send the amount shown.
 - Booking a delivery now makes one more Google Routes call when the Maps key is set (transport with a
   proposed price already made it).
+
+## Verification
+- `make check` (Mongo 7, Redis 7) passed before the commit. The cloud container cannot reach `vuln.go.dev`,
+  so the pinned `govulncheck` read the same database from its public bucket
+  (`-db https://storage.googleapis.com/go-vulndb`).
+- New tests: `courier_price_contact_test.go` (offer, acceptance, contact window).
 
 ## Unverified
 - `tests/e2e` was not run: it needs the staging stack (Release Gate E2E). No route changed; fields are additive.
