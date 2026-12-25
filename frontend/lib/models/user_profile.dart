@@ -23,6 +23,14 @@ class UserProfile {
   final String? suspensionReason;
   final bool twoFactorEnabled;
 
+  /// `password`, `google`, `apple`; empty until the profile is loaded.
+  final List<String> signInMethods;
+
+  /// The account has no password: sensitive changes are confirmed by signing
+  /// in with Google or Apple again.
+  bool get isPasswordless =>
+      signInMethods.isNotEmpty && !signInMethods.contains('password');
+
   UserProfile({
     required this.id,
     required this.email,
@@ -42,6 +50,7 @@ class UserProfile {
     this.accountStatus,
     this.suspensionReason,
     this.twoFactorEnabled = true,
+    this.signInMethods = const [],
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -81,6 +90,11 @@ class UserProfile {
       accountStatus: json['account_status'] as String?,
       suspensionReason: json['suspension_reason'] as String?,
       twoFactorEnabled: twoFactorEnabled,
+      signInMethods: [
+        if (json['sign_in_methods'] is List)
+          for (final m in json['sign_in_methods'] as List)
+            if (m is String) m,
+      ],
     );
   }
 
@@ -103,6 +117,7 @@ class UserProfile {
     String? accountStatus,
     String? suspensionReason,
     bool? twoFactorEnabled,
+    List<String>? signInMethods,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -123,6 +138,7 @@ class UserProfile {
       accountStatus: accountStatus ?? this.accountStatus,
       suspensionReason: suspensionReason ?? this.suspensionReason,
       twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
+      signInMethods: signInMethods ?? this.signInMethods,
     );
   }
 

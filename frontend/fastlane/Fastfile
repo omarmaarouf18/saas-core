@@ -50,6 +50,24 @@ def maps_api_key
   value
 end
 
+# SOCIAL-SIGN-IN: Google and Apple sign-in, customer app only, off while the
+# values are empty. They are IDs, not secrets (frontend/docs/SOCIAL_SIGN_IN.md).
+def social_id(app, name)
+  app == "customer" ? ENV[name].to_s.strip : ""
+end
+
+def apple_sign_in?(app)
+  social_id(app, "APPLE_SIGN_IN") == "true"
+end
+
+# "123-abc.apps.googleusercontent.com" => "com.googleusercontent.apps.123-abc"
+def google_url_scheme(app)
+  id = social_id(app, "GOOGLE_IOS_CLIENT_ID")
+  return nil if id.empty?
+  UI.user_error!("GOOGLE_IOS_CLIENT_ID must end in .apps.googleusercontent.com") unless id.end_with?(".apps.googleusercontent.com")
+  id.split(".").reverse.join(".")
+end
+
 def flutter_args(app)
   api = ENV["API_BASE_URL"].to_s.empty? ? "https://api.logiclinkeg.tech/api/v1" : ENV["API_BASE_URL"]
   [
@@ -60,6 +78,9 @@ def flutter_args(app)
     "--dart-define=API_BASE_URL=#{api}",
     "--dart-define=MAPS_API_KEY=#{maps_api_key}",
     "--dart-define=APP_VERSION=#{build_name}+#{build_number}",
+    "--dart-define=GOOGLE_SERVER_CLIENT_ID=#{social_id(app, "GOOGLE_SERVER_CLIENT_ID")}",
+    "--dart-define=GOOGLE_IOS_CLIENT_ID=#{social_id(app, "GOOGLE_IOS_CLIENT_ID")}",
+    "--dart-define=APPLE_SIGN_IN=#{apple_sign_in?(app)}",
   ]
 end
 
@@ -193,14 +214,18 @@ platform :ios do
         code_sign_identity: "Apple Distribution",
         profile_name: profile,
         bundle_identifier: bundle_id,
+        # Relative to ios/. The App Store profile must carry the capability:
+        # run ios setup_signing after enabling it on the App ID.
+        **(apple_sign_in?(app) ? { entitlements_file_path: "Runner/Runner-customer.entitlements" } : {}),
       )
+      scheme = google_url_scheme(app)
       ipa = build_app(
         workspace: File.join(ROOT, "ios/Runner.xcworkspace"),
         scheme: app,
         configuration: "Release-#{app}",
         export_method: "app-store",
         export_options: { provisioningProfiles: { bundle_id => profile } },
-        xcargs: "MAPS_API_KEY=#{Shellwords.escape(maps_key)}",
+        xcargs: "MAPS_API_KEY=#{Shellwords.escape(maps_key)}#{" GOOGLE_IOS_URL_SCHEME=#{Shellwords.escape(scheme)}" if scheme}",
         output_directory: File.join(ROOT, "build/ios/fastlane"),
         output_name: "#{app}.ipa",
         clean: true,

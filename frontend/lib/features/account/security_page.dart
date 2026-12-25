@@ -5,8 +5,11 @@ import '../../core/error_messages.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
+import '../../services/social_sign_in.dart';
+import '../auth/auth_forms.dart';
 import 'account_nav.dart';
 import 'delete_account_page.dart';
+import 'social_confirm.dart';
 
 /// Security: the 2-step verification switch, and account deletion.
 ///
@@ -15,7 +18,8 @@ import 'delete_account_page.dart';
 /// needs a confirmation and then the password, in a dialog that an outside
 /// tap cannot close. In that dialog a 401 says the password is wrong, a
 /// 429 shows the server's lockout text without retry, anything else the
-/// provider's message; the typed password is cleared after use.
+/// provider's message; the typed password is cleared after use. An account
+/// without a password signs in with Google or Apple again instead.
 class SecurityPage extends StatefulWidget {
   const SecurityPage({super.key});
 
@@ -150,6 +154,9 @@ class _PasswordDialog extends StatefulWidget {
 
 class _PasswordDialogState extends State<_PasswordDialog> {
   final _password = TextEditingController();
+
+  /// Null: this account confirms with its password.
+  late final _social = SocialConfirm.forUser(context.read<AuthProvider>().user);
   bool _busy = false;
   String? _fieldError;
   String? _error;
@@ -166,7 +173,8 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     if (_busy) return;
     final l10n = context.l10n;
     final auth = context.read<AuthProvider>();
-    if (_password.text.trim().isEmpty) {
+    final social = _social;
+    if (social == null && _password.text.trim().isEmpty) {
       setState(() => _fieldError = l10n.authPasswordRequired);
       return;
     }
@@ -176,18 +184,31 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       _fieldError = null;
     });
     try {
-      await auth.toggleTwoFactor(false, password: _password.text);
+      final credential = await social?.ask();
+      if (!mounted) return;
+      if (social != null && credential == null) {
+        setState(() => _busy = false);
+        return;
+      }
+      await auth.toggleTwoFactor(false,
+          password: social == null ? _password.text : null, social: credential);
       _password.clear();
       if (mounted) Navigator.of(context).pop(true);
+    } on SocialSignInFailed catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = l10n.socialFailed(e.provider.displayName);
+      });
     } catch (e) {
       if (!mounted) return;
       final status = auth.lastErrorStatusCode;
       setState(() {
         _busy = false;
         _lockedOut = status == 429;
-        _error = status == 401
+        _error = status == 401 && social == null
             ? l10n.acctWrongPassword
-            : (auth.error ?? l10n.acctWrongPassword);
+            : (authErrorText(l10n, auth) ?? friendlyErrorMessage(e));
       });
     }
   }
@@ -205,7 +226,13 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.acctPasswordBody,
+            Text(
+                switch (_social) {
+                  null => l10n.acctPasswordBody,
+                  final s when s.available =>
+                    l10n.socialConfirmTwoFactorBody(s.provider.displayName),
+                  final s => s.body(l10n),
+                },
                 style: QdText.body.copyWith(color: c.textSecondary)),
             if (_error != null) ...[
               const SizedBox(height: QdSpace.x3),
@@ -218,17 +245,19 @@ class _PasswordDialogState extends State<_PasswordDialog> {
                 message: _error!,
               ),
             ],
-            const SizedBox(height: QdSpace.x4),
-            QdTextField(
-              key: const Key('two_factor_password'),
-              label: l10n.authPasswordLabel,
-              controller: _password,
-              obscure: true,
-              enabled: !_busy,
-              errorText: _fieldError,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-            ),
+            if (_social == null) ...[
+              const SizedBox(height: QdSpace.x4),
+              QdTextField(
+                key: const Key('two_factor_password'),
+                label: l10n.authPasswordLabel,
+                controller: _password,
+                obscure: true,
+                enabled: !_busy,
+                errorText: _fieldError,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+              ),
+            ],
           ],
         ),
       ),
@@ -244,7 +273,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           label: l10n.acctTwoFactorTurnOff,
           small: true,
           loading: _busy,
-          onPressed: _submit,
+          onPressed: _social?.available == false ? null : _submit,
         ),
       ],
     );

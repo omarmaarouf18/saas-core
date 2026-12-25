@@ -28,6 +28,25 @@ String? validateName(AppLocalizations l10n, String value) {
   return null;
 }
 
+final RegExp _phone = RegExp(r'^\+?[0-9]{7,15}$');
+
+/// [value] as the server takes it: Arabic digits made Latin, separators out.
+String normalizePhone(String value) =>
+    String.fromCharCodes(value.runes.map((r) => switch (r) {
+              >= 0x0660 && <= 0x0669 => r - 0x0660 + 0x30,
+              >= 0x06F0 && <= 0x06F9 => r - 0x06F0 + 0x30,
+              _ => r,
+            }))
+        .replaceAll(
+            RegExp(r'[\s()\-\u200E\u200F\u202A-\u202E\u2066-\u2069]'), '');
+
+String? validatePhone(AppLocalizations l10n, String value) {
+  final v = normalizePhone(value);
+  if (v.isEmpty) return l10n.authPhoneRequired;
+  if (!_phone.hasMatch(v)) return l10n.authPhoneInvalid;
+  return null;
+}
+
 /// New password: required, then the SEC-03 client checks (length only).
 String? validateNewPassword(AppLocalizations l10n, String value) {
   if (value.isEmpty) return l10n.authPasswordRequired;
@@ -52,5 +71,16 @@ String? authErrorText(AppLocalizations l10n, AuthProvider auth) {
   if (auth.lastErrorCode == 'weak_password') {
     return weakPasswordServerMessage(l10n, auth.lastErrorReason);
   }
-  return error;
+  return socialErrorText(l10n, auth.lastErrorCode) ?? error;
 }
+
+/// Copy for the server's refusals of a Google or Apple sign-in.
+String? socialErrorText(AppLocalizations l10n, String? code) => switch (code) {
+      'social_disabled' => l10n.socialDisabled,
+      'social_token_invalid' => l10n.socialTokenInvalid,
+      'social_email_missing' => l10n.socialEmailMissing,
+      'social_customers_only' => l10n.socialCustomersOnly,
+      'social_ticket_invalid' => l10n.socialTicketInvalid,
+      'social_not_linked' => l10n.socialNotLinked,
+      _ => null,
+    };

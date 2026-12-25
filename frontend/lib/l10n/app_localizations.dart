@@ -7153,6 +7153,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'From {place}'**
   String courFromPlace(String place);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get authOr;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with {provider}'**
+  String socialContinueWith(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open {provider} sign-in. Try again.'**
+  String socialFailed(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This way of signing in isn\'t available right now. Use your email and password.'**
+  String get socialDisabled;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm this sign-in. Try again.'**
+  String get socialTokenInvalid;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no confirmed email. Create an account with your email instead.'**
+  String get socialEmailMissing;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This account signs in with its email and password.'**
+  String get socialCustomersOnly;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'That took too long. Go back and sign in again.'**
+  String get socialTicketInvalid;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s not the account you sign in with. Choose the right one and try again.'**
+  String get socialNotLinked;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'One last step'**
+  String get socialSignupTitle;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your name and phone so the courier can reach you.'**
+  String get socialSignupBody;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Your email stays hidden. Apple forwards our messages to you.'**
+  String get socialSignupPrivateEmail;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This name is taken. Try another one.'**
+  String get socialNameTaken;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This number is already on another account.'**
+  String get socialPhoneTaken;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your phone number'**
+  String get authPhoneRequired;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number like 01xxxxxxxxx'**
+  String get authPhoneInvalid;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'You already have an account'**
+  String get socialCodeTitle;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code once to connect it with {provider}. We sent it to'**
+  String socialCodeBody(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has no password. To confirm it\'s you, sign in with {provider} again.'**
+  String socialConfirmBody(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'To turn off 2-step verification, sign in with {provider} again.'**
+  String socialConfirmTwoFactorBody(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has no password, and {provider} sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.'**
+  String socialConfirmUnavailable(String provider);
 }
 
 class _AppLocalizationsDelegate
