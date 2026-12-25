@@ -7,6 +7,7 @@ import '../../l10n/l10n.dart';
 import '../../ui/qd_ui.dart';
 import 'app_map_types.dart';
 import 'map_marker_renderer.dart';
+import 'trial_js_map.dart';
 import 'waddify_map_style.dart';
 
 export 'app_map_types.dart';
@@ -110,8 +111,9 @@ class _AppMapState extends State<AppMap> {
   @override
   Widget build(BuildContext context) {
     final scope = AppMapScope.maybeOf(context);
-    final configured =
-        widget.hasApiKey ?? scope?.hasApiKey ?? defaultHasMapsApiKey;
+    final configured = widget.hasApiKey ??
+        scope?.hasApiKey ??
+        (defaultHasMapsApiKey || kTrialMapUrl.isNotEmpty);
 
     Widget content;
     if (!configured) {
@@ -138,6 +140,8 @@ class _AppMapState extends State<AppMap> {
       final builder = widget.mapBuilder ?? scope?.builder;
       if (builder != null) {
         content = builder(context, config, _controller);
+      } else if (kTrialMapUrl.isNotEmpty) {
+        content = TrialJsMapHost(config: config, controller: _controller);
       } else {
         content = _GoogleMapHost(config: config, controller: _controller);
       }

@@ -72,7 +72,6 @@ Widget buildAppMarkerWidget(BuildContext context, AppMarkerIcon icon) {
 }
 
 /// Renders [AppMarkerIcon] to PNG bytes for [gmf.BitmapDescriptor.bytes].
-@visibleForTesting
 Future<Uint8List> renderAppMarkerPng(
   AppMarkerIcon icon,
   QdColors colors, {

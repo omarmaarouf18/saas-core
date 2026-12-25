@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- TRIAL ONLY. Served by the trial server with __MAPS_KEY__ replaced by its key.
+     Never commit, log or publish the filled copy. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e5e7eb; }
+  #map { position: absolute; inset: 0; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script>
+const post = (m) => window.WaddifyBridge && WaddifyBridge.post(JSON.stringify(m));
+const box = document.getElementById('map');
+const markers = new Map(), lines = new Map();
+let map, moving = false;
+
+const camera = (type) => {
+  const c = map.getCenter();
+  return { type, lat: c.lat(), lng: c.lng(), zoom: map.getZoom() };
+};
+
+function keepOnly(shown, ids) {
+  for (const [id, item] of shown) if (!ids.has(id)) { item.setMap(null); shown.delete(id); }
+}
+
+function draw(s) {
+  box.style.inset = s.inset.map((v) => v + 'px').join(' ');
+  map.setOptions({
+    styles: JSON.parse(s.style),
+    gestureHandling: s.interactive ? 'greedy' : 'none',
+    keyboardShortcuts: false,
+  });
+  keepOnly(markers, new Set(s.markers.map((m) => m.id)));
+  for (const m of s.markers) {
+    let marker = markers.get(m.id);
+    if (!marker) {
+      marker = new google.maps.Marker({ map });
+      marker.addListener('click', () => post({ type: 'marker', id: m.id }));
+      markers.set(m.id, marker);
+    }
+    marker.setOptions({
+      position: { lat: m.lat, lng: m.lng },
+      title: m.title,
+      clickable: m.tap,
+      icon: {
+        url: m.icon,
+        scaledSize: new google.maps.Size(m.w, m.h),
+        anchor: new google.maps.Point(m.w * m.ax, m.h * m.ay),
+      },
+    });
+  }
+  keepOnly(lines, new Set(s.lines.map((l) => l.id)));
+  for (const l of s.lines) {
+    let line = lines.get(l.id);
+    if (!line) lines.set(l.id, (line = new google.maps.Polyline({ map, clickable: false })));
+    line.setOptions({
+      path: l.points.map(([lat, lng]) => ({ lat, lng })),
+      strokeColor: l.color,
+      strokeWeight: l.width,
+    });
+  }
+}
+
+window.trialMap = {
+  receive(m) {
+    if (!map) return;
+    if (m.type === 'state') draw(m);
+    if (m.type === 'move') { map.setZoom(m.zoom); map.setCenter({ lat: m.lat, lng: m.lng }); }
+    if (m.type === 'zoom') map.setZoom(m.zoom);
+    if (m.type === 'fit') {
+      const [top, right, bottom, left] = m.padding;
+      map.fitBounds({ south: m.south, west: m.west, north: m.north, east: m.east },
+        { top, right, bottom, left });
+    }
+  },
+};
+
+function start() {
+  map = new google.maps.Map(box, {
+    center: { lat: 30.0444, lng: 31.2357 },
+    zoom: 14,
+    disableDefaultUI: true,
+    clickableIcons: false,
+    isFractionalZoomEnabled: true,
+  });
+  map.addListener('center_changed', () => {
+    if (!moving) { moving = true; post(camera('moveStart')); }
+    post(camera('move'));
+  });
+  map.addListener('idle', () => { moving = false; post(camera('idle')); });
+  map.addListener('click', (e) =>
+    post({ type: 'tap', tapLat: e.latLng.lat(), tapLng: e.latLng.lng() }));
+  post({ type: 'loaded' });
+}
+window.gm_authFailure = () => post({ type: 'error', message: 'Google refused the key' });
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=__MAPS_KEY__&language=ar&region=EG&loading=async&callback=start"
+  onerror="post({ type: 'error', message: 'Google Maps did not load' })"></script>
+</body>
+</html>
