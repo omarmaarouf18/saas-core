@@ -6,6 +6,11 @@
 #
 # Called by .githooks/pre-push once per Go module. Exit 0 = pass, 1 = BLOCKED.
 #
+# Runs with GOWORK=off (CI-GATES, #40), as the service images are built: the
+# scan sees the versions the module's own go.mod selects. In workspace mode
+# go.work picks the highest version any module asks for, which can hide a
+# vulnerable version that ships. CI sets GOWORK=off too.
+#
 # Errors are fatal. In `-format json` mode govulncheck v1.8.0 exits 0 whether
 # or not it finds vulnerabilities (exit 3 "vulnerabilities found" is only used
 # in text mode), 1 on errors (e.g. packages fail to load, vuln DB unreachable)
@@ -29,7 +34,7 @@ err_file="$(mktemp)"
 trap 'rm -f "$err_file"' EXIT
 
 VULN_RC=0
-VULN_OUT=$(cd "$mod" && "$GOVULNCHECK_BIN" -format json ./... 2>"$err_file") || VULN_RC=$?
+VULN_OUT=$(cd "$mod" && GOWORK=off "$GOVULNCHECK_BIN" -format json ./... 2>"$err_file") || VULN_RC=$?
 
 VALID_JSON=0
 if printf '%s\n' "$VULN_OUT" | jq -e -s 'any(.[]; type == "object" and .config != null)' >/dev/null 2>&1; then

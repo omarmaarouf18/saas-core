@@ -355,6 +355,16 @@ if [ "$SCOPE_CONTRACTS" = 1 ]; then
   stage_end
 fi
 
+# 6b. Hermetic e2e tests (CI-GATES, #37): real service binaries against fakes
+# of the other services, so a changed inter-service route shows up here and
+# not first in the Release Gate. They use the shared Mongo/Redis: CI lock.
+if [ "$SCOPE_E2E" = 1 ]; then
+  stage_begin e2e-hermetic
+  echo "-- running hermetic e2e tests (tests/e2e) --"
+  bash scripts/ci-lock.sh bash scripts/e2e-hermetic.sh || exit 1
+  stage_end
+fi
+
 # 7. Compose stack validation (scripts/compose-validate.sh; placeholders, no
 # secrets) for the touched stack(s).
 if [ -n "$SCOPE_COMPOSE" ]; then
