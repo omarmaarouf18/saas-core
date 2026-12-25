@@ -5,13 +5,14 @@ import 'package:flutter_client_sse/flutter_client_sse.dart';
 import 'package:flutter_client_sse/constants/sse_request_type_enum.dart';
 import '../core/api_client.dart';
 import '../core/error_messages.dart';
+import '../core/sse_stream.dart';
 import '../models/notification_model.dart';
 
 class NotificationsProvider extends ChangeNotifier {
   final ApiClient apiClient;
 
-  /// Injectable SSE stream source (QA audit A6). Defaults to the real
-  /// `flutter_client_sse` client; tests inject a fake stream to observe
+  /// Injectable SSE stream source (QA audit A6). Defaults to
+  /// [openSseStream], which reconnects by itself; tests inject a fake stream to observe
   /// subscription lifecycle without network access.
   final Stream<SSEModel> Function({
     required SSERequestType method,
@@ -29,6 +30,9 @@ class NotificationsProvider extends ChangeNotifier {
   /// connection was down (issue #25). Opaque; belongs to one session, so
   /// [unsubscribe] forgets it.
   String? _lastEventId;
+
+  /// The token the current stream was opened with.
+  String? _streamToken;
 
   bool _isLoadingHistory = false;
   bool _isLoadingMore = false;
@@ -70,7 +74,7 @@ class NotificationsProvider extends ChangeNotifier {
       required String url,
       required Map<String, String> header,
     })? sseStreamSource,
-  }) : _sseStreamSource = sseStreamSource ?? SSEClient.subscribeToSSE;
+  }) : _sseStreamSource = sseStreamSource ?? openSseStream;
 
   void initSse(String token) {
     // Teardown already happened (post-dispose re-init from a stale
@@ -96,9 +100,10 @@ class NotificationsProvider extends ChangeNotifier {
       // created, so at most one underlying connection is ever held.
       _sseSubscription?.cancel();
 
-      // `flutter_client_sse` reconnects by itself after a network error and
-      // reads this same map again, so the listener keeps the id up to date
-      // in it.
+      _streamToken = token;
+
+      // The stream reconnects by itself and reads this same map again, so the
+      // listener keeps the id up to date in it.
       final headers = <String, String>{
         "Accept": "text/event-stream",
         "Cache-Control": "no-cache",
@@ -146,6 +151,10 @@ class NotificationsProvider extends ChangeNotifier {
         onError: (e) {
           debugPrint('SSE stream error: $e');
           _isConnected = false;
+          if (e is ApiClientException) {
+            unawaited(_reopenWithCurrentToken(token));
+            return;
+          }
           _error = friendlyErrorMessage(e);
           notifyListeners();
         },
@@ -161,6 +170,23 @@ class NotificationsProvider extends ChangeNotifier {
     }
   }
 
+  /// The server refused the stream's token. The stream can outlive its token:
+  /// the app may already hold a newer one, or the history request below
+  /// refreshes it (or signs the user out). Opens the stream again only with a
+  /// token other than the refused one.
+  Future<void> _reopenWithCurrentToken(String refused) async {
+    await fetchHistory();
+    final current = apiClient.currentToken;
+    if (_disposed ||
+        _streamToken != refused ||
+        current == null ||
+        current.isEmpty ||
+        current == refused) {
+      return;
+    }
+    initSse(current);
+  }
+
   void unsubscribe() {
     if (_disposed) return; // already torn down; nothing to cancel
 
@@ -173,11 +199,7 @@ class NotificationsProvider extends ChangeNotifier {
     _sseSubscription = null;
     _isConnected = false;
     _lastEventId = null;
-    try {
-      SSEClient.unsubscribeFromSSE();
-    } catch (e) {
-      debugPrint('Error unsubscribing from SSE: $e');
-    }
+    _streamToken = null;
     notifyListeners();
   }
 
