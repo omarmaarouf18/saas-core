@@ -9,7 +9,7 @@ import (
 )
 
 // TestContract_UserToChat_BroadcastLocation verifies the contract between:
-// Consumer: user-service (UpdateJobLocation in jobs_handlers.go:1044 & UpdateEmployeeLocation in jobs_handlers.go:1368)
+// Consumer: user-service (UpdateJobLocation in jobs_location_handlers.go & UpdateEmployeeLocation in jobs_location_handlers.go)
 // Provider: chat-service (BroadcastLocation in services/chat-service/internal/handlers/chat.go:678)
 func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 	rootDir := FindProjectRoot(t)
@@ -35,8 +35,8 @@ func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 			}
 		}
 
-		// Verify Consumer map keys in UpdateJobLocation (jobs_handlers.go:1327)
-		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_handlers.go", "UpdateJobLocation")
+		// Verify Consumer map keys in UpdateJobLocation (jobs_location_handlers.go)
+		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_location_handlers.go", "UpdateJobLocation")
 
 		foundMatchingMap := false
 		for _, keys := range consumerMapKeys {
