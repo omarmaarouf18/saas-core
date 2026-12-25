@@ -20,8 +20,8 @@ import 'task_page.dart';
 
 /// Redesigned courier shell (FE-COURIER): Task / My jobs / Account with a
 /// [QdBottomNav], or the blocked screen while the
-/// account is suspended or paused. A `job_alert` notification refreshes the
-/// jobs and shows a notice, as the old home screen did.
+/// account is suspended or paused. A job offer or alert refreshes the
+/// jobs, and shows a notice unless the offer itself is on screen.
 class CourierShell extends StatefulWidget {
   const CourierShell({super.key, this.initialIndex = 0, this.now});
 
@@ -70,16 +70,27 @@ class _CourierShellState extends State<CourierShell> {
 
   String? _firstAlertId(NotificationsProvider n) {
     final list = n.notifications;
-    if (list.isEmpty || list.first.type != 'job_alert') return null;
+    if (list.isEmpty ||
+        !kCourierTaskNotificationTypes.contains(list.first.type)) {
+      return null;
+    }
     return list.first.id;
   }
 
-  void _onNotifications() {
+  Future<void> _onNotifications() async {
     if (!mounted || _notifications == null) return;
     final id = _firstAlertId(_notifications!);
     if (id == null || id == _lastAlertId) return;
     _lastAlertId = id;
-    _ctl.refresh();
+    final isOffer = _notifications!.notifications.first.type == 'job_offer';
+    // Not refresh(): one already in flight may predate this offer.
+    await _ctl.reload();
+    // The offer page says it all, and a notice there would cover Accept and
+    // Decline while the offer's countdown runs.
+    if (!mounted || (_index == 0 && _ctl.offer != null)) return;
+    // The history loads after the shell opens: its newest offer may be long
+    // gone.
+    if (isOffer && _ctl.offer == null) return;
     showCourierNotice(context, context.l10n.newDispatchAlertMessage,
         key: const Key('job_alert_dispatch_snackbar'));
   }
