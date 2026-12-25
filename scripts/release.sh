@@ -57,13 +57,20 @@ fi
 REQUIRED_BRANCH="logic-exploitation"
 REQUIRED_WORKFLOWS=("CI Gate" "Release Gate E2E")
 GITLAB_URL="${GITLAB_URL:-git@gitlab.com:omarmaarouf-group/saas-core.git}"
-# Fail instead of asking for a password or hanging.
-export GIT_TERMINAL_PROMPT=0
-export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30}"
+# Only for GitLab: do not hang when it is down, and keep the connection open
+# while the pre-push gate runs. The way GitHub is reached stays as it was.
+GITLAB_SSH="${GIT_SSH_COMMAND:-$(git config core.sshCommand || echo ssh)} -o ConnectTimeout=15 -o ServerAliveInterval=30"
 FAILURES=()
 
+git_at() { # git_at <remote or url> <git arguments...>
+	if [ "$1" = "$GITLAB_URL" ]; then
+		GIT_SSH_COMMAND="$GITLAB_SSH" git "${@:2}"
+	else
+		git "${@:2}"
+	fi
+}
 main_at() { # main_at <remote or url>: the commit main points to there
-	git ls-remote "$1" refs/heads/main | awk '{print $1}'
+	git_at "$1" ls-remote "$1" refs/heads/main | awk '{print $1}'
 }
 
 echo "=== Guarded Production Release ==="
@@ -296,7 +303,7 @@ fi
 release_to() { # release_to <name> <remote or url>
 	echo
 	echo "Pushing ${LOCAL_SHA} to main on $1..."
-	git push "$2" "${LOCAL_SHA}:refs/heads/main" || true
+	git_at "$2" push "$2" "${LOCAL_SHA}:refs/heads/main" || true
 	[ "$(main_at "$2" || true)" = "$LOCAL_SHA" ]
 }
 

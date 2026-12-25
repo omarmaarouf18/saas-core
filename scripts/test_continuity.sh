@@ -104,13 +104,18 @@ git init -q -b main "$tmp/hub/empty.git"
 push() { REPOS="empty r" GIT_BASE="$tmp/hub" GITLAB_BASE="$tmp/lab" SNAPSHOT_DIR="$tmp/snap" bash "$DIR/push-gitlab.sh" >"$tmp/out" 2>&1; }
 push && [ "$(git -C "$tmp/lab/r.git" rev-parse main)" = "$(git -C "$tmp/hub/r.git" rev-parse main)" ]
 check "push-gitlab copies the branches" $?
+git -C "$tmp/hub/r.git" checkout -q extra
+git -C "$tmp/hub/r.git" commit -q --amend --allow-empty -m rebased
+git -C "$tmp/hub/r.git" checkout -q main
+push && [ "$(git -C "$tmp/lab/r.git" rev-parse extra)" = "$(git -C "$tmp/hub/r.git" rev-parse extra)" ]
+check "a rebased work branch is followed" $?
 git -C "$tmp/hub/r.git" branch -q -D extra
 push && git -C "$tmp/lab/r.git" rev-parse -q --verify extra >/dev/null
 check "a branch deleted on GitHub stays on GitLab" $?
 old="$(git -C "$tmp/lab/r.git" rev-parse main)"
 git -C "$tmp/hub/r.git" commit -q --amend --allow-empty -m rewritten
 ! push && [ "$(git -C "$tmp/lab/r.git" rev-parse main)" = "$old" ]
-check "rewritten history is reported and not copied" $?
+check "a rewritten main is reported and not copied" $?
 
 if [ "$fails" -ne 0 ]; then
 	echo "$fails continuity test(s) failed"

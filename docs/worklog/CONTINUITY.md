@@ -16,15 +16,16 @@
 ## Changes per commit (message only — NO SHAs)
 1. `feat(CONTINUITY): deploy production without GitHub`
 2. `feat(CONTINUITY): release to GitHub and GitLab together`
+3. `fix(CONTINUITY): follow rebased branches and the Flutter version of ci.yml`
 
 ## Verification
 - Drill on a throwaway VM container (sshd, its own Docker, no internet): first deploy to an empty VM, upgrade to a newer commit, and a deploy with a broken user-service that rolled back. All 5 services answered the deploy.yml health checks after each.
+- `mirror-gitlab.yml`: its first run copied all 7 repositories to GitLab.
 - `snapshot.sh` with a test key: repositories restored from the encrypted bundles.
 - `run-e2e.sh`: the E2E suite passed on its staging stack, with the console built from git.
 - `scripts/test_continuity.sh` and `scripts/test_release.sh`: all tests pass.
 
 ## Unverified
-- `mirror-gitlab.yml` has not copied to GitLab yet: it needs the `GITLAB_MIRROR_TOKEN` secret. Whether the GitHub App can read `weft` and `waddify-ios-certificates` shows on its first run.
 - `.gitlab-ci.yml` has not run on GitLab. The tools image could not be built in the authoring sandbox (deb.debian.org is blocked there).
 - The drill used stand-in base images (package downloads were blocked), a chat image built from the weft source, and test secrets.
 - `deploy-direct.sh` without `--skip-gates`, `--gitlab`, and the images, `gh` and upload parts of `snapshot.sh` have not been run end to end.

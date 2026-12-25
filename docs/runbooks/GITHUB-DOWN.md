@@ -67,8 +67,9 @@ laptop every week:
 scripts/continuity/snapshot.sh
 ```
 
-`push-gitlab.sh` never deletes and never overwrites history on GitLab, so an
-emptied GitHub account cannot empty the copy. `snapshot.sh` encrypts to the same
+`push-gitlab.sh` never deletes on GitLab and never overwrites `main`,
+`logic-exploitation` or tags there, so an emptied GitHub account cannot empty the
+copy. `snapshot.sh` encrypts to the same
 key as the production backups; copy its output off the laptop, or set
 `SNAPSHOT_SAS_FILE` to upload it to Azure Blob.
 

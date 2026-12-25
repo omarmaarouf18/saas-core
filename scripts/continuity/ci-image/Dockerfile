@@ -5,7 +5,7 @@
 ARG GO_VERSION=1.26.12
 FROM docker:29-cli AS docker
 FROM golang:${GO_VERSION}-bookworm
-ARG FLUTTER_VERSION=3.44.6
+ARG FLUTTER_VERSION=3.44.9
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends jq openssl python3 python3-yaml unzip xz-utils \
 	&& rm -rf /var/lib/apt/lists/*
