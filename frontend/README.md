@@ -111,7 +111,7 @@ Locally (same Flutter version): `flutter test --update-goldens test/features tes
 This repository includes a continuous integration workflow (`.github/workflows/build-apk.yml`) that automatically compiles release APKs:
 
 1. **Trigger**: Executes automatically whenever new commits land on `main` (via automated sync from `saas-core`).
-2. **Build Configuration**: Flutter pinned to 3.44.6. Builds a universal release APK (`flutter build apk --release`, published as `app-release.apk`) and one APK per ABI (`--split-per-abi`: armeabi-v7a, arm64-v8a, x86_64), both with `--build-number=<run number>`, `API_BASE_URL` from the repository variable `vars.API_BASE_URL` (default `https://api.logiclinkeg.tech/api/v1`) and `APP_VERSION=<pubspec version>+<run number>` (sent as `X-App-Version`).
+2. **Build Configuration**: Flutter pinned to 3.44.9. Builds a universal release APK (`flutter build apk --release`, published as `app-release.apk`) and one APK per ABI (`--split-per-abi`: armeabi-v7a, arm64-v8a, x86_64), both with `--build-number=<run number>`, `API_BASE_URL` from the repository variable `vars.API_BASE_URL` (default `https://api.logiclinkeg.tech/api/v1`) and `APP_VERSION=<pubspec version>+<run number>` (sent as `X-App-Version`).
    > [!WARNING]
    > Since ADR-0030 every Android build needs `--flavor`. Until `build-apk.yml` builds the three apps (`--flavor X --dart-define=APP_CLIENT=X` for `customer`, `console`, `employees`), this workflow fails.
 3. **Downloading Built APKs**:
