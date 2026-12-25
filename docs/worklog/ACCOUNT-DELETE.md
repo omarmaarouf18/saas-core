@@ -63,4 +63,33 @@ A sign-in that brought the account back answers `"account_restored": true` besid
 - A suspended or frozen user cannot sign in, so cannot delete in the app. The public page has to cover them.
 
 ## Open questions
-- Which support email goes on the public deletion page?
+- None for the app part. The owner set the public page and its support email aside for now.
+
+---
+
+# App part
+
+## Scope
+- Branch: `claude/account-delete-app`, from `logic-exploitation` (base `38650a2d`). Touched: `frontend/**` and this file.
+
+## Decisions taken
+- Account > Security has a "Delete account" row for all three roles. It opens a page that says what happens, and the
+  password on that page is the confirmation. Owners also read what happens to their services and staff.
+- The app clears the phone itself after a 200. It does not call `/auth/logout`: that session is already revoked.
+- A wrong password is shown on the field and sent once (no token refresh). If the session is really gone, the app goes
+  to the sign-in page.
+- Each 409 blocker has its own text. An unknown code gets a general one, so new codes do not break old apps.
+- A sign-in that brought the account back says so once.
+- `ApiClient.delete` takes a JSON body, and `ApiClientException` carries the decoded error body.
+
+## Verification (app part)
+- `make check` (format, analyze, the whole Flutter suite): see the pull request. New tests cover the provider, the
+  page, both sign-in ways, and Arabic and English screenshots.
+
+## Unverified (app part)
+- Not run on a phone or against a live server. The requests were tested with a fake HTTP server.
+
+## Follow-ups (app part)
+- The text for `wallet_balance` says "withdraw or contact support", but withdrawals are still off (cash only), so for
+  now support has to settle it.
+- The public deletion page is still missing, so issue #61 stays open.

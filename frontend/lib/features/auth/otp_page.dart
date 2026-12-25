@@ -45,6 +45,7 @@ class OtpPage extends StatelessWidget {
     Future<OtpOutcome> verify(String code) async {
       final ok = await auth.verifyOtp(email, code);
       if (ok && context.mounted) {
+        showAccountRestoredNotice(context, auth);
         await nav.goHome(context);
         return const OtpOutcome.success();
       }

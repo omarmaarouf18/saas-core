@@ -20,8 +20,12 @@ class ApiClientException implements Exception {
   /// showing an error whose code the app does not know (FE-BE-GAPS).
   final String? serverMessage;
 
+  /// The decoded JSON body, when the answer carried an object: for refusals
+  /// that list details (e.g. `blockers` of DELETE /auth/user).
+  final Map<String, dynamic>? body;
+
   ApiClientException(this.message,
-      {this.statusCode, this.errorCode, this.serverMessage});
+      {this.statusCode, this.errorCode, this.serverMessage, this.body});
 
   @override
   String toString() =>
@@ -290,6 +294,7 @@ class ApiClient {
 
   Future<dynamic> delete(
     String path, {
+    Map<String, dynamic>? body,
     Map<String, String>? queryParams,
     Map<String, String>? headers,
     bool isRetry = false,
@@ -303,6 +308,7 @@ class ApiClient {
           .delete(
             uri,
             headers: _getHeaders(extraHeaders: headers),
+            body: body == null ? null : jsonEncode(body),
           )
           .timeout(requestTimeout);
       return await _handleResponse(
@@ -310,7 +316,10 @@ class ApiClient {
         onRetry: isRetry
             ? null
             : () => delete(path,
-                queryParams: queryParams, headers: headers, isRetry: true),
+                body: body,
+                queryParams: queryParams,
+                headers: headers,
+                isRetry: true),
         path: path,
       );
     } on TimeoutException {
@@ -491,6 +500,7 @@ class ApiClient {
       statusCode: response.statusCode,
       errorCode: _extractErrorCode(body),
       serverMessage: _extractServerMessage(body),
+      body: body is Map<String, dynamic> ? body : null,
     );
   }
 

@@ -68,6 +68,7 @@ class _LoginPageState extends State<LoginPage> {
     if (auth.error != null) return; // shown in the banner
     if (auth.isAuthenticated) {
       // No second step for this account (2FA off, or an employee).
+      showAccountRestoredNotice(context, auth);
       await AuthNavScope.of(context).goHome(context);
       return;
     }
