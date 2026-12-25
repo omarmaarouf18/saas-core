@@ -87,6 +87,70 @@ void main() {
       expect(deps.jobs.fetchCalls, 2);
     });
 
+    testWidgets(
+      'a job offer opens by itself, with no notice over its buttons',
+      (tester) async {
+        final deps = CourierTestDeps();
+        await _pumpShell(tester, deps);
+        expect(find.byKey(const Key('courier_offer')), findsNothing);
+
+        deps.jobs.seed([
+          courierJob(
+            id: 'job-1',
+            status: 'pending_dispatch',
+            offerExpiresAt: courierNow.add(const Duration(seconds: 50)),
+          ),
+        ]);
+        deps.notifications.push(notification('n1', type: 'job_offer'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(deps.jobs.fetchCalls, 2);
+        expect(find.byKey(const Key('courier_offer')), findsOneWidget);
+        expect(
+          find.byKey(const Key('job_alert_dispatch_snackbar')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('courier_offer_accept')).hitTestable(),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('a job offer shows a notice on another tab', (tester) async {
+      final deps = CourierTestDeps();
+      await _pumpShell(tester, deps);
+      await tester.tap(find.text('My jobs'));
+      await tester.pumpAndSettle();
+      deps.jobs.seed([
+        courierJob(
+          id: 'job-1',
+          status: 'pending_dispatch',
+          offerExpiresAt: courierNow.add(const Duration(seconds: 50)),
+        ),
+      ]);
+      deps.notifications.push(notification('n1', type: 'job_offer'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.byKey(const Key('job_alert_dispatch_snackbar')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an offer that is already gone shows no notice',
+        (tester) async {
+      final deps = CourierTestDeps();
+      await _pumpShell(tester, deps);
+      deps.notifications.push(notification('n1', type: 'job_offer'));
+      await tester.pumpAndSettle();
+      expect(deps.jobs.fetchCalls, 2);
+      expect(
+          find.byKey(const Key('job_alert_dispatch_snackbar')), findsNothing);
+    });
+
     testWidgets('switching back to a jobs tab refreshes', (tester) async {
       final deps = CourierTestDeps();
       await _pumpShell(tester, deps);
