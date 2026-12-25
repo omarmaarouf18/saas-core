@@ -476,7 +476,10 @@ Every reviewer is `support`, `manager` or `admin`; one without a level counts as
 docker exec saas-auth-service /bin/onboard-reviewer --list
 docker exec saas-auth-service /bin/onboard-reviewer --set-role --id=<reviewer-id> --role=admin
 docker exec -it saas-auth-service /bin/onboard-reviewer --id=<new-id> --name="<name>" --role=support
+docker exec saas-auth-service /bin/onboard-reviewer --renew-token --id=<reviewer-id>
 ```
+
+Tokens work for 90 days. Admins renew them, add staff and stop them from the console's team page. The command is for the first admin, and for `--renew-token` when no admin can sign in any more.
 
 **Before the first release with levels**, set the owner's level in the database, otherwise nobody is an admin until the command above runs. The running services ignore the field, so this is safe to do early:
 

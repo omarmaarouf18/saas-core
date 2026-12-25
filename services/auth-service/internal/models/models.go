@@ -407,6 +407,46 @@ type Reviewer struct {
 	Token string            `json:"token" bson:"token"`
 	Name  string            `json:"name"  bson:"name"`
 	Role  reviewerauth.Role `json:"role"  bson:"role,omitempty"`
+
+	CreatedAt *time.Time `json:"created_at,omitempty" bson:"created_at,omitempty"`
+	CreatedBy string     `json:"created_by,omitempty" bson:"created_by,omitempty"`
+	// TokenIssuedAt is nil for a token from before tokens expired; its first
+	// use sets it.
+	TokenIssuedAt *time.Time `json:"token_issued_at,omitempty" bson:"token_issued_at,omitempty"`
+	StoppedAt     *time.Time `json:"stopped_at,omitempty"      bson:"stopped_at,omitempty"`
+	StoppedBy     string     `json:"stopped_by,omitempty"      bson:"stopped_by,omitempty"`
+}
+
+// ReviewerTokenTTL is how long a reviewer token works before an admin has to
+// renew it.
+const ReviewerTokenTTL = 90 * 24 * time.Hour
+
+// What Reviewer.Access answers.
+const (
+	ReviewerActive  = "active"
+	ReviewerExpired = "expired"
+	ReviewerStopped = "stopped"
+)
+
+// TokenExpiresAt returns when the token stops working, or nil when it has not
+// been used since tokens expire.
+func (r *Reviewer) TokenExpiresAt() *time.Time {
+	if r.TokenIssuedAt == nil {
+		return nil
+	}
+	t := r.TokenIssuedAt.Add(ReviewerTokenTTL)
+	return &t
+}
+
+// Access reports whether the reviewer can sign in at now.
+func (r *Reviewer) Access(now time.Time) string {
+	if r.StoppedAt != nil {
+		return ReviewerStopped
+	}
+	if exp := r.TokenExpiresAt(); exp != nil && !now.Before(*exp) {
+		return ReviewerExpired
+	}
+	return ReviewerActive
 }
 
 // UpdateProfileRequest is the expected JSON body for PATCH or PUT /auth/user.

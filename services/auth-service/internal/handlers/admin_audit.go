@@ -24,6 +24,10 @@ const (
 	auditAccountReactivate = "account.reactivate"
 	auditUserDocumentsView = "user_documents.view"
 	auditDocumentView      = "document.view"
+	auditTeamAdd           = "team.add"
+	auditTeamRole          = "team.role_change"
+	auditTeamStop          = "team.stop"
+	auditTeamToken         = "team.token_renew"
 )
 
 // adminAuditMaxLimit caps how many records one /internal/admin-audit call

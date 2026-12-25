@@ -235,6 +235,11 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/internal/device-token/unregister", a.UnregisterStaleDeviceToken)
 	mux.HandleFunc("/auth/admin/audit", a.AdminGetAuditLogs)
 	mux.HandleFunc("/admin/audit", a.AdminGetAuditLogs)
+	mux.HandleFunc("GET /admin/team", a.AdminListTeam)
+	mux.HandleFunc("POST /admin/team", a.AdminAddTeamMember)
+	mux.HandleFunc("POST /admin/team/{id}/role", a.AdminSetTeamRole)
+	mux.HandleFunc("POST /admin/team/{id}/stop", a.AdminStopTeamMember)
+	mux.HandleFunc("POST /admin/team/{id}/token", a.AdminRenewTeamToken)
 }
 
 // ---------------------------------------------------------------------------
@@ -2971,8 +2976,21 @@ func writeReviewerAuthError(w http.ResponseWriter, err error) {
 		})
 		return
 	}
-	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	body := map[string]string{"error": "unauthorized"}
+	switch {
+	case errors.Is(err, errReviewerExpired):
+		body["code"], body["message"] = "reviewer_token_expired", "this token has expired, ask an admin for a new one"
+	case errors.Is(err, errReviewerStopped):
+		body["code"], body["message"] = "reviewer_stopped", "this account has been stopped"
+	}
+	writeJSON(w, http.StatusUnauthorized, body)
 }
+
+// A reviewer who presents their own token but may no longer use it.
+var (
+	errReviewerExpired = errors.New("reviewer token expired")
+	errReviewerStopped = errors.New("reviewer stopped")
+)
 
 // authenticateReviewer verifies the reviewer's credentials.
 // It checks both the X-Internal-Token and the X-Reviewer-Token headers.
@@ -3080,6 +3098,23 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 		return nil, errors.New("invalid reviewer token")
 	}
 
+	// A stopped or expired token is its holder's own, not a guess, so it does
+	// not count toward the lockout that other reviewers share.
+	now := time.Now().UTC()
+	switch rev.Access(now) {
+	case models.ReviewerStopped:
+		return nil, errReviewerStopped
+	case models.ReviewerExpired:
+		return nil, errReviewerExpired
+	}
+	if rev.TokenIssuedAt == nil {
+		if err := a.store.StartReviewerTokenClock(ctx, rev.ID, now); err != nil {
+			log.Printf("[AUTH] reviewer %s: %s", strconv.Quote(rev.ID), strconv.Quote(err.Error()))
+		} else {
+			rev.TokenIssuedAt = &now
+		}
+	}
+
 	// Reset failure counter on successful authentication
 	a.limiter.ResetReviewer(clientIP)
 	a.limiter.ResetReviewer(tokenPrefixKey)
@@ -3105,6 +3140,8 @@ func (a *Auth) VerifyReviewer(w http.ResponseWriter, r *http.Request) {
 		"id":   reviewer.ID,
 		"name": reviewer.Name,
 		"role": string(reviewer.Role.Normalize()),
+		// The console warns its user before the token runs out.
+		"token_expires_at": reviewer.TokenExpiresAt(),
 	})
 }
 

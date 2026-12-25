@@ -102,8 +102,29 @@ func TestChangeRoleAndPrint(t *testing.T) {
 	if err := printReviewers(ctx, s, &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "admin\trev\tSara\n" {
+	if out.String() != "admin\trev\tSara\tactive\n" {
 		t.Errorf("list = %q", out.String())
+	}
+
+	// Renewing prints a new token, retires the old one and ends a stop.
+	if _, err := s.StopReviewer(ctx, "rev", "boss", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := renew(ctx, s, "rev", &out); err != nil {
+		t.Fatal(err)
+	}
+	_, after, _ := strings.Cut(out.String(), "Generated Reviewer Token: ")
+	token, _, _ := strings.Cut(after, "\n")
+	rev, err = s.GetReviewerByToken(ctx, token)
+	if err != nil || rev.ID != "rev" || rev.Access(time.Now()) != models.ReviewerActive {
+		t.Errorf("renewed reviewer: %+v %v", rev, err)
+	}
+	if _, err := s.GetReviewerByToken(ctx, "raw-token-value"); !errors.Is(err, mongo.ErrNoDocuments) {
+		t.Errorf("the old token still matches: %v", err)
+	}
+	if err := renew(ctx, s, "nobody", &out); err == nil {
+		t.Error("renewing a missing reviewer succeeded")
 	}
 
 	if err := changeRole(ctx, s, "nobody", reviewerauth.RoleAdmin, &out); err == nil {

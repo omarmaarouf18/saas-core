@@ -308,6 +308,31 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Returns merged, paginated audit logs with actor, action, target, and date filtering (ADR-0023).",
 		Targets:     "Reads `audit_log` collection.",
 	},
+	"GET /admin/team": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Lists the console staff with their level, access and token expiry, never their tokens (ADR-0033).",
+		Targets:     "Reads `reviewers` collection.",
+	},
+	"POST /admin/team": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Adds a console staff member and returns their token once. Takes a reason.",
+		Targets:     "Writes `reviewers` and `admin_audit` collections.",
+	},
+	"POST /admin/team/{id}/role": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Changes the level of another staff member. Takes a reason.",
+		Targets:     "Updates `reviewers`, writes `admin_audit`, publishes to `account:events`.",
+	},
+	"POST /admin/team/{id}/stop": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Ends the access of another staff member at once. Takes a reason.",
+		Targets:     "Updates `reviewers`, writes `admin_audit`, publishes to `account:events`.",
+	},
+	"POST /admin/team/{id}/token": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Replaces a staff member's token, returns the new one once and ends a stop. Takes a reason.",
+		Targets:     "Updates `reviewers`, writes `admin_audit`, publishes to `account:events`.",
+	},
 
 	// chat-service
 	"GET /health (chat-service)": {
