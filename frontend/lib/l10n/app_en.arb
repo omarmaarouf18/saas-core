@@ -5164,5 +5164,91 @@
   "custDistanceLabel": "Trip distance",
   "@custDistanceLabel": {
     "description": "ROAD-DISTANCE: label for the distance & ETA line on booking and order views."
+  },
+  "authAccountRestored": "Welcome back. Your account won't be deleted.",
+  "@authAccountRestored": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDelete": "Delete account",
+  "@acctDelete": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteRowBody": "Close your account and erase your data",
+  "@acctDeleteRowBody": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteWarnTitle": "Your account closes right away",
+  "@acctDeleteWarnTitle": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteWarnBody": "You'll be signed out on every device.",
+  "@acctDeleteWarnBody": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteUndo": "Changed your mind? Sign in within 30 days and everything comes back.",
+  "@acctDeleteUndo": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteErased": "After 30 days we erase your details, documents, messages, support requests and notifications for good.",
+  "@acctDeleteErased": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteKept": "Records of past orders and payments stay, without your name or contact details.",
+  "@acctDeleteKept": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteOwner": "Your services disappear from the app now and your staff can't sign in. Their accounts are erased with yours.",
+  "@acctDeleteOwner": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeletePassword": "Enter your password to confirm.",
+  "@acctDeletePassword": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteConfirm": "Delete my account",
+  "@acctDeleteConfirm": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteDone": "Your account is closed. Sign in within 30 days to keep it.",
+  "@acctDeleteDone": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteDoneDate": "Your account is closed and will be erased on {date}. Sign in before then to keep it.",
+  "@acctDeleteDoneDate": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "acctDeleteBlockedTitle": "You can't delete your account yet",
+  "@acctDeleteBlockedTitle": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteBlockedJobs": "{count, plural, =1{You have an open order. Finish or cancel it first.} other{You have {count} open orders. Finish or cancel them first.}}",
+  "@acctDeleteBlockedJobs": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "acctDeleteBlockedWallet": "Your wallet isn't empty. Withdraw the money or contact support first.",
+  "@acctDeleteBlockedWallet": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteBlockedPayout": "A withdrawal is still being processed. Wait until it's done.",
+  "@acctDeleteBlockedPayout": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteBlockedOther": "Something on your account has to be settled first. Contact support.",
+  "@acctDeleteBlockedOther": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "acctDeleteFailed": "We couldn't finish closing your account. Try again.",
+  "@acctDeleteFailed": {
+    "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
   }
 }

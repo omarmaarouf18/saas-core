@@ -46,7 +46,7 @@ The scope is the union over all changed paths; for each path the first matching 
 |--------------|--------|
 | `*.md` anywhere, `docs/**` | markdown SHA check + `shared/infra` tests (changelog and docgen validation live there) |
 | `go.work`, `go.work.sum`, any `go.mod`/`go.sum`, `shared/infra/**`, `tools/**`, `.githooks/**`, `scripts/**`, `Makefile`, `.github/**`, `CLAUDE.md`, `.gitleaks.toml` | **FULL** gate |
-| `services/<svc>/**` | that module: gofmt, build, vet, test, govulncheck, gosec (+ Go drift guard) + `tests/contracts` + `shared/infra/docgen` tests |
+| `services/<svc>/**` | that module: gofmt, build, vet, test, govulncheck, gosec (+ Go drift guard) + `tests/contracts` + `shared/infra/docgen` tests + hermetic e2e tests |
 | `tests/contracts/**` | gofmt + `tests/contracts` |
 | `frontend/**` | dart format, composition gate, flutter analyze, flutter test + `shared/infra/docgen` tests |
 | `infrastructure/staging/**` | compose validation (staging) + markdown SHA check |
@@ -73,11 +73,12 @@ The scope is the union over all changed paths; for each path the first matching 
      - **repo-reader** — `shared/infra/docgen` (walks docs/, frontend/, services/): `go test -count=1`, no lock;
      - **unit** — everything else: plain `go test`, so an unchanged package is served from the Go test cache (`(cached)`), no lock.
      The split is by linkage, so it fails safe: a test cannot reach Mongo/Redis without linking a driver, and a package that links one only for a fake still runs every time. Timing lines: `go-test-unit:<mod>`, `go-test-repo-reader:<mod>`, `go-test-integration:<mod>`.
-   - `govulncheck -format json ./...` via `scripts/govulncheck-module.sh` (warns on called stdlib vulnerabilities, blocks on called third-party vulnerabilities; see [Pinned tool versions](#pinned-tool-versions-toolsversionsenv) for the CI difference). A govulncheck error blocks too, printing `BLOCKED: govulncheck error in <mod>` and govulncheck's stderr: an exit code other than 0 or 3, or output with no JSON `config` message. In `-format json` mode govulncheck v1.8.0 exits 0 even when it finds vulnerabilities (3 is text mode only), 1 on errors such as packages that fail to load, and 2 on usage errors. Setting `GOVULNCHECK_BIN` in the environment overrides the pinned binary, with a `NOTE:` line (used to test this path, e.g. `GOVULNCHECK_BIN=/bin/false make ci-full`).
+   - `GOWORK=off govulncheck -format json ./...` via `scripts/govulncheck-module.sh` (warns on called stdlib vulnerabilities, blocks on called third-party vulnerabilities; see [Pinned tool versions](#pinned-tool-versions-toolsversionsenv) for the CI difference). A govulncheck error blocks too, printing `BLOCKED: govulncheck error in <mod>` and govulncheck's stderr: an exit code other than 0 or 3, or output with no JSON `config` message. In `-format json` mode govulncheck v1.8.0 exits 0 even when it finds vulnerabilities (3 is text mode only), 1 on errors such as packages that fail to load, and 2 on usage errors. Setting `GOVULNCHECK_BIN` in the environment overrides the pinned binary, with a `NOTE:` line (used to test this path, e.g. `GOVULNCHECK_BIN=/bin/false make ci-full`).
    - `gosec ./...`
    - The binaries come from `scripts/install-tools.sh` (pinned, cached; see below). There is no `@latest` fallback and no skip.
 7. **`shared/infra` tests** (docs scope, when `shared/infra` is not already a scoped module) and **`shared/infra/docgen` tests** (service/frontend scope), through `scripts/go-test-module.sh`.
 8. **API contract tests** (`tests/contracts`, `go test -v -count=1`).
+   Then the **hermetic e2e tests** (`scripts/e2e-hermetic.sh`; service or full scope, under the CI lock): the `tests/e2e` tests that build real service binaries and run them against fakes of the other services. A changed inter-service route with an old fake fails here, not first in the Release Gate. They need only the local Mongo and Redis; a skipped test blocks.
 9. **Compose validation** (`scripts/compose-validate.sh <stacks>`): `docker compose config -q` per stack, with the committed `*.example` env file and the placeholder `CHANGE_ME_compose_validation` for every referenced variable that would otherwise be empty — no secrets needed.
 10. **Frontend Flutter Checks** (frontend scope): composition gate (`scripts/frontend_composition_gate.sh`), then `flutter analyze` and `flutter test` (goldens included) inside `frontend/`.
 
@@ -143,6 +144,8 @@ ${XDG_CACHE_HOME:-$HOME/.cache}/saas-core-tools/gitleaks-<GITLEAKS_VERSION>-go<G
 
 **How to bump a tool**: edit `tools/versions.env` only. The new version gets a new cache directory, so the next gate run builds it (old directories can be deleted by hand). For `GO_VERSION`, the drift guard then lists every `go.mod`, `ci.yml` `go-version:` line and Dockerfile that still has the old version; update those in the same change (`go.mod`/`go.sum` and `.github/**` are hot paths). Point Renovate regex managers at `tools/versions.env` (not yet configured).
 
+**Module mode (`GOWORK=off`).** Both gates scan each module with `GOWORK=off`, as the service images are built. In workspace mode `go.work` selects the highest version any module asks for, so a vulnerable version in one service's `go.mod` could ship unseen. `scripts/test_govulncheck_module.sh` checks that every `go.work` module loads this way.
+
 **Open question: govulncheck policy differs between local and CI.** The local hook runs `govulncheck -format json` and filters with `jq`: findings whose trace starts in `stdlib` only print `WARNING: SKIPPED (<GO-ID>) (stdlib vulnerability)`, and only called third-party findings block. CI runs plain `govulncheck ./...`, which fails on any called finding, stdlib included. Since WF-02, both use the same govulncheck binary and the same Go (`GO_VERSION`). Before WF-02, CI used `golang/govulncheck-action@v1`, which installs `govulncheck@latest` and sets up Go `stable` (latest), so CI scanned against a newer standard library than the pinned toolchain. Now a stdlib vulnerability fixed in a newer Go patch fails CI until `GO_VERSION` is bumped, while locally it only warns. The policy was deliberately not changed; the owner should decide whether local should also block on stdlib findings, or CI should also filter them.
 
 ### Makefile Wiring & Hook Bypass Limitation
@@ -168,7 +171,7 @@ ensure-hooks:
 Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable**, and since WF-03 it is the **only full gate**: the local gate is scoped. It runs automatically on GitHub servers for every push and pull request targeting `main` or `logic-exploitation`.
 
 ### Workflow Jobs
-`ci.yml` executes five parallel jobs:
+`ci.yml` executes six parallel jobs:
 
 1. **`lint-formatting`**:
    - `gofmt` verification.
@@ -179,10 +182,11 @@ Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable*
 2. **`build-test`**:
    - Spawns MongoDB (`mongo:7`) and Redis (`redis:7-alpine`) service containers.
    - Matrix execution across 6 Go modules (`api-gateway`, `auth-service`, `chat-service`, `notification-service`, `user-service`, `shared-infra`).
-   - Executes `go mod download`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, then `bash scripts/install-tools.sh` (same pinned versions as the local hook) and the resulting `govulncheck ./...` and `gosec ./...` binaries.
+   - Executes `go mod download`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, then `bash scripts/install-tools.sh` (same pinned versions as the local hook) and the resulting `govulncheck ./...` (with `GOWORK=off`) and `gosec ./...` binaries.
 3. **`secret-scan`** (WF-03): installs the pinned gitleaks with `scripts/install-tools.sh` and runs `scripts/gitleaks-scan.sh range` on `github.event.before..github.sha` for a push (an all-zero or unknown `before` scans the head commit only) or base..head for a pull request.
 4. **`contracts-test`** (WF-03): `go test -v -count=1 ./...` in `tests/contracts` — the local gate always ran it; CI did not before WF-03.
-5. **`flutter-test`**:
+5. **`e2e-hermetic`** (check name `Hermetic E2E`): `scripts/e2e-hermetic.sh` with Mongo and Redis service containers, on every pull request and push.
+6. **`flutter-test`**:
    - Sets up Flutter (pinned `3.44.6`).
    - Runs `dart format --set-exit-if-changed lib/`, the frontend composition gate, `flutter analyze`, and `flutter test` (goldens included).
 

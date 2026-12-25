@@ -38,6 +38,15 @@ class AccountNav {
     if (!context.mounted) return;
     await AuthNavScope.of(context).goSignedOut(context);
   }
+
+  /// The session is already gone (the account was closed): stop the
+  /// notification stream and show the signed-out start screen.
+  Future<void> leaveSignedOut(BuildContext context) async {
+    try {
+      context.read<NotificationsProvider>().unsubscribe();
+    } catch (_) {}
+    await AuthNavScope.of(context).goSignedOut(context);
+  }
 }
 
 class AccountNavScope extends InheritedWidget {
@@ -55,12 +64,15 @@ class AccountNavScope extends InheritedWidget {
 
 /// Floating notice used by the account pages.
 void showAccountNotice(BuildContext context, String message,
-    {String? actionLabel, VoidCallback? onAction}) {
+    {String? actionLabel,
+    VoidCallback? onAction,
+    Duration duration = const Duration(seconds: 4)}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
+      duration: duration,
       content: Text(message),
       action: actionLabel == null || onAction == null
           ? null

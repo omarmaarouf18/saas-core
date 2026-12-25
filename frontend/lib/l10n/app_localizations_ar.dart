@@ -3903,4 +3903,81 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get custDistanceLabel => 'مسافة المشوار';
+
+  @override
+  String get authAccountRestored => 'أهلاً بيك تاني. حسابك مش هيتمسح.';
+
+  @override
+  String get acctDelete => 'حذف الحساب';
+
+  @override
+  String get acctDeleteRowBody => 'اقفل حسابك وامسح بياناتك';
+
+  @override
+  String get acctDeleteWarnTitle => 'حسابك هيتقفل على طول';
+
+  @override
+  String get acctDeleteWarnBody => 'هتخرج من كل الأجهزة.';
+
+  @override
+  String get acctDeleteUndo =>
+      'لو غيرت رأيك، ادخل تاني خلال 30 يوم وكل حاجة هترجع.';
+
+  @override
+  String get acctDeleteErased =>
+      'بعد 30 يوم بنمسح بياناتك ومستنداتك ورسايلك وطلبات الدعم والإشعارات نهائي.';
+
+  @override
+  String get acctDeleteKept =>
+      'سجل الطلبات والمدفوعات القديمة بيفضل، من غير اسمك ولا بيانات التواصل.';
+
+  @override
+  String get acctDeleteOwner =>
+      'خدماتك هتختفي من التطبيق دلوقتي وفريقك مش هيقدر يدخل، وحساباتهم هتتمسح مع حسابك.';
+
+  @override
+  String get acctDeletePassword => 'اكتب كلمة السر عشان تأكد.';
+
+  @override
+  String get acctDeleteConfirm => 'احذف حسابي';
+
+  @override
+  String get acctDeleteDone =>
+      'حسابك اتقفل. لو عايز ترجعه، ادخل تاني خلال 30 يوم.';
+
+  @override
+  String acctDeleteDoneDate(String date) {
+    return 'حسابك اتقفل وهيتمسح يوم $date. لو عايز ترجعه، ادخل قبلها.';
+  }
+
+  @override
+  String get acctDeleteBlockedTitle => 'مش هينفع تحذف حسابك دلوقتي';
+
+  @override
+  String acctDeleteBlockedJobs(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'عندك $count طلب لسه مفتوح. خلصهم أو الغيهم الأول.',
+      few: 'عندك $count طلبات لسه مفتوحة. خلصها أو الغيها الأول.',
+      two: 'عندك طلبين لسه مفتوحين. خلصهم أو الغيهم الأول.',
+      one: 'عندك طلب لسه مفتوح. خلصه أو الغيه الأول.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get acctDeleteBlockedWallet =>
+      'محفظتك لسه فيها رصيد. اسحبه أو كلم الدعم الأول.';
+
+  @override
+  String get acctDeleteBlockedPayout =>
+      'فيه عملية سحب لسه شغالة. استنى لما تخلص.';
+
+  @override
+  String get acctDeleteBlockedOther =>
+      'فيه حاجة في حسابك لازم تخلص الأول. كلم الدعم.';
+
+  @override
+  String get acctDeleteFailed => 'معرفناش نكمل قفل الحساب. حاول تاني.';
 }

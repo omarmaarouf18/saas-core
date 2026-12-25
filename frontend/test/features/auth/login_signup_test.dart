@@ -247,4 +247,21 @@ void main() {
       }
     }
   });
+
+  for (final restored in [true, false]) {
+    testWidgets('direct sign-in, account restored: $restored', (tester) async {
+      final deps = AuthTestDeps()
+        ..auth.loginAuthenticates = true
+        ..auth.accountRestored = restored;
+      await _pump(tester, deps, const LoginPage());
+      await typeInto(tester, 'login_email', 'mona@example.com');
+      await typeInto(tester, 'login_password', 'Mona-pass-1');
+      await tester.tap(find.byKey(const Key('login_submit')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text("Welcome back. Your account won't be deleted."),
+          restored ? findsOneWidget : findsNothing);
+      expect(deps.nav.homes, 1);
+    });
+  }
 }

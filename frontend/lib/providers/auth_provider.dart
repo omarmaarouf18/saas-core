@@ -40,6 +40,32 @@ String _authBannerMessage(Object? e) {
   return friendlyErrorMessage(e);
 }
 
+/// How [AuthProvider.deleteAccount] ended.
+enum AccountDeletionOutcome {
+  /// The account is closed and the phone holds no session any more.
+  scheduled,
+
+  /// Something must be finished first; the session is still valid.
+  blocked,
+
+  /// Nothing the user can act on besides [AuthProvider.lastErrorStatusCode].
+  failed,
+}
+
+class AccountDeletion {
+  const AccountDeletion(this.outcome,
+      {this.deleteAfter, this.blockers = const {}});
+
+  final AccountDeletionOutcome outcome;
+
+  /// When the data is erased; signing in before then keeps the account.
+  final DateTime? deleteAfter;
+
+  /// Blocker code (`open_jobs`, `wallet_balance`, `pending_payout`) and how
+  /// many there are.
+  final Map<String, int> blockers;
+}
+
 class AuthProvider extends ChangeNotifier {
   final ApiClient apiClient;
   final PushNotificationService pushService;
@@ -64,6 +90,7 @@ class AuthProvider extends ChangeNotifier {
   // redesigned screens localize from these instead. Cleared with [error].
   String? _lastErrorCode;
   String? _lastErrorReason;
+  bool _accountRestored = false;
 
   UserProfile? get user => _user;
   String? get token => _token;
@@ -253,6 +280,7 @@ class AuthProvider extends ChangeNotifier {
       });
 
       if (res.containsKey('token')) {
+        _accountRestored = res['account_restored'] == true;
         await _handleAuthSuccess(
           res['token'],
           res['user_id'] ?? '',
@@ -290,6 +318,7 @@ class AuthProvider extends ChangeNotifier {
       });
 
       if (res.containsKey('token')) {
+        _accountRestored = res['account_restored'] == true;
         await _handleAuthSuccess(
           res['token'],
           res['user_id'] ?? '',
@@ -533,6 +562,54 @@ class AuthProvider extends ChangeNotifier {
     // Push (PUSH-FCM): register the token and follow its refreshes. Not
     // awaited: sign-in never waits for, or fails on, push.
     unawaited(pushService.onSignedIn());
+  }
+
+  /// Whether the last sign-in brought back an account that was waiting to be
+  /// erased. Reading it clears it, so the notice is shown once.
+  bool takeAccountRestored() {
+    final restored = _accountRestored;
+    _accountRestored = false;
+    return restored;
+  }
+
+  /// Closes the account (DELETE /auth/user): the server ends every session
+  /// at once and erases the data after 30 days. On success the phone is
+  /// cleared without calling /auth/logout, whose session is already gone.
+  Future<AccountDeletion> deleteAccount(String password) async {
+    _isLoading = true;
+    _error = null;
+    _lastErrorCode = null;
+    _lastErrorReason = null;
+    _lastErrorStatusCode = null;
+    notifyListeners();
+
+    try {
+      final res =
+          await apiClient.delete('/auth/user', body: {'password': password});
+      final after = res is Map ? res['delete_after'] : null;
+      await forceLogout();
+      return AccountDeletion(
+        AccountDeletionOutcome.scheduled,
+        deleteAfter: after is String ? DateTime.tryParse(after) : null,
+      );
+    } catch (e) {
+      debugPrint('Delete account error: $e');
+      _error = _fail(e);
+      _lastErrorStatusCode = e is ApiClientException ? e.statusCode : null;
+      final list = e is ApiClientException ? (e.body?['blockers']) : null;
+      if (_lastErrorStatusCode == 409 && list is List) {
+        return AccountDeletion(AccountDeletionOutcome.blocked, blockers: {
+          for (final b in list)
+            if (b is Map && b['code'] is String)
+              b['code'] as String:
+                  b['count'] is num ? (b['count'] as num).toInt() : 1,
+        });
+      }
+      return const AccountDeletion(AccountDeletionOutcome.failed);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   /// Revokes active session on backend, unregisters device tokens, and purges local state.

@@ -6,8 +6,9 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
 import 'account_nav.dart';
+import 'delete_account_page.dart';
 
-/// Security: the 2-step verification switch.
+/// Security: the 2-step verification switch, and account deletion.
 ///
 /// Behaviour kept from SettingsScreen: turning it on is one PATCH with the
 /// switch locked (and a spinner) for the whole round trip; turning it off
@@ -113,6 +114,20 @@ class _SecurityPageState extends State<SecurityPage> {
                 switchValue: on,
                 onSwitchChanged: _changed,
               ),
+          ]),
+          const SizedBox(height: QdSpace.x5),
+          QdListGroup(children: [
+            QdListTile(
+              key: const Key('delete_account_open'),
+              icon: Icons.delete_outline,
+              title: l10n.acctDelete,
+              subtitle: l10n.acctDeleteRowBody,
+              chevron: true,
+              // Not while a 2FA request runs.
+              enabled: !_toggling,
+              onTap: () => AccountNavScope.of(context)
+                  .push<void>(context, (_) => const DeleteAccountPage()),
+            ),
           ]),
         ],
       ),
