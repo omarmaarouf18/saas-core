@@ -1570,10 +1570,33 @@ func (a *Auth) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------------------
-// GET /auth/audit-log?tenant_id=<tenant_id>
+// GET /auth/audit-log?tenant_id=<tenant_id>&limit=<n>&cursor=<next_cursor>
 // ---------------------------------------------------------------------------
 
-// GetAuditLog returns the action server audit log, optionally filtered by tenant.
+const (
+	auditLogDefaultLimit = 50
+	auditLogMaxLimit     = 200
+	// auditLogUnpagedLimit caps a request with neither limit nor cursor.
+	// Installed apps send neither and cannot ask for a second page, so they
+	// get a much larger one.
+	auditLogUnpagedLimit = 1000
+)
+
+// auditLogLimit reads the page size of a GET /auth/audit-log request.
+func auditLogLimit(q url.Values) int {
+	raw := q.Get("limit")
+	if raw == "" && q.Get("cursor") == "" {
+		return auditLogUnpagedLimit
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return auditLogDefaultLimit
+	}
+	return min(n, auditLogMaxLimit)
+}
+
+// GetAuditLog returns one page of a tenant's action server audit log, newest
+// first. has_more tells whether older entries exist; next_cursor fetches them.
 func (a *Auth) GetAuditLog(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
@@ -1624,7 +1647,17 @@ func (a *Auth) GetAuditLog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	entries := a.store.GetAuditLog(ctx, tenantID)
+	q := r.URL.Query()
+	entries, nextCursor, err := a.store.GetAuditLog(ctx, tenantID, auditLogLimit(q), q.Get("cursor"))
+	if errors.Is(err, store.ErrInvalidAuditCursor) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid cursor"})
+		return
+	}
+	if err != nil {
+		log.Printf("[AUTH] Failed to load audit log: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load audit log"})
+		return
+	}
 
 	// A1: project to the client-safe DTO — the owner UI must never
 	// receive employee device IPs (no client_ip key in the response).
@@ -1634,8 +1667,10 @@ func (a *Auth) GetAuditLog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"count":   len(resp),
-		"entries": resp,
+		"count":       len(resp),
+		"entries":     resp,
+		"has_more":    nextCursor != "",
+		"next_cursor": nextCursor,
 	})
 }
 
