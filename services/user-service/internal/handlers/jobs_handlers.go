@@ -404,7 +404,7 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 5. Verify owner exists and has approved KYC
-	kycStatus, err := u.checkKYC(req.OwnerID)
+	owner, err := u.fetchOwnerAccount(ctx, req.OwnerID)
 	if err != nil {
 		log.Printf("[KYC BLOCKED/ERROR] Failed KYC check for owner %s: %v", req.OwnerID, err)
 		if errors.Is(err, ErrServiceUnavailable) {
@@ -420,6 +420,13 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// Not the customer's business why: the same answer as for a hidden service.
+	if owner.Suspended {
+		log.Printf("[USER] Booking rejected: owner %s is suspended (actor %s)", req.OwnerID, req.UserID)
+		writeServiceNotOffered(w)
+		return
+	}
+	kycStatus := owner.KYCStatus
 	if kycStatus != "approved" {
 		log.Printf("[KYC BLOCKED] Owner %s attempted to track job, but KYC status is %q", req.OwnerID, kycStatus)
 		handlerutil.ShipSecurityEvent(ctx, "KYC_BLOCKED", "user-service", req.OwnerID, req.OwnerID, fmt.Sprintf("attempted to track job, KYC status is %s", kycStatus), handlerutil.GetClientIP(r))
