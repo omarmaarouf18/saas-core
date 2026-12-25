@@ -120,6 +120,25 @@ func (m *memoryStore) ListForUser(ctx context.Context, tenantID, userID string, 
 	return matched, nil
 }
 
+func (m *memoryStore) ListUnreadSince(ctx context.Context, tenantID, userID string, roles []string, since time.Time, limit int) ([]store.Notification, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var matched []store.Notification
+	for _, n := range m.notifications {
+		if !matchesUser(&n, tenantID, userID, roles) || n.Timestamp.Before(since) ||
+			slices.Contains(n.ReadBy, userID) || slices.Contains(n.DismissedBy, userID) {
+			continue
+		}
+		matched = append(matched, n)
+	}
+	slices.SortStableFunc(matched, func(a, b store.Notification) int { return a.Timestamp.Compare(b.Timestamp) })
+	if limit > 0 && len(matched) > limit {
+		matched = matched[len(matched)-limit:]
+	}
+	return matched, nil
+}
+
 func matchesUser(n *store.Notification, tenantID, userID string, roles []string) bool {
 	return store.MatchesUser(n, tenantID, userID, roles)
 }

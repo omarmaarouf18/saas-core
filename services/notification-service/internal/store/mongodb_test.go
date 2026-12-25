@@ -1051,3 +1051,51 @@ func TestMongoDB_RecipientFirstScoping_Issue8(t *testing.T) {
 		}
 	}
 }
+
+// TestMongoDB_ListUnreadSince covers the Last-Event-ID replay query (issue #25).
+func TestMongoDB_ListUnreadSince(t *testing.T) {
+	s, cleanup := setupTestMongoDB(t)
+	if s == nil {
+		return
+	}
+	defer cleanup()
+
+	ctx := context.Background()
+	since := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
+	at := func(i int) time.Time { return since.Add(time.Duration(i) * time.Second) }
+	for _, n := range []Notification{
+		{ID: "before", UserID: "cust", Timestamp: at(-1)},
+		{ID: "at-since", UserID: "cust", Timestamp: since},
+		{ID: "other-tenant", UserID: "cust", TenantID: "tenant-owner", Roles: []string{"client"}, Timestamp: at(1)},
+		{ID: "someone-else", UserID: "other", TenantID: "tenant-cust", Timestamp: at(2)},
+		{ID: "other-role", TenantID: "tenant-cust", Roles: []string{"owner"}, Timestamp: at(3)},
+		{ID: "read", UserID: "cust", ReadBy: []string{"cust"}, Timestamp: at(4)},
+		{ID: "dismissed", Global: true, DismissedBy: []string{"cust"}, Timestamp: at(5)},
+		{ID: "read-by-other", Global: true, ReadBy: []string{"other"}, Timestamp: at(6)},
+		{ID: "tenant-wide", TenantID: "tenant-cust", Timestamp: at(7)},
+	} {
+		if err := s.InsertNotification(ctx, &n); err != nil {
+			t.Fatalf("InsertNotification %s: %v", n.ID, err)
+		}
+	}
+
+	for _, tc := range []struct {
+		limit int
+		want  string
+	}{
+		{0, "[at-since other-tenant read-by-other tenant-wide]"},
+		{2, "[read-by-other tenant-wide]"},
+	} {
+		items, err := s.ListUnreadSince(ctx, "tenant-cust", "cust", []string{"client"}, since, tc.limit)
+		if err != nil {
+			t.Fatalf("ListUnreadSince: %v", err)
+		}
+		ids := []string{}
+		for _, it := range items {
+			ids = append(ids, it.ID)
+		}
+		if got := fmt.Sprint(ids); got != tc.want {
+			t.Errorf("limit %d: got %s, want %s", tc.limit, got, tc.want)
+		}
+	}
+}
