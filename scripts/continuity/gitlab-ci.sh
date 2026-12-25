@@ -6,8 +6,6 @@
 #   gitlab-ci.sh e2e       staging stack + tests/e2e
 #   gitlab-ci.sh publish   build the production images and push them to the
 #                          GitLab registry (runs only after gate and e2e)
-	# The job token can clone the console project once that project allows it.
-	export CONSOLE_GIT_URL="${CONSOLE_GIT_URL:-https://gitlab-ci-token:${CI_JOB_TOKEN:-}@gitlab.com/${CI_PROJECT_NAMESPACE:-}/kyc-reviewer-console.git}"
 #
 # gate and e2e run in one tools container on the Docker host's network, because
 # the scripts they call expect Mongo, Redis and the staging stack on localhost.

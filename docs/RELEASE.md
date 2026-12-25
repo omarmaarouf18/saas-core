@@ -60,14 +60,16 @@ Once all preconditions pass:
    ```text
    Type 'release' to push <short_sha> to origin/main:
    ```
-3. Pushes by exact commit SHA (`git push origin <sha>:main`), guaranteeing that a concurrent push to `logic-exploitation` cannot inadvertently deploy an unverified commit.
-4. Verifies remote update (`origin/main == <sha>`).
+3. Pushes by exact commit SHA (`<sha>:main`) to GitLab and then to GitHub, guaranteeing that a concurrent push to `logic-exploitation` cannot inadvertently deploy an unverified commit. If one side fails, the other still gets the release, and the command names the missing side and exits non-zero.
+4. Verifies `main == <sha>` on each side (`GITLAB_VERIFIED` for GitLab).
 5. Prints:
    ```text
    RELEASE_VERIFIED: <short_sha>
    Deploy workflow: https://github.com/omarmaarouf18/saas-core/actions/workflows/build-and-publish.yml
    ```
 6. Leaves the owner safely on `logic-exploitation` (never checking out `main`).
+
+When GitHub is unreachable, or with `RELEASE_GITLAB=1 make release` when its Actions are stuck, the release goes to GitLab only: its pipeline tests and builds the commit. See [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md), which also has the one-time GitLab setup of the laptop.
 
 ### `RELEASE_DRY_RUN=1 make release`
 

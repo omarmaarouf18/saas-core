@@ -4,7 +4,7 @@ GitHub Actions stays the normal pipeline ([RELEASE.md](../RELEASE.md)). This
 runbook covers an outage, a locked account, or a lost account.
 
 ```text
-normal:   laptop -> GitHub (CI, GHCR) -> runner on the VM
+normal:   laptop -> GitHub (CI, GHCR) -> runner on the VM   (and -> GitLab)
 backup:   laptop -> GitLab (tests, images) -> laptop -> SSH -> VM
 last:     laptop (tests, builds) ----------------------> SSH -> VM
 ```
@@ -23,7 +23,7 @@ VM: it tests and builds, and the owner starts the deploy.
 | Service images | GHCR | GitLab registry, or built on the laptop |
 | `weft-saas-chat` and console images | GHCR | already on the VM; on a new VM from the snapshot |
 | Deploy to the VM | self-hosted runner | `deploy-direct.sh` over SSH |
-| `make release` | reads Actions results with `gh` | not used; `deploy-direct.sh` has its own gate |
+| `make release` | reads Actions results with `gh` | goes to GitLab only, whose pipeline tests the commit |
 | Production secrets | not on GitHub: `/home/deploybot/.env` | daily backup ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)) |
 | Store and mobile build secrets | Actions secrets, which can never be read back | only what the owner keeps in `~/quickdelivery-secrets` |
 | Issues and pull requests | GitHub | GitLab import (one time), encrypted snapshot |
@@ -43,10 +43,13 @@ VM: it tests and builds, and the owner starts the deploy.
 3. GitLab, project `saas-core`: *Build > Pipelines > New pipeline* on
    `logic-exploitation`, once, to see it pass before it is needed. After that it
    runs on every push to `main`.
-4. Laptop: `sudo dnf install age python3-pyyaml`, and
+4. Laptop: add its SSH key to GitLab (*Preferences > SSH Keys*), then run
+   `ssh -T git@gitlab.com` once and accept the host key. `make release` pushes to
+   GitLab with it.
+5. Laptop: `sudo dnf install age python3-pyyaml`, and
    `docker login registry.gitlab.com` with a personal access token that has only
    `read_registry`.
-5. Put copies of the secrets GitHub holds into `~/quickdelivery-secrets` (mode
+6. Put copies of the secrets GitHub holds into `~/quickdelivery-secrets` (mode
    700), one file each: `waddify-upload.jks` and its passwords,
    `google-services.json`, `MAPS_API_KEY`, the Play service account JSON, the App
    Store Connect `.p8` with its key and issuer ids, `MATCH_PASSWORD`, and the
@@ -54,8 +57,9 @@ VM: it tests and builds, and the owner starts the deploy.
 
 ## Keeping it fresh
 
-The GitLab copy updates on every push to `saas-core` and every six hours for the
-other repositories. Issues and pull requests were imported once and are not
+`make release` pushes the release to GitLab itself. The mirror workflow is the
+safety net: it copies every push to `saas-core`, and the other repositories every
+six hours. Issues and pull requests were imported once and are not
 updated there. For those, and for the secrets and images, take a snapshot on the
 laptop every week:
 
@@ -72,12 +76,14 @@ key as the production backups; copy its output off the laptop, or set
 
 Run from the laptop, in the main worktree.
 
-1. Add the laptop's SSH key to GitLab (*Preferences > SSH Keys*) if it is not
-   there yet. If GitLab works, push the commit there and wait for its pipeline:
+1. If GitLab works, release to it and wait for its pipeline on `main`:
    ```bash
-   git push git@gitlab.com:omarmaarouf-group/saas-core.git logic-exploitation
+   make release                    # GitHub is unreachable
+   RELEASE_GITLAB=1 make release   # GitHub works, but its Actions are stuck
    ```
-   Then start a pipeline on that branch by hand (*New pipeline*).
+   It ends with an error on purpose, because nothing is deployed yet. If the
+   release already reached GitHub and only its build is stuck, skip this step:
+   GitLab has the commit too.
 2. See what would change. This builds and changes nothing:
    ```bash
    scripts/continuity/deploy-direct.sh --plan
