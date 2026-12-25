@@ -187,7 +187,7 @@ Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable*
 4. **`contracts-test`** (WF-03): `go test -v -count=1 ./...` in `tests/contracts` — the local gate always ran it; CI did not before WF-03.
 5. **`e2e-hermetic`** (check name `Hermetic E2E`): `scripts/e2e-hermetic.sh` with Mongo and Redis service containers, on every pull request and push.
 6. **`flutter-test`**:
-   - Sets up Flutter (pinned `3.44.6`).
+   - Sets up Flutter (pinned `3.44.9`).
    - Runs `dart format --set-exit-if-changed lib/`, the frontend composition gate, `flutter analyze`, and `flutter test` (goldens included).
 
 ### Practical Utility of CI & Real Incident Cases

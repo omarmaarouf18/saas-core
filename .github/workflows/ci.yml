@@ -275,7 +275,7 @@ jobs:
           # the engine build that rendered them. Bumping this version requires
           # regenerating goldens in the same change — see
           # .github/workflows/regen-goldens.yml and frontend/README.md.
-          flutter-version: '3.44.6'
+          flutter-version: '3.44.9'
 
       - name: Install dependencies
         working-directory: frontend

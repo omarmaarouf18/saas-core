@@ -39,7 +39,7 @@ jobs:
           channel: 'stable'
           # PINNED to the version saas-core CI tests and renders goldens with
           # (.github/workflows/ci.yml); bump both together.
-          flutter-version: '3.44.6'
+          flutter-version: '3.44.9'
 
       - name: Install Dependencies
         run: flutter pub get

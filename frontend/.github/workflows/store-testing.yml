@@ -33,7 +33,7 @@ permissions:
 
 env:
   # PINNED with build-apk.yml and saas-core CI; bump together.
-  FLUTTER_VERSION: '3.44.6'
+  FLUTTER_VERSION: '3.44.9'
   WADDIFY_APPS: ${{ inputs.apps || 'all' }}
   API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
 
@@ -184,9 +184,10 @@ jobs:
     name: TestFlight internal testing
     needs: build-number
     if: ${{ github.event_name == 'push' || inputs.platform != 'android' }}
-    # macos-15 images carry Xcode 26; App Store Connect only accepts builds
-    # from Xcode 26 or later (checked below).
-    runs-on: macos-15
+    # From April 2027 App Store Connect only accepts builds made with the
+    # iOS 27 SDK (checked below). GitHub ships Xcode 27 in its own image,
+    # not in macos-15 / macos-26. Flutter builds with Xcode 27 from 3.44.8.
+    runs-on: xcode-27
     steps:
       - name: Check App Store secrets
         id: cfg
@@ -228,12 +229,12 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Require Xcode 26 or later
+      - name: Require Xcode 27 or later
         if: steps.cfg.outputs.ready == 'true'
         run: |
           xcodebuild -version
           MAJOR=$(xcodebuild -version | awk 'NR==1{split($2,v,"."); print v[1]}')
-          [ "$MAJOR" -ge 26 ] || { echo "::error::Xcode $MAJOR: App Store Connect needs Xcode 26 or later"; exit 1; }
+          [ "$MAJOR" -ge 27 ] || { echo "::error::Xcode $MAJOR: App Store Connect needs the iOS 27 SDK (Xcode 27 or later)"; exit 1; }
 
       - uses: subosito/flutter-action@v2
         if: steps.cfg.outputs.ready == 'true'

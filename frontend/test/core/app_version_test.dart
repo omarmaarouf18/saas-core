@@ -22,7 +22,7 @@ void main() {
 
   test('build-apk.yml: three apps, pinned Flutter, per-ABI + universal', () {
     final wf = File('.github/workflows/build-apk.yml').readAsStringSync();
-    expect(wf, contains("flutter-version: '3.44.6'"));
+    expect(wf, contains("flutter-version: '3.44.9'"));
     expect(wf, contains('--split-per-abi'));
     expect(wf, contains(r'--build-number=${{ github.run_number }}'));
     expect(wf, contains('--dart-define=APP_VERSION='));

@@ -189,3 +189,57 @@ A platform whose store credentials (`PLAY_*`/`ANDROID_*` or `ASC_*`/`APPLE_TEAM_
   item in ADR-0030).
 - `Gemfile.lock` is not committed yet: the first runs upload it as an
   artifact (`Gemfile.lock-android`/`-ios`); commit it to pin Fastlane.
+
+---
+
+## 6. Store rules in 2027
+
+Read on the official pages on 2026-12-25. Re-read them before the first
+upload after each date. Precise location and the location button are in
+issue #62; the Android signing key is in #60.
+
+| Date | Store | Rule | State |
+|---|---|---|---|
+| Jan 12 | Apple | New age-rating questions answered for every app ([source](https://developer.apple.com/news/?id=yxkh08us)) | **owner**, §6.1 |
+| Feb 15 | Google | Memory limits; over 10 MB of DEX needs 25% optimization, shrinking and obfuscation ([source](https://support.google.com/googleplay/android-developer/answer/18852573)) | DEX passes, memory needs a real release, §6.2 |
+| April | Google | Adaptive quality Tier 3 for new apps and updates ([source](https://developer.android.com/blog/posts/google-play-adaptive-quality-standards)) | covered by `test/adaptive_layout_test.dart`; emulator check open, §6.3 |
+| April | Google | 3 foldable screenshots per listing, besides 2 phone ones | **owner**, §6.3 |
+| April | Apple | Built with the iOS 27 SDK ([source](https://developer.apple.com/news/?id=k1mtkt1k)) | `store-testing.yml` uses the `xcode-27` runner and fails below Xcode 27 |
+| April | Apple | iPhone Duo screenshots ([source](https://developer.apple.com/news/?id=kkphp5qo)) | **owner**, §6.1 |
+| August | Google | Target API 37; no opt-out from rotation and resizing | not yet: Flutter 3.50 still targets 36, §6.4 |
+
+### 6.1 App Store Connect (each of the three apps)
+
+- **Age rating**: answer **Shared Location: yes** for Waddify and Waddify
+  Employees (the customer sees the courier live) and for Waddify Console
+  (the owner sees the couriers on the map). Brazil then rates the app A16.
+  **Dating and Relationships: no**.
+- **App Privacy**: give the same answers as `ios/Runner/PrivacyInfo.xcprivacy`.
+  Update both when an app starts to collect something new. Payment info is
+  not listed because digital payments and payouts are off.
+- **Screenshots**: iPhone Duo and, because the target also runs on iPad, a
+  13-inch iPad set.
+
+### 6.2 Memory and R8
+
+- The Flutter Gradle plugin turns R8 on for release builds. Never pass
+  `-Pshrink=false`.
+- Measured on a customer release bundle (2026-12-25): 2.1 MB of DEX, far
+  below 10 MB, and about 90% optimized, shrunk and obfuscated
+  (`BUNDLE-METADATA/com.android.tools/r8.json` in the AAB).
+- After the first Play upload read the real numbers: App bundle explorer (DEX
+  optimization) and Android vitals (memory, P90).
+
+### 6.3 Foldables and tablets
+
+- The app does not lock its orientation, and `MainActivity` handles size, fold
+  and keyboard changes without a restart.
+- Before April check the three apps on the 1:1 and 4:3 foldable emulators:
+  fold and rotate while typing, split screen, keyboard and trackpad.
+- Screenshots per listing: one unfolded 1:1, one unfolded 4:3, one folded
+  outer display at 10:16 portrait.
+
+### 6.4 Target API 37
+
+`targetSdk` comes from Flutter. Raise it when Flutter does, or set 37 in
+`android/app/build.gradle.kts` before August, together with #62.
