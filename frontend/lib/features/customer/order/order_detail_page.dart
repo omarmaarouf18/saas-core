@@ -54,6 +54,7 @@ class OrderDetailPage extends StatefulWidget {
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
   late final OrderController _ctl;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
@@ -72,10 +73,16 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _ctl.start();
     });
+    // Back from another app: do not show an old state until the next poll.
+    _lifecycle = AppLifecycleListener(onShow: () {
+      final job = _ctl.job;
+      if (job == null || shouldPoll(job)) _ctl.refresh();
+    });
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _ctl.dispose();
     super.dispose();
   }

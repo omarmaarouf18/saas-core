@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/error_messages.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/job.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/marketplace_provider.dart';
 import '../../../ui/qd_ui.dart';
 import '../customer_format.dart';
+import 'order_controller.dart';
 import 'order_sections.dart';
 
 /// Who the customer rates for [job]: the courier when one was assigned,
@@ -20,23 +20,25 @@ String? ratedPartyOf(Job job) {
 }
 
 /// Rating (A-Rate): stars, a private comment, the blind-rating note, and
-/// "not now". Behaviour of the old RatingScreen for a customer: five stars
-/// preselected, comment trimmed, the server's "already rated" / conflict
-/// answer counts as success, any other failure offers a retry, and the
-/// page checks whether the other side already rated (with its own retry).
-/// Pops true once the rating is in.
+/// "not now". Five stars are preselected (or [initial], after a rating that
+/// did not go through), the comment is trimmed, and the page checks whether
+/// the other side already rated (with its own retry). Pops the
+/// [RatingDraft] at once; the order page sends it.
 class CustomerRatingPage extends StatefulWidget {
-  const CustomerRatingPage({super.key, required this.job, this.courierName});
+  const CustomerRatingPage(
+      {super.key, required this.job, this.courierName, this.initial});
 
   final Job job;
+  final RatingDraft? initial;
 
   /// Resolved courier name, when known.
   final String? courierName;
 
-  static Future<bool?> open(BuildContext context,
-          {required Job job, String? courierName}) =>
-      Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => CustomerRatingPage(job: job, courierName: courierName),
+  static Future<RatingDraft?> open(BuildContext context,
+          {required Job job, String? courierName, RatingDraft? initial}) =>
+      Navigator.of(context).push<RatingDraft>(MaterialPageRoute(
+        builder: (_) => CustomerRatingPage(
+            job: job, courierName: courierName, initial: initial),
       ));
 
   @override
@@ -46,9 +48,8 @@ class CustomerRatingPage extends StatefulWidget {
 enum _OtherSide { checking, rated, notYet, failed }
 
 class _CustomerRatingPageState extends State<CustomerRatingPage> {
-  int _stars = 5;
-  final _comment = TextEditingController();
-  bool _sending = false;
+  late int _stars = widget.initial?.stars ?? 5;
+  late final _comment = TextEditingController(text: widget.initial?.comment);
   _OtherSide _other = _OtherSide.checking;
 
   bool get _ratesCourier => (widget.job.employeeId?.trim() ?? '').isNotEmpty;
@@ -87,37 +88,13 @@ class _CustomerRatingPageState extends State<CustomerRatingPage> {
     }
   }
 
-  Future<void> _send() async {
-    if (_sending) return;
-    final l10n = context.l10n;
-    final other = ratedPartyOf(widget.job);
-    if (other == null) {
-      showOrderNotice(context, l10n.rateIdentityError);
+  void _send() {
+    if (ratedPartyOf(widget.job) == null) {
+      showOrderNotice(context, context.l10n.rateIdentityError);
       return;
     }
-    final token = context.read<AuthProvider>().token;
-    final marketplace = context.read<MarketplaceProvider>();
-    setState(() => _sending = true);
-    try {
-      await marketplace.rateJob(
-        jobId: widget.job.id,
-        ratedByToken: token ?? '',
-        ratedUserId: other,
-        stars: _stars,
-        comment: _comment.text.trim(),
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (e) {
-      if (!mounted) return;
-      final text = e.toString().toLowerCase();
-      if (text.contains('already rated') || text.contains('conflict')) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      setState(() => _sending = false);
-      showOrderNotice(context, l10n.rateFailed(friendlyErrorMessage(e)),
-          onRetry: _send);
-    }
+    Navigator.of(context)
+        .pop(RatingDraft(stars: _stars, comment: _comment.text.trim()));
   }
 
   @override
@@ -169,7 +146,6 @@ class _CustomerRatingPageState extends State<CustomerRatingPage> {
                 const SizedBox(height: QdSpace.x3),
                 _Stars(
                   value: _stars,
-                  enabled: !_sending,
                   onChanged: (v) => setState(() => _stars = v),
                 ),
                 const SizedBox(height: QdSpace.x3),
@@ -180,7 +156,6 @@ class _CustomerRatingPageState extends State<CustomerRatingPage> {
                   label: l10n.rateComment,
                   controller: _comment,
                   maxLines: 3,
-                  enabled: !_sending,
                 ),
               ],
             ),
@@ -196,7 +171,6 @@ class _CustomerRatingPageState extends State<CustomerRatingPage> {
               key: const Key('rate_send'),
               label: l10n.rateSend,
               fullWidth: true,
-              loading: _sending,
               onPressed: _send,
             ),
             const SizedBox(height: QdSpace.x1),
@@ -204,8 +178,7 @@ class _CustomerRatingPageState extends State<CustomerRatingPage> {
               key: const Key('rate_not_now'),
               label: l10n.rateNotNow,
               fullWidth: true,
-              onPressed:
-                  _sending ? null : () => Navigator.of(context).pop(false),
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ],
         ),
@@ -242,11 +215,9 @@ class OrderDeliveredHeader extends StatelessWidget {
 
 /// Five stars as a radio group, always left to right (1 → 5).
 class _Stars extends StatelessWidget {
-  const _Stars(
-      {required this.value, required this.enabled, required this.onChanged});
+  const _Stars({required this.value, required this.onChanged});
 
   final int value;
-  final bool enabled;
   final ValueChanged<int> onChanged;
 
   @override
@@ -270,7 +241,7 @@ class _Stars extends StatelessWidget {
                 label: l10n.rateStar(i),
                 excludeSemantics: true,
                 child: InkResponse(
-                  onTap: enabled ? () => onChanged(i) : null,
+                  onTap: () => onChanged(i),
                   radius: 24,
                   child: SizedBox.square(
                     dimension: QdSize.minTouch,

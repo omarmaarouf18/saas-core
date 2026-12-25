@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/models/job.dart';
 import 'package:frontend/features/customer/chat/chat_page.dart';
 
 import '../customer_harness.dart';
@@ -164,6 +165,46 @@ void main() {
       // Polls the new job.
       await tester.pump(const Duration(seconds: 5));
       expect(deps.marketplace.statusCalls.last, 'new-job-77');
+      await unmountOrder(tester, deps);
+    });
+
+    testWidgets('retry sends the address, recipient and package again',
+        (tester) async {
+      final deps = CustomerTestDeps();
+      final old = Job(
+        id: 'old-1',
+        ownerId: 'tenant-svc-1',
+        userId: 'user-1',
+        serviceId: 'svc-1',
+        status: 'unavailable',
+        location: JobLocation(
+            latitude: 30.05,
+            longitude: 31.24,
+            address: '10 Tahrir Square',
+            building: '4',
+            floor: '2',
+            apartment: '7'),
+        destination: JobLocation(
+            latitude: 30.06, longitude: 31.22, address: '15 Kasr El Nil St'),
+        paymentMethod: 'cod',
+        recipient: const JobRecipient(name: 'Sara', phone: '01012345678'),
+        packageDetails: const JobPackageDetails(size: 'small', notes: 'Glass'),
+      );
+      deps.marketplace.nextBookedJob = orderJob(id: 'new', status: 'pending');
+      await pumpOrder(tester, deps, old);
+      await tester.tap(find.byKey(const Key('ord_retry_booking')));
+      await tester.pumpAndSettle();
+      final args = deps.marketplace.bookCalls.single.args;
+      // Without the address the server refuses: address_required.
+      expect(args['pickupAddress'], '10 Tahrir Square');
+      expect(args['pickupBuilding'], '4');
+      expect(args['pickupFloor'], '2');
+      expect(args['pickupApartment'], '7');
+      expect(args['destinationAddress'], '15 Kasr El Nil St');
+      expect(args['recipientName'], 'Sara');
+      expect(args['recipientPhone'], '01012345678');
+      expect(args['packageSize'], 'small');
+      expect(args['packageNotes'], 'Glass');
       await unmountOrder(tester, deps);
     });
 
