@@ -4934,6 +4934,10 @@
   "@bookErrUnavailable": {
     "description": "FE-BE-GAPS item 6: service_unavailable."
   },
+  "bookErrNotOffered": "This service isn't available right now. Choose another one.",
+  "@bookErrNotOffered": {
+    "description": "HIDDEN-SERVICE-BOOKING: service_not_offered."
+  },
   "bookErrNoCourier": "No courier is available nearby right now. Try again soon.",
   "@bookErrNoCourier": {
     "description": "FE-BE-GAPS item 6: employee_location_unavailable."

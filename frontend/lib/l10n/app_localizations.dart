@@ -6752,6 +6752,12 @@ abstract class AppLocalizations {
   /// **'Ordering is unavailable right now. Try again in a bit.'**
   String get bookErrUnavailable;
 
+  /// HIDDEN-SERVICE-BOOKING: service_not_offered.
+  ///
+  /// In en, this message translates to:
+  /// **'This service isn\'t available right now. Choose another one.'**
+  String get bookErrNotOffered;
+
   /// FE-BE-GAPS item 6: employee_location_unavailable.
   ///
   /// In en, this message translates to:

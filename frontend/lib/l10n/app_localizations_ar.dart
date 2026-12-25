@@ -3747,6 +3747,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get bookErrUnavailable => 'الطلب مش متاح دلوقتي. جرّب كمان شوية.';
 
   @override
+  String get bookErrNotOffered =>
+      'الخدمة دي مش متاحة دلوقتي. اختار خدمة تانية.';
+
+  @override
   String get bookErrNoCourier => 'مفيش مندوب متاح قريب دلوقتي. جرّب كمان شوية.';
 
   @override
