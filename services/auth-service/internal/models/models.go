@@ -449,3 +449,14 @@ type ReactivateAccountRequest struct {
 	UserID string `json:"user_id,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
+
+// RestoreKey is the public half of an Android restore key: the device, or a
+// new device set up from its backup, signs in with the private half (issue
+// #63). It is not a passkey, because it works without verifying the user.
+type RestoreKey struct {
+	CredentialID string     `bson:"_id"` // base64url
+	UserID       string     `bson:"user_id"`
+	PublicKey    []byte     `bson:"public_key"` // uncompressed P-256 point
+	CreatedAt    time.Time  `bson:"created_at"`
+	LastUsedAt   *time.Time `bson:"last_used_at,omitempty"`
+}

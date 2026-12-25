@@ -353,3 +353,38 @@ func TestLoad_RefusesPublishedDevDocumentEncryptionKey(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_RestoreKeys(t *testing.T) {
+	const origin = "android:apk-key-hash:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	for name, tc := range map[string]struct {
+		rpID, origins string
+		want          int // accepted origins, -1 when Load must refuse
+	}{
+		"off":              {"", "", 0},
+		"one app":          {"waddify.example", origin, 1},
+		"several apps":     {"waddify.example", origin + " , " + origin + ",", 2},
+		"no origins":       {"waddify.example", "", -1},
+		"no domain":        {"", origin, -1},
+		"malformed origin": {"waddify.example", "AA:BB:CC", -1},
+		"a URL":            {"https://waddify.example", origin, -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, k := range []string{"JWT_SECRET", "DOCUMENT_SIGNING_SECRET", "GATEWAY_SECRET", "INTERNAL_SERVICE_TOKEN", "TLS_CERT_PATH", "TLS_KEY_PATH", "TLS_CA_PATH", "REDIS_URI"} {
+				t.Setenv(k, "dummy")
+			}
+			t.Setenv("APP_ENV", "test")
+			t.Setenv("RESTORE_KEY_RP_ID", tc.rpID)
+			t.Setenv("RESTORE_KEY_ORIGINS", tc.origins)
+			cfg, err := config.Load()
+			if tc.want < 0 {
+				if err == nil || !strings.Contains(err.Error(), "RESTORE_KEY_") {
+					t.Fatalf("expected a refusal that names the variable, got %v", err)
+				}
+				return
+			}
+			if err != nil || len(cfg.RestoreKeyOrigins) != tc.want || cfg.RestoreKeyRPID != tc.rpID {
+				t.Fatalf("got %+v, %v", cfg, err)
+			}
+		})
+	}
+}

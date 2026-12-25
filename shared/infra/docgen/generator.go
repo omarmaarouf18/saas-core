@@ -120,8 +120,28 @@ var KnownEndpoints = map[string]struct {
 	},
 	"POST /auth/logout": {
 		Permissions: "Bearer JWT",
-		Function:    "Logs out user, revokes JWT session.",
-		Targets:     "Writes token JTI to Redis denylist.",
+		Function:    "Logs out user, revokes JWT session and, when `restore_credential_id` is sent, the restore key of the device.",
+		Targets:     "Writes token JTI to Redis denylist. Deletes from `restore_keys` collection.",
+	},
+	"POST /auth/restore-key/register/options": {
+		Permissions: "Authenticated User JWT",
+		Function:    "Returns the WebAuthn creation options for an Android restore key. 503 `restore_keys_disabled` while not configured.",
+		Targets:     "Writes a single-use challenge to Redis (5 minutes).",
+	},
+	"POST /auth/restore-key/register": {
+		Permissions: "Authenticated User JWT",
+		Function:    "Stores the public half of the restore key that Android made. The newest 10 keys of a user are kept.",
+		Targets:     "Takes the challenge from Redis. Writes `restore_keys` collection.",
+	},
+	"POST /auth/restore-key/login/options": {
+		Permissions: "Public (via Gateway)",
+		Function:    "Returns the WebAuthn request options for signing in with a restore key on a new device.",
+		Targets:     "Writes a single-use challenge to Redis (5 minutes).",
+	},
+	"POST /auth/restore-key/login": {
+		Permissions: "Public (via Gateway), signature of a restore key",
+		Function:    "Signs the user in with a restore key, without password or 2FA code, and issues JWT. 401 `restore_key_invalid` when the key is unknown or revoked.",
+		Targets:     "Takes the challenge from Redis. Reads `users`, updates `restore_keys` collection.",
 	},
 	"POST /auth/employee/toggle": {
 		Permissions: "Owner JWT (KYC Approved)",

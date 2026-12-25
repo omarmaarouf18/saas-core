@@ -192,6 +192,8 @@ services:
       USER_SERVICE_URL: ${USER_SERVICE_URL}
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
+      RESTORE_KEY_RP_ID: ${RESTORE_KEY_RP_ID:-}
+      RESTORE_KEY_ORIGINS: ${RESTORE_KEY_ORIGINS:-}
     depends_on:
       mongo:
         condition: service_healthy
