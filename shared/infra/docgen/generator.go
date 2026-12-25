@@ -170,7 +170,7 @@ var KnownEndpoints = map[string]struct {
 	},
 	"GET /auth/audit-log": {
 		Permissions: "Tenant Owner JWT",
-		Function:    "Fetches tenant security audit logs. Accepts requester_id (legacy) or requester_token (preferred).",
+		Function:    "Fetches tenant security audit logs, newest first. Optional `limit` (default 50, max 200) and `cursor` (`next_cursor` of the previous page); `has_more` tells whether older entries exist. Without both, returns up to 1000 entries (installed apps). Accepts requester_id (legacy) or requester_token (preferred).",
 		Targets:     "Reads `audit_logs` collection.",
 	},
 	"POST /auth/kyb/upload": {
@@ -935,6 +935,71 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Lists support tickets submitted by the authenticated customer, sorted newest first.",
 		Targets:     "Queries `complaint_tickets` collection by `customer_id`. Paginated.",
 	},
+	"POST /auth/internal/device-token/unregister": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Removes a push device token that FCM reports as stale from every user that holds it. Idempotent. Called by `notification-service`.",
+		Targets:     "Updates `users.device_tokens`.",
+	},
+	"GET /chat/internal/admin-audit": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Returns this service's admin audit records with the matching total to `auth-service`, which merges them into `GET /admin/audit`. Filters: actor_id, action, target_id, from, to (RFC 3339), limit (1-1000, default 100).",
+		Targets:     "Reads `admin_audit` collection.",
+	},
+	"GET /notifications/internal/admin-audit": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Returns this service's admin audit records with the matching total to `auth-service`, which merges them into `GET /admin/audit`. Filters: actor_id, action, target_id, from, to (RFC 3339), limit (1-1000, default 100).",
+		Targets:     "Reads `admin_audit` collection.",
+	},
+	"GET /users/internal/admin-audit": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Returns this service's admin audit records with the matching total to `auth-service`, which merges them into `GET /admin/audit`. Filters: actor_id, action, target_id, from, to (RFC 3339), limit (1-1000, default 100).",
+		Targets:     "Reads `admin_audit` collection.",
+	},
+	"GET /users/geo/autocomplete": {
+		Permissions: "User JWT",
+		Function:    "Returns up to 5 Egypt-biased address suggestions for `q` (3-100 characters). Limited to 30 requests per user per minute.",
+		Targets:     "Downstream: Google Places API (New). Rate-limit counter in Redis.",
+	},
+	"GET /users/geo/place": {
+		Permissions: "User JWT",
+		Function:    "Resolves coordinates and address details for a Google `place_id` and closes the autocomplete session. Limited to 20 requests per user per minute.",
+		Targets:     "Downstream: Google Places API (New). Rate-limit counter in Redis.",
+	},
+	"GET /users/geo/reverse": {
+		Permissions: "User JWT",
+		Function:    "Resolves a readable address and area from `lat` and `lng`. Limited to 30 requests per user per minute.",
+		Targets:     "Downstream: Google Geocoding API. Rate-limit counter in Redis.",
+	},
+	"POST /users/jobs/pickup": {
+		Permissions: "Employee JWT (assigned courier only)",
+		Function:    "Confirms the physical pickup of an active job that is heading to pickup, and takes a new ETA for the remaining leg (ADR-0028 §2.9).",
+		Targets:     "CAS update on `jobs` (`sub_status`, ETA, status history). Dispatches customer notification.",
+	},
+	"POST /users/jobs/quote": {
+		Permissions: "Customer JWT",
+		Function:    "Returns the fare, distance and duration of a trip before booking, by road distance or a straight-line estimate. Nothing is stored. Limited to 20 requests per user per minute.",
+		Targets:     "Reads `services` collection and the tenant's subscription state. Downstream: Google Routes API. Rate-limit counter in Redis.",
+	},
+	"GET /users/services/photo": {
+		Permissions: "User JWT (any role)",
+		Function:    "Streams a service photo by `key` or service `id`, with an ETag for revalidation.",
+		Targets:     "Reads `services` collection and the stored photo object.",
+	},
+	"POST /users/services/photo": {
+		Permissions: "Owner JWT (KYC Approved, paid tier)",
+		Function:    "Uploads a JPEG or PNG service photo of up to 5 MB, for an existing service of the owner or before the service is created.",
+		Targets:     "Downstream: calls `auth-service/auth/user`. Writes the photo object; for an existing service updates `services.photo_url` and deletes the old object.",
+	},
+	"GET /users/services/": {
+		Permissions: "`/{id}`: Public; `/{id}/photo`: User JWT (any role)",
+		Function:    "`/{id}` returns one service; `/{id}/photo` streams its photo, with an ETag for revalidation.",
+		Targets:     "Reads `services` collection and, for `/{id}/photo`, the stored photo object.",
+	},
+	"POST /users/services/": {
+		Permissions: "Owner JWT (KYC Approved, paid tier)",
+		Function:    "`/{id}/photo` uploads a JPEG or PNG photo of up to 5 MB for the owner's service.",
+		Targets:     "Downstream: calls `auth-service/auth/user`. Writes the photo object, updates `services.photo_url` and deletes the old object.",
+	},
 }
 
 // HandlerFuncInfo parses a file's AST to gather functions and their comments
@@ -1132,28 +1197,8 @@ func GenerateEndpointsList(repoRoot string) ([]Endpoint, error) {
 				}
 
 				// Check actual code for method override if checks exist inside the body
-				if info, found := funcMap[handlerName]; found && info.Body != nil {
-					ast.Inspect(info.Body, func(sub ast.Node) bool {
-						binExpr, ok := sub.(*ast.BinaryExpr)
-						if !ok {
-							return true
-						}
-						// Check r.Method != http.MethodXXX or r.Method == http.MethodXXX
-						leftSel, ok := binExpr.X.(*ast.SelectorExpr)
-						if ok && leftSel.Sel.Name == "Method" {
-							rightSel, ok := binExpr.Y.(*ast.SelectorExpr)
-							if ok && strings.HasPrefix(rightSel.Sel.Name, "Method") {
-								m := strings.TrimPrefix(rightSel.Sel.Name, "Method")
-								mUpper := strings.ToUpper(m)
-								if binExpr.Op == token.NEQ {
-									method = mUpper
-								} else if binExpr.Op == token.EQL {
-									method = mUpper
-								}
-							}
-						}
-						return true
-					})
+				if m := guardedMethod(handlerName, funcMap); m != "" {
+					method = m
 				}
 
 				ep := makeEndpoint(method, lookupPath, s.Name, handlerName, funcMap)
@@ -1166,6 +1211,68 @@ func GenerateEndpointsList(repoRoot string) ([]Endpoint, error) {
 	}
 
 	return endpoints, nil
+}
+
+// guardedMethod returns the HTTP method a handler checks r.Method against, or
+// "" when it checks none. A handler that leaves the check to a helper of the
+// same package (one it passes r to) gets the method that helper checks.
+func guardedMethod(handlerName string, funcMap map[string]HandlerFuncInfo) string {
+	info, found := funcMap[handlerName]
+	if !found || info.Body == nil {
+		return ""
+	}
+	if m := methodCheckedIn(info.Body); m != "" {
+		return m
+	}
+	method := ""
+	ast.Inspect(info.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || method != "" {
+			return method == ""
+		}
+		passesRequest := false
+		for _, arg := range call.Args {
+			if id, ok := arg.(*ast.Ident); ok && id.Name == "r" {
+				passesRequest = true
+			}
+		}
+		if !passesRequest {
+			return true
+		}
+		var name string
+		switch fun := call.Fun.(type) {
+		case *ast.Ident:
+			name = fun.Name
+		case *ast.SelectorExpr:
+			name = fun.Sel.Name
+		}
+		if helper, ok := funcMap[name]; ok && helper.Body != nil {
+			method = methodCheckedIn(helper.Body)
+		}
+		return method == ""
+	})
+	return method
+}
+
+// methodCheckedIn returns the method of the last r.Method == or !=
+// http.MethodXXX comparison in body, or "" when there is none.
+func methodCheckedIn(body *ast.BlockStmt) string {
+	method := ""
+	ast.Inspect(body, func(n ast.Node) bool {
+		binExpr, ok := n.(*ast.BinaryExpr)
+		if !ok || (binExpr.Op != token.NEQ && binExpr.Op != token.EQL) {
+			return true
+		}
+		left, ok := binExpr.X.(*ast.SelectorExpr)
+		if !ok || left.Sel.Name != "Method" {
+			return true
+		}
+		if right, ok := binExpr.Y.(*ast.SelectorExpr); ok && strings.HasPrefix(right.Sel.Name, "Method") {
+			method = strings.ToUpper(strings.TrimPrefix(right.Sel.Name, "Method"))
+		}
+		return true
+	})
+	return method
 }
 
 func makeEndpoint(method, path, service, handlerName string, funcMap map[string]HandlerFuncInfo) Endpoint {
