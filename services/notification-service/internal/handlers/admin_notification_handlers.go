@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +17,7 @@ import (
 	"github.com/project/notification-service/internal/store"
 	"github.com/project/shared/infra/handlerutil"
 	"github.com/project/shared/infra/ratelimit"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // Allowed in-app deep link patterns (orders, plans, verification, tickets)
@@ -62,53 +62,18 @@ func validateDeepLink(link string) bool {
 		validVerifyDeepLinkRegex.MatchString(link)
 }
 
-type ReviewerIdentity struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-func (n *Notification) authenticateReviewer(r *http.Request) (*ReviewerIdentity, error) {
-	internalToken := r.Header.Get("X-Internal-Token")
-	if n.internalServiceToken == "" || subtle.ConstantTimeCompare([]byte(internalToken), []byte(n.internalServiceToken)) != 1 {
-		return nil, errors.New("unauthorized internal token")
-	}
-
-	reviewerToken := r.Header.Get("X-Reviewer-Token")
-	if reviewerToken == "" {
-		return nil, errors.New("missing reviewer token")
-	}
-
-	verifyURL := fmt.Sprintf("%s/auth/reviewer/verify", n.authServiceURL)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, verifyURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create verify request: %w", err)
-	}
-	req.Header.Set("X-Internal-Token", n.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewerToken)
-
+// authenticateReviewer validates X-Internal-Token and a reviewer token
+// verified by auth-service (ADR-0021/ADR-0023).
+func (n *Notification) authenticateReviewer(r *http.Request) (*reviewerauth.Identity, error) {
 	client := n.httpClient
 	if client == nil {
 		client = http.DefaultClient
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to reach auth service: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, errors.New("invalid reviewer credentials")
-	}
-
-	var identity ReviewerIdentity
-	if err := json.NewDecoder(resp.Body).Decode(&identity); err != nil {
-		return nil, fmt.Errorf("failed to decode reviewer identity: %w", err)
-	}
-	if identity.ID == "" {
-		return nil, errors.New("empty reviewer id returned")
-	}
-
-	return &identity, nil
+	return reviewerauth.Verifier{
+		AuthServiceURL: n.authServiceURL,
+		InternalToken:  n.internalServiceToken,
+		Client:         client,
+	}.Authenticate(r)
 }
 
 type TextBilingual struct {
