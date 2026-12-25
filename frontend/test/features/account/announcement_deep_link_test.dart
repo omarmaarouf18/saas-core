@@ -154,6 +154,15 @@ void main() {
           NotificationTarget(NotificationTargetKind.ticket, id64));
     });
 
+    test('single dots inside an id are accepted', () {
+      for (final id in ['a.b', '.a', 'a.', 'a.b.c']) {
+        expect(parseAnnouncementDeepLink('/orders/$id', 'owner'),
+            NotificationTarget(NotificationTargetKind.order, id));
+        expect(parseAnnouncementDeepLink('/tickets/$id', 'user'),
+            NotificationTarget(NotificationTargetKind.ticket, id));
+      }
+    });
+
     test('invalid inputs rejected across all roles', () {
       final invalidLinks = [
         '//evil',
@@ -169,6 +178,10 @@ void main() {
         '/orders/${'a' * 65}', // over-long id
         '/jobs/${'b' * 65}',
         '/tickets/${'c' * 65}',
+        // Dot segments (issue #33), the same rule as the server's.
+        for (final path in ['orders', 'jobs', 'tickets'])
+          for (final id in ['.', '..', '...', 'a..b', '..a', 'a..'])
+            '/$path/$id',
         ' /orders/123', // leading whitespace
         '/orders/123 ', // trailing whitespace
         '/orders/1 2', // internal whitespace
