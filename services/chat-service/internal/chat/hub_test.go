@@ -15,7 +15,7 @@ import (
 
 func TestHubConcurrencyStress(t *testing.T) {
 	hub := NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	const numClients = 100
 	var wg sync.WaitGroup
@@ -104,12 +104,12 @@ func TestHub_MultiInstanceRedisPubSubDelivery(t *testing.T) {
 
 	hub1 := NewHub()
 	hub1.SetRedisClient(rdb1)
-	go hub1.Run()
+	go hub1.Run(t.Context())
 	defer hub1.Close()
 
 	hub2 := NewHub()
 	hub2.SetRedisClient(rdb2)
-	go hub2.Run()
+	go hub2.Run(t.Context())
 	defer hub2.Close()
 
 	c1OnHub1 := &Client{ID: "client-1-hub1", Channels: make(map[string]bool), Send: make(chan []byte, 10)}
@@ -183,7 +183,7 @@ func TestHub_AccountSuspended_ForceClosesConnection_F03(t *testing.T) {
 	defer rdb.Close()
 
 	h := NewHub()
-	go h.Run()
+	go h.Run(t.Context())
 	defer h.Close()
 
 	h.SetRedisClient(rdb)

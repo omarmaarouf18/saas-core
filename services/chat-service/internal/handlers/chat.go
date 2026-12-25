@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -121,6 +122,27 @@ type Chat struct {
 	userClient             *resilience.ResilienceClient
 	notificationClient     *resilience.ResilienceClient
 	notificationServiceURL string
+	pumps                  atomic.Int64 // running read and write pumps
+}
+
+// WaitForConnections blocks until every WebSocket pump has returned or ctx is
+// done. Call it after the HTTP server and the hub have stopped: closing the hub
+// is what makes the pumps flush their queued messages and exit.
+//
+// It polls a counter instead of using a sync.WaitGroup, because a connection
+// may still arrive during the wait if the HTTP shutdown timed out, and a
+// WaitGroup does not allow Add from zero concurrently with Wait.
+func (c *Chat) WaitForConnections(ctx context.Context) error {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for c.pumps.Load() > 0 {
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // NewChat creates a new Chat handler group.
@@ -540,8 +562,13 @@ func (c *Chat) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 			"Sec-WebSocket-Protocol": []string{"kyc-console-auth"},
 		}
 	}
+	// Count both pumps before the upgrade: http.Server.Shutdown waits for this
+	// request until the connection is hijacked, so WaitForConnections, which
+	// runs after it, cannot miss a connection.
+	c.pumps.Add(2)
 	conn, err := upgrader.Upgrade(w, r, respHeader)
 	if err != nil {
+		c.pumps.Add(-2)
 		// #nosec G706 //nolint:gosec -- userID is from verified JWT claims, log injection not possible
 		log.Printf("[WS] Upgrade failed for user=%s: %v", userID, err)
 		return
@@ -556,7 +583,14 @@ func (c *Chat) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Register with the hub.
-	c.hub.Register <- client
+	if !c.hub.RegisterClient(client) {
+		c.pumps.Add(-2)
+		_ = conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseGoingAway, "server shutting down"),
+			time.Now().Add(writeWait))
+		_ = conn.Close()
+		return
+	}
 
 	// #nosec G706 //nolint:gosec -- userID is from verified JWT claims, RemoteAddr is net.Addr, log injection not possible
 	log.Printf("[WS] Connection established: user_id=%s remote=%s", userID, conn.RemoteAddr())
@@ -664,8 +698,9 @@ func (c *Chat) GetHistory(w http.ResponseWriter, r *http.Request) {
 // readPump reads messages from the WebSocket connection and dispatches
 // them to the hub based on the action type.
 func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
+	defer c.pumps.Add(-1)
 	defer func() {
-		c.hub.Unregister <- client
+		c.hub.UnregisterClient(client)
 		_ = conn.Close()
 		log.Printf("[WS] Read pump closed: %s", client.ID)
 	}()
@@ -709,10 +744,7 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 						"error":   "service_unavailable",
 						"message": "User service is temporarily unavailable. Please try again later.",
 					})
-					select {
-					case client.Send <- denied:
-					default:
-					}
+					client.TrySend(denied)
 					continue
 				}
 				if !allowed {
@@ -721,10 +753,7 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 						"channel": msg.Channel,
 						"error":   "not authorized for this channel",
 					})
-					select {
-					case client.Send <- denied:
-					default:
-					}
+					client.TrySend(denied)
 					continue // do NOT fall through to hub.Subscribe
 				}
 
@@ -734,10 +763,7 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 					"type":    "subscribed",
 					"channel": msg.Channel,
 				})
-				select {
-				case client.Send <- confirm:
-				default:
-				}
+				client.TrySend(confirm)
 			}
 
 		case "unsubscribe":
@@ -747,10 +773,7 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 					"type":    "unsubscribed",
 					"channel": msg.Channel,
 				})
-				select {
-				case client.Send <- confirm:
-				default:
-				}
+				client.TrySend(confirm)
 			}
 
 		case "message":
@@ -770,10 +793,7 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 						"error":   "service_unavailable",
 						"message": "User service is temporarily unavailable. Please try again later.",
 					})
-					select {
-					case client.Send <- denied:
-					default:
-					}
+					client.TrySend(denied)
 					continue
 				}
 				if !allowed {
@@ -788,10 +808,7 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 						"channel": msg.Channel,
 						"error":   "not authorized for this channel",
 					})
-					select {
-					case client.Send <- denied:
-					default:
-					}
+					client.TrySend(denied)
 					continue
 				}
 
@@ -827,14 +844,13 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 						"channel": msg.Channel,
 						"error":   "failed to persist message",
 					})
-					select {
-					case client.Send <- denied:
-					default:
-					}
+					client.TrySend(denied)
 					continue
 				}
 
-				c.hub.Broadcast <- chatMsg
+				if !c.hub.Publish(chatMsg) {
+					log.Printf("[WS] Hub stopped: message %s is stored but was not delivered live", chatMsg.ID)
+				}
 			}
 
 		default:
@@ -846,6 +862,7 @@ func (c *Chat) readPump(conn *websocket.Conn, client *chat.Client) {
 // writePump pumps messages from the hub to the WebSocket connection.
 // It also sends periodic pings to detect dead connections.
 func (c *Chat) writePump(conn *websocket.Conn, client *chat.Client) {
+	defer c.pumps.Add(-1)
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
 		ticker.Stop()
@@ -953,7 +970,10 @@ func (c *Chat) BroadcastLocation(w http.ResponseWriter, r *http.Request) {
 		EmployeeID: req.EmployeeID,
 	}
 
-	c.hub.Broadcast <- msg
+	if !c.hub.Publish(msg) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "service is shutting down"})
+		return
+	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "success", "message": "location broadcasted"})
 }
@@ -1112,10 +1132,7 @@ func sendWSError(client *chat.Client, channel, code, message string) {
 		"error":   code,
 		"message": message,
 	})
-	select {
-	case client.Send <- b:
-	default:
-	}
+	client.TrySend(b)
 }
 
 // isOriginAllowed enforces the WebSocket origin allow-list. Non-browser
@@ -1370,7 +1387,9 @@ func (c *Chat) UploadTicketAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c.hub.Broadcast <- msg
+	if !c.hub.Publish(msg) {
+		log.Printf("[CHAT] Hub stopped: attachment message %s is stored but was not delivered live", msg.ID)
+	}
 
 	handlerutil.ShipSecurityEvent(r.Context(), "TICKET_ATTACHMENT_UPLOADED", "chat-service", callerID, ticket.CustomerID, fmt.Sprintf("uploaded attachment %s (key=%s, size=%d, type=%s) for ticket %s", header.Filename, key, header.Size, baseType, ticketID), handlerutil.GetClientIP(r))
 

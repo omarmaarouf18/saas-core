@@ -43,7 +43,7 @@ func TestClient_CloseSend_Idempotent(t *testing.T) {
 
 func TestHub_Close_ConcurrentWithUnregister(t *testing.T) {
 	hub := NewHub()
-	go hub.Run()
+	go hub.Run(t.Context())
 
 	const clientCount = 50
 	clients := make([]*Client, clientCount)
@@ -73,7 +73,7 @@ func TestHub_Close_ConcurrentWithUnregister(t *testing.T) {
 		c := clients[i]
 		go func() {
 			defer wg.Done()
-			hub.Unregister <- c
+			hub.UnregisterClient(c)
 		}()
 	}
 
@@ -92,7 +92,7 @@ func TestHub_RedisPubSub_SubscribeUnsubscribe_Serialized(t *testing.T) {
 
 	hub := NewHub()
 	hub.SetRedisClient(rdb)
-	go hub.Run()
+	go hub.Run(t.Context())
 	defer hub.Close()
 
 	const iterations = 30

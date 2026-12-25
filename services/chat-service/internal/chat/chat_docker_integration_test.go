@@ -38,12 +38,12 @@ func TestRealDockerRedis_MultiInstanceChatHub(t *testing.T) {
 
 	hub1 := NewHub()
 	hub1.SetRedisClient(rdb1)
-	go hub1.Run()
+	go hub1.Run(t.Context())
 	defer hub1.Close()
 
 	hub2 := NewHub()
 	hub2.SetRedisClient(rdb2)
-	go hub2.Run()
+	go hub2.Run(t.Context())
 	defer hub2.Close()
 
 	// Per-run channel: two concurrent runs on the same real Redis must not
