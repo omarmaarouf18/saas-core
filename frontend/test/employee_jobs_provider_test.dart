@@ -41,6 +41,35 @@ void main() {
     expect(req.uri.queryParameters.containsKey('user_id'), isFalse);
   });
 
+  test('fetchJobRoute asks for one job with the session token', () async {
+    final (provider, overrides) = _makeProvider(
+        (req) => MockHttpResponse(200, jsonBody: {
+              'id': 'job-1',
+              'route_points': [
+                [30.0, 31.0],
+                [30.1, 31.1]
+              ],
+            }),
+        token: 'emp-token');
+
+    expect(await provider.fetchJobRoute('job-1'), const [
+      (latitude: 30.0, longitude: 31.0),
+      (latitude: 30.1, longitude: 31.1),
+    ]);
+    final uri = overrides.requests.single.uri;
+    expect(uri.path, endsWith('/users/jobs/get'));
+    expect(uri.queryParameters, {'id': 'job-1'});
+  });
+
+  test('fetchJobRoute failure is no route and no page error', () async {
+    final (provider, _) = _makeProvider(
+        (req) => MockHttpResponse(500, jsonBody: {'error': 'boom'}),
+        token: 't');
+    expect(await provider.fetchJobRoute('job-1'), isEmpty);
+    expect(provider.error, isNull);
+    expect(provider.lastErrorStatusCode, isNull);
+  });
+
   test('fetchAssignedJobs parses the {"jobs": [...]} wrapper variant',
       () async {
     final (provider, _) =

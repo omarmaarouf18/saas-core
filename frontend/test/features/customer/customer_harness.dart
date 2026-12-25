@@ -506,6 +506,9 @@ class FakeMapTracking extends ChangeNotifier implements MapTrackingProvider {
   JobLocation? customerJobDestination;
 
   @override
+  List<JobRoutePoint> customerJobRoute = const [];
+
+  @override
   bool isLoading = false;
 
   @override

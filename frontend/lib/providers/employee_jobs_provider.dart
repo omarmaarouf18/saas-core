@@ -55,6 +55,21 @@ class EmployeeJobsProvider extends ChangeNotifier {
     }
   }
 
+  /// Road route of [jobId] for the courier's map (`route_points` of
+  /// `GET /users/jobs/get?id=`; the list response leaves it out). Empty when
+  /// there is none or it cannot be read: the line is an extra on the map, so
+  /// a failure never becomes the page's error.
+  Future<List<JobRoutePoint>> fetchJobRoute(String jobId) async {
+    try {
+      final res =
+          await apiClient.get('/users/jobs/get', queryParams: {'id': jobId});
+      if (res is Map<String, dynamic>) return Job.fromJson(res).routePoints;
+    } catch (e) {
+      debugPrint('Error fetching the job route: $e');
+    }
+    return const [];
+  }
+
   Future<void> simulateAction({
     required String email,
     required String action,

@@ -4,6 +4,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
+import '../../core/maps/app_map.dart';
+import '../../core/maps/remaining_distance_row.dart';
 import '../../core/pricing/trip_quote.dart';
 import '../../l10n/l10n.dart';
 import '../../models/job.dart';
@@ -41,7 +43,16 @@ class CourierActiveJobPage extends StatefulWidget {
 class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
   bool _busy = false;
 
+  /// The road the map loaded, for the remaining distance.
+  List<AppLatLng> _route = const [];
+
   Job get job => widget.job;
+
+  @override
+  void didUpdateWidget(CourierActiveJobPage old) {
+    super.didUpdateWidget(old);
+    if (old.job.id != job.id) _route = const [];
+  }
 
   Future<void> _pickup() async {
     if (_busy) return;
@@ -174,6 +185,7 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
                 height: mapHeight,
                 interactive: true,
                 self: pos == null ? null : LatLng(pos.latitude, pos.longitude),
+                onRoute: (route) => setState(() => _route = route),
                 overlays: [
                   PositionedDirectional(
                     top: QdSpace.x4,
@@ -232,6 +244,16 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
                                   style: QdText.secondary
                                       .copyWith(color: c.textSecondary)),
                             ],
+                            if (pos != null &&
+                                isActive(job) &&
+                                action != CourierAction.none)
+                              RemainingDistanceRow(
+                                key: const Key('courier_remaining'),
+                                job: job,
+                                toPickup: action == CourierAction.pickup,
+                                courier: AppLatLng(pos.latitude, pos.longitude),
+                                route: _route,
+                              ),
                             if (others.isNotEmpty) ...[
                               const SizedBox(height: QdSpace.x3),
                               QdBanner(

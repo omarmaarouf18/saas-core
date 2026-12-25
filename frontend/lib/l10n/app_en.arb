@@ -5269,6 +5269,24 @@
       }
     }
   },
+  "remainingToPickup": "{km} km left to the pickup",
+  "@remainingToPickup": {
+    "description": "ROUTE-LINE: distance the courier still has to drive, updated as they move.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "remainingToDropoff": "{km} km left to the drop-off",
+  "@remainingToDropoff": {
+    "description": "ROUTE-LINE: distance the courier still has to drive, updated as they move.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
   "courFromPlace": "From {place}",
   "@courFromPlace": {
     "description": "COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).",

@@ -3992,6 +3992,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String remainingToPickup(String km) {
+    return 'فاضل $km كم على نقطة الاستلام';
+  }
+
+  @override
+  String remainingToDropoff(String km) {
+    return 'فاضل $km كم على نقطة الوصول';
+  }
+
+  @override
   String courFromPlace(String place) {
     return 'من $place';
   }

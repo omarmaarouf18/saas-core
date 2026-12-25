@@ -7136,6 +7136,18 @@ abstract class AppLocalizations {
   /// **'Your reason: {reason}'**
   String courCancelYourReason(String reason);
 
+  /// ROUTE-LINE: distance the courier still has to drive, updated as they move.
+  ///
+  /// In en, this message translates to:
+  /// **'{km} km left to the pickup'**
+  String remainingToPickup(String km);
+
+  /// ROUTE-LINE: distance the courier still has to drive, updated as they move.
+  ///
+  /// In en, this message translates to:
+  /// **'{km} km left to the drop-off'**
+  String remainingToDropoff(String km);
+
   /// COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).
   ///
   /// In en, this message translates to:

@@ -120,6 +120,16 @@ class FakeEmployeeJobs extends ChangeNotifier implements EmployeeJobsProvider {
   /// Jobs after a successful action (applied, then a refetch returns them).
   List<Job>? jobsAfterAction;
 
+  /// Road routes by job id, served to the courier's map.
+  Map<String, List<JobRoutePoint>> routes = {};
+  final List<String> routeCalls = [];
+
+  @override
+  Future<List<JobRoutePoint>> fetchJobRoute(String jobId) async {
+    routeCalls.add(jobId);
+    return routes[jobId] ?? const [];
+  }
+
   void seed(List<Job> list) => jobs = nextJobs = List.of(list);
 
   @override
@@ -463,6 +473,7 @@ Job courierJob({
   double? price = 42,
   double? agreed,
   double? trip,
+  String? distanceSource,
   double? proposed,
   String? proposedBy,
   DateTime? proposalExpiresAt,
@@ -503,6 +514,7 @@ Job courierJob({
               addressNote: dropNote)
           : null,
       paymentMethod: payment,
+      distanceSource: distanceSource,
       suggestedPrice: price,
       agreedPrice: agreed,
       tripPrice: trip,
