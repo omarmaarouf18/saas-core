@@ -73,6 +73,26 @@ void main() {
     });
   }
 
+  test('DELETE sends its JSON body and the error keeps the answer body',
+      () async {
+    final overrides = installMockHttp((req) => MockHttpResponse(409, jsonBody: {
+          'error': 'account_deletion_blocked',
+          'blockers': [
+            {'code': 'open_jobs', 'count': 2}
+          ],
+        }));
+    final api = ApiClient(baseUrl: 'https://ci.local/api/v1', appVersion: 't')
+      ..setToken('jwt');
+
+    await expectLater(
+      api.delete('/auth/user', body: {'password': 'x'}),
+      throwsA(isA<ApiClientException>()
+          .having((e) => e.body!['blockers'], 'blockers', hasLength(1))),
+    );
+    expect(overrides.requests.single.method, 'DELETE');
+    expect(overrides.requests.single.body, '{"password":"x"}');
+  });
+
   test('two concurrent 401s share ONE refresh (single-flight completer)',
       () async {
     var walletOrLedgerAttempts = 0;

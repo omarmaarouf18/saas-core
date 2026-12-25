@@ -7009,6 +7009,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Trip distance'**
   String get custDistanceLabel;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back. Your account won\'t be deleted.'**
+  String get authAccountRestored;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get acctDelete;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Close your account and erase your data'**
+  String get acctDeleteRowBody;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account closes right away'**
+  String get acctDeleteWarnTitle;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll be signed out on every device.'**
+  String get acctDeleteWarnBody;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Changed your mind? Sign in within 30 days and everything comes back.'**
+  String get acctDeleteUndo;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'After 30 days we erase your details, documents, messages, support requests and notifications for good.'**
+  String get acctDeleteErased;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Records of past orders and payments stay, without your name or contact details.'**
+  String get acctDeleteKept;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Your services disappear from the app now and your staff can\'t sign in. Their accounts are erased with yours.'**
+  String get acctDeleteOwner;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password to confirm.'**
+  String get acctDeletePassword;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get acctDeleteConfirm;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is closed. Sign in within 30 days to keep it.'**
+  String get acctDeleteDone;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is closed and will be erased on {date}. Sign in before then to keep it.'**
+  String acctDeleteDoneDate(String date);
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t delete your account yet'**
+  String get acctDeleteBlockedTitle;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have an open order. Finish or cancel it first.} other{You have {count} open orders. Finish or cancel them first.}}'**
+  String acctDeleteBlockedJobs(int count);
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet isn\'t empty. Withdraw the money or contact support first.'**
+  String get acctDeleteBlockedWallet;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'A withdrawal is still being processed. Wait until it\'s done.'**
+  String get acctDeleteBlockedPayout;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'Something on your account has to be settled first. Contact support.'**
+  String get acctDeleteBlockedOther;
+
+  /// ACCOUNT-DELETE: in-app account deletion (issue #61).
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t finish closing your account. Try again.'**
+  String get acctDeleteFailed;
 }
 
 class _AppLocalizationsDelegate

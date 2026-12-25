@@ -272,6 +272,37 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
     return true;
   }
 
+  /// The sign-in brought back an account that was waiting to be erased.
+  bool accountRestored = false;
+
+  @override
+  bool takeAccountRestored() {
+    final restored = accountRestored;
+    accountRestored = false;
+    return restored;
+  }
+
+  final List<String> deletePasswords = [];
+
+  /// What [deleteAccount] answers when it is not scripted to fail.
+  AccountDeletion nextDeletion = AccountDeletion(
+      AccountDeletionOutcome.scheduled,
+      deleteAfter: DateTime.utc(2027, 1, 24, 12));
+
+  @override
+  Future<AccountDeletion> deleteAccount(String password) async {
+    deletePasswords.add(password);
+    if (!await _run('deleteAccount', '')) {
+      return const AccountDeletion(AccountDeletionOutcome.failed);
+    }
+    if (nextDeletion.outcome == AccountDeletionOutcome.scheduled) {
+      token = null;
+      user = null;
+      notifyListeners();
+    }
+    return nextDeletion;
+  }
+
   @override
   Future<void> logout() async {
     calls.add('logout:');

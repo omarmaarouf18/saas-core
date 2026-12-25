@@ -30,6 +30,18 @@ void main() {
     expect(deps.nav.homes, 1);
   });
 
+  testWidgets('says so when the sign-in brought the account back',
+      (tester) async {
+    final deps = AuthTestDeps()..auth.accountRestored = true;
+    await _pump(tester, deps);
+    await _type(tester, '111222');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text("Welcome back. Your account won't be deleted."),
+        findsOneWidget);
+    expect(deps.nav.homes, 1);
+  });
+
   testWidgets('no dev code: no banner, boxes empty, incomplete code refused',
       (tester) async {
     final deps = AuthTestDeps();

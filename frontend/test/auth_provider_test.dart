@@ -469,4 +469,106 @@ void main() {
       }
     });
   });
+
+  group('account deletion', () {
+    Future<(AuthProvider, MockHttpOverrides)> signedIn(
+        MockHttpResponse Function(TestHttpRequest) onDelete) async {
+      storage.reset();
+      storage.install();
+      storage.store.addAll(seededSession);
+      final http = installMockHttp((req) => req.method == 'DELETE'
+          ? onDelete(req)
+          : req.uri.path.endsWith('/auth/refresh')
+              ? MockHttpResponse(401, jsonBody: {'error': 'invalid session'})
+              : MockHttpResponse(200, jsonBody: {
+                  'id': 'u-s',
+                  'email': 's@x.dev',
+                  'username': 'seeded',
+                  'role': 'user',
+                }));
+      final auth = AuthProvider(ApiClient(baseUrl: 'https://ci.local/api/v1'));
+      await pump();
+      http.requests.clear();
+      return (auth, http);
+    }
+
+    test('success clears the phone and calls nothing else', () async {
+      final (auth, http) = await signedIn((_) => MockHttpResponse(200,
+              jsonBody: {
+                'status': 'scheduled',
+                'delete_after': '2027-01-24T12:00:00Z'
+              }));
+      final result = await auth.deleteAccount('pass-1');
+      await pump();
+
+      expect(result.outcome, AccountDeletionOutcome.scheduled);
+      expect(result.deleteAfter, DateTime.utc(2027, 1, 24, 12));
+      expect(http.requests.single.uri.path, endsWith('/auth/user'));
+      expect(jsonDecode(http.requests.single.body!), {'password': 'pass-1'});
+      expect(http.requests.single.header('Authorization'), 'Bearer jwt-s');
+      expect(auth.isAuthenticated, isFalse);
+      expect(auth.user, isNull);
+      expect(auth.isLoading, isFalse);
+      expect(storage.store, isEmpty);
+    });
+
+    test('wrong password is sent once and keeps the session', () async {
+      final (auth, http) = await signedIn((_) =>
+          MockHttpResponse(401, jsonBody: {'error': 'invalid password'}));
+      final result = await auth.deleteAccount('nope');
+      await pump();
+
+      expect(result.outcome, AccountDeletionOutcome.failed);
+      expect(auth.lastErrorStatusCode, 401);
+      expect(http.requests, hasLength(1));
+      expect(auth.isAuthenticated, isTrue);
+      expect(storage.store['jwt_token'], 'jwt-s');
+    });
+
+    test('blockers are handed over and the session stays', () async {
+      final (auth, _) = await signedIn((_) => MockHttpResponse(409, jsonBody: {
+            'error': 'account_deletion_blocked',
+            'message': 'x',
+            'blockers': [
+              {'code': 'open_jobs', 'count': 3},
+              {'code': 'wallet_balance', 'count': 1},
+            ],
+          }));
+      final result = await auth.deleteAccount('pass-1');
+      await pump();
+
+      expect(result.outcome, AccountDeletionOutcome.blocked);
+      expect(result.blockers, {'open_jobs': 3, 'wallet_balance': 1});
+      expect(auth.isAuthenticated, isTrue);
+    });
+
+    test('a session that is already gone signs the phone out', () async {
+      final (auth, _) = await signedIn(
+          (_) => MockHttpResponse(401, jsonBody: {'error': 'invalid session'}));
+      final result = await auth.deleteAccount('pass-1');
+      await pump();
+
+      expect(result.outcome, AccountDeletionOutcome.failed);
+      expect(auth.isAuthenticated, isFalse);
+      expect(storage.store, isEmpty);
+    });
+
+    for (final path in ['login', 'verify-otp']) {
+      test('$path says once that the account came back', () async {
+        final (auth, _) = makeAuth(
+            handler: (_) => MockHttpResponse(200, jsonBody: {
+                  'token': 'jwt',
+                  'user_id': 'u',
+                  'role': 'user',
+                  'account_restored': true,
+                }));
+        await pump();
+        path == 'login'
+            ? await auth.login('a@x.dev', 'p')
+            : await auth.verifyOtp('a@x.dev', '123456');
+        expect(auth.takeAccountRestored(), isTrue);
+        expect(auth.takeAccountRestored(), isFalse);
+      });
+    }
+  });
 }

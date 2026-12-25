@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/account/account_page.dart';
+import 'package:frontend/features/account/delete_account_page.dart';
 import 'package:frontend/features/account/my_details_page.dart';
 import 'package:frontend/features/account/notifications/notification_rules.dart';
 import 'package:frontend/features/account/notifications/notifications_page.dart';
@@ -86,6 +87,7 @@ final Map<String, _Account> _accountScreens = {
   'details': ((_) => const MyDetailsPage(), _none),
   'addresses': ((_) => const SavedAddressesPage(), _none),
   'security': ((_) => const SecurityPage(), _none),
+  'delete': ((_) => const DeleteAccountPage(), _none),
   'email_change': (
     (_) => const MyDetailsPage(),
     (tester) async {

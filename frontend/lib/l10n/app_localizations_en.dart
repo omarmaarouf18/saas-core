@@ -3959,4 +3959,81 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get custDistanceLabel => 'Trip distance';
+
+  @override
+  String get authAccountRestored =>
+      'Welcome back. Your account won\'t be deleted.';
+
+  @override
+  String get acctDelete => 'Delete account';
+
+  @override
+  String get acctDeleteRowBody => 'Close your account and erase your data';
+
+  @override
+  String get acctDeleteWarnTitle => 'Your account closes right away';
+
+  @override
+  String get acctDeleteWarnBody => 'You\'ll be signed out on every device.';
+
+  @override
+  String get acctDeleteUndo =>
+      'Changed your mind? Sign in within 30 days and everything comes back.';
+
+  @override
+  String get acctDeleteErased =>
+      'After 30 days we erase your details, documents, messages, support requests and notifications for good.';
+
+  @override
+  String get acctDeleteKept =>
+      'Records of past orders and payments stay, without your name or contact details.';
+
+  @override
+  String get acctDeleteOwner =>
+      'Your services disappear from the app now and your staff can\'t sign in. Their accounts are erased with yours.';
+
+  @override
+  String get acctDeletePassword => 'Enter your password to confirm.';
+
+  @override
+  String get acctDeleteConfirm => 'Delete my account';
+
+  @override
+  String get acctDeleteDone =>
+      'Your account is closed. Sign in within 30 days to keep it.';
+
+  @override
+  String acctDeleteDoneDate(String date) {
+    return 'Your account is closed and will be erased on $date. Sign in before then to keep it.';
+  }
+
+  @override
+  String get acctDeleteBlockedTitle => 'You can\'t delete your account yet';
+
+  @override
+  String acctDeleteBlockedJobs(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'You have $count open orders. Finish or cancel them first.',
+      one: 'You have an open order. Finish or cancel it first.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get acctDeleteBlockedWallet =>
+      'Your wallet isn\'t empty. Withdraw the money or contact support first.';
+
+  @override
+  String get acctDeleteBlockedPayout =>
+      'A withdrawal is still being processed. Wait until it\'s done.';
+
+  @override
+  String get acctDeleteBlockedOther =>
+      'Something on your account has to be settled first. Contact support.';
+
+  @override
+  String get acctDeleteFailed =>
+      'We couldn\'t finish closing your account. Try again.';
 }

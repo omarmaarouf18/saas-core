@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
+import '../../providers/auth_provider.dart';
 import 'login_page.dart';
 import 'reset_password_page.dart';
 import 'role_home.dart';
@@ -31,6 +33,19 @@ class AuthNav {
         MaterialPageRoute<void>(builder: (_) => const LoginPage()),
         (route) => false,
       );
+}
+
+/// Says that this sign-in kept an account that was waiting to be erased.
+/// Call it before leaving the sign-in pages: the notice belongs to the app's
+/// messenger and stays up on the next screen.
+void showAccountRestoredNotice(BuildContext context, AuthProvider auth) {
+  if (!auth.takeAccountRestored()) return;
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      duration: const Duration(seconds: 8),
+      content: Text(context.l10n.authAccountRestored),
+    ));
 }
 
 class AuthNavScope extends InheritedWidget {
