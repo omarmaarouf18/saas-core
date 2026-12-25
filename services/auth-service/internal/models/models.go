@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // Role represents the authorization level of a user in the platform.
@@ -397,11 +399,14 @@ func (e AuditEntry) ToResponse() AuditEntryResponse {
 	}
 }
 
-// Reviewer represents an onboarding reviewer identity.
+// Reviewer represents a console staff member. A record without a role, or
+// with an unknown one, counts as support (ADR-0033): read it through
+// Role.Normalize or Role.AtLeast.
 type Reviewer struct {
-	ID    string `json:"id"    bson:"_id"`
-	Token string `json:"token" bson:"token"`
-	Name  string `json:"name"  bson:"name"`
+	ID    string            `json:"id"    bson:"_id"`
+	Token string            `json:"token" bson:"token"`
+	Name  string            `json:"name"  bson:"name"`
+	Role  reviewerauth.Role `json:"role"  bson:"role,omitempty"`
 }
 
 // UpdateProfileRequest is the expected JSON body for PATCH or PUT /auth/user.

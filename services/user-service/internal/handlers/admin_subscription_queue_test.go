@@ -52,7 +52,7 @@ func setupSubscriptionQueueTestEnv(t *testing.T) (*UserService, *store.MongoDB, 
 		if r.URL.Path == "/auth/reviewer/verify" {
 			if r.Header.Get("X-Reviewer-Token") == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-sub-admin","name":"Sub Reviewer"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-sub-admin","name":"Sub Reviewer","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)
@@ -246,7 +246,7 @@ func TestAdminSubscriptionQueue_ActivateFlow(t *testing.T) {
 	}
 
 	// 2. Perform activate flow like the reviewer console does
-	actPayload := `{"tenant_id":"tenant-old","subscription_id":"sub-activate-test","duration_days":45}`
+	actPayload := `{"tenant_id":"tenant-old","subscription_id":"sub-activate-test","duration_days":45,"reason":"bank transfer checked"}`
 	actReq := httptest.NewRequest(http.MethodPost, "/admin/subscriptions/activate", strings.NewReader(actPayload))
 	actReq.Header.Set("Content-Type", "application/json")
 	actReq.Header.Set("X-Internal-Token", "test-internal-token")

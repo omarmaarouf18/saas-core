@@ -2072,9 +2072,8 @@ func (a *Auth) GetPendingKYBKYESubmissions(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2166,9 +2165,8 @@ func (a *Auth) ReviewKYBKYESubmissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2379,9 +2377,8 @@ func (a *Auth) GetUserDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2522,9 +2519,8 @@ func (a *Auth) ViewDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2575,9 +2571,8 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -2630,9 +2625,8 @@ func (a *Auth) SuspendAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2756,9 +2750,8 @@ func (a *Auth) ReactivateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2989,6 +2982,19 @@ func (a *Auth) authenticateReviewer(r *http.Request) (*models.Reviewer, error) {
 	return a.authenticateReviewerFrom(r)
 }
 
+// requireReviewer authenticates the reviewer and checks that they hold
+// minimum or a higher level (ADR-0033). When it returns false it has already
+// answered the request.
+func (a *Auth) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*models.Reviewer, bool) {
+	reviewer, err := a.authenticateReviewer(r)
+	if err != nil {
+		writeReviewerAuthError(w, err)
+		return nil, false
+	}
+	id := reviewerauth.Identity{ID: reviewer.ID, Name: reviewer.Name, Role: reviewer.Role}
+	return reviewer, reviewerauth.Allow(w, r, "auth-service", id, minimum)
+}
+
 // authenticateReviewerFrom is authenticateReviewer where, besides the
 // X-Internal-Token, a verified mTLS certificate named in certCallers counts
 // as the internal network context. Only GET /auth/reviewer/verify passes a
@@ -3098,6 +3104,7 @@ func (a *Auth) VerifyReviewer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":   reviewer.ID,
 		"name": reviewer.Name,
+		"role": string(reviewer.Role.Normalize()),
 	})
 }
 

@@ -1142,6 +1142,7 @@ type AdminActivateSubscriptionRequest struct {
 	TenantID       string `json:"tenant_id"`
 	SubscriptionID string `json:"subscription_id,omitempty"`
 	DurationDays   int    `json:"duration_days,omitempty"` // Defaults to 30 days if <= 0
+	Reason         string `json:"reason"`                  // Mandatory (1-1000 characters)
 }
 
 // AdminRevokeSubscriptionRequest is the payload for POST /admin/subscriptions/revoke.

@@ -48,7 +48,7 @@ func setupAdminJobsTestEnv(t *testing.T) (*UserService, *store.MongoDB, string) 
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-jobs-admin","name":"Jobs Ops Admin"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-jobs-admin","name":"Jobs Ops Admin","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)

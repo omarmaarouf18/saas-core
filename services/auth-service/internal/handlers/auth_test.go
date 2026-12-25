@@ -24,6 +24,7 @@ import (
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/auth-service/internal/testmongo"
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"golang.org/x/crypto/bcrypt"
@@ -638,6 +639,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 		ID:    "reviewer_test_123",
 		Name:  "Test Reviewer",
 		Token: "test-reviewer-token-abc",
+		Role:  reviewerauth.RoleAdmin,
 	}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("failed to add test reviewer: %v", err)
@@ -1041,6 +1043,7 @@ func TestGetPendingKYBKYESubmissions_StorageError(t *testing.T) {
 		ID:    "reviewer_err_999",
 		Name:  "Test Reviewer Error",
 		Token: "reviewer-token-err-999",
+		Role:  reviewerauth.RoleAdmin,
 	}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("failed to add test reviewer: %v", err)
@@ -2356,6 +2359,7 @@ func TestGetPendingSubmissionsUsername(t *testing.T) {
 		ID:    "reviewer_test_propagation",
 		Name:  "Test Reviewer",
 		Token: "reviewer-token-prop",
+		Role:  reviewerauth.RoleAdmin,
 	}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("failed to add reviewer: %v", err)
@@ -3925,6 +3929,7 @@ func TestReviewKYBKYESubmissions_ConcurrencyRace(t *testing.T) {
 		ID:    "reviewer-race-1",
 		Token: "reviewer-token-race",
 		Name:  "Race Reviewer",
+		Role:  reviewerauth.RoleAdmin,
 	}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("Failed to create reviewer: %v", err)

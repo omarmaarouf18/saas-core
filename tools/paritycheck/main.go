@@ -78,6 +78,8 @@ var (
 		"/admin/payouts":                      {"/users/admin/payouts"},
 		"/users/admin/payouts/reject":         {"/admin/payouts/reject"},
 		"/admin/payouts/reject":               {"/users/admin/payouts/reject"},
+		"/users/admin/payouts/reveal-account": {"/admin/payouts/reveal-account"},
+		"/admin/payouts/reveal-account":       {"/users/admin/payouts/reveal-account"},
 		"/auth/accounts/{id}/suspend":         {"/auth/accounts/suspend"},
 		"/auth/accounts/suspend":              {"/auth/accounts/{id}/suspend"},
 		"/auth/accounts/{id}/reactivate":      {"/auth/accounts/reactivate"},

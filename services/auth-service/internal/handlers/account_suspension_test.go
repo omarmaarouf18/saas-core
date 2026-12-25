@@ -16,6 +16,7 @@ import (
 
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 func TestLogin_SuspendedAccountBlocked(t *testing.T) {
@@ -287,6 +288,7 @@ func TestGetAccounts_SecurityAndFilters(t *testing.T) {
 		ID:    "reviewer-1",
 		Token: rawTok,
 		Name:  "Lead Reviewer",
+		Role:  reviewerauth.RoleAdmin,
 	})
 
 	setHeaders := func(req *http.Request) {
@@ -469,6 +471,7 @@ func TestSuspendAndReactivateLifecycle(t *testing.T) {
 		ID:    "reviewer-1",
 		Token: rawTok,
 		Name:  "Lead Reviewer",
+		Role:  reviewerauth.RoleAdmin,
 	})
 
 	setHeaders := func(req *http.Request) {
@@ -706,6 +709,7 @@ func TestAccountSuspension_OwnerSuspensionRevokesEmployeeTokens_F04(t *testing.T
 		ID:    "reviewer-f04",
 		Token: rawTok,
 		Name:  "Lead Reviewer",
+		Role:  reviewerauth.RoleAdmin,
 	})
 
 	setHeaders := func(req *http.Request) {

@@ -1708,6 +1708,7 @@ func TestContract_UserService(t *testing.T) {
 		actReq := map[string]any{
 			"tenant_id":     adminSubTenantID,
 			"duration_days": 30,
+			"reason":        "e2e: offline payment checked",
 		}
 		actBytes, _ := json.Marshal(actReq)
 		respGood, body, err := DoRequestWithHeaders(ctx, http.MethodPost, consoleURL, reviewerHeaders, actBytes)
