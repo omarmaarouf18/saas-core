@@ -65,6 +65,21 @@ void main() {
     expect(o.requests.single.uri.queryParameters['user_token'], 'jwt-s');
   });
 
+  test('a stored session the server refuses: signed out without an error',
+      () async {
+    final (auth, _) = makeAuth(
+        seededSession: seededSession,
+        handler: (_) =>
+            MockHttpResponse(401, jsonBody: {'error': 'invalid session'}));
+    await pump(20);
+
+    expect(auth.isAuthenticated, isFalse);
+    expect(storage.store, isEmpty);
+    // It used to open the sign-in page with "Incorrect login details."
+    expect(auth.error, isNull);
+    expect(auth.lastErrorStatusCode, isNull);
+  });
+
   test('no stored session stays unauthenticated without requests', () async {
     final (auth, _) = makeAuth(handler: (req) => MockHttpResponse.ok());
     await pump();

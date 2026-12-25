@@ -210,6 +210,10 @@ class Job {
   final double? proposedPrice;
   final String? proposedBy;
   final double? agreedPrice;
+
+  /// The server's fare for the trip, on every job offered to or taken by a
+  /// courier whatever its category (`suggested_price` is transport only).
+  final double? tripPrice;
   final DateTime? priceProposalExpiresAt;
   final String? currentOfferedEmployeeId;
   final DateTime? offerExpiresAt;
@@ -257,6 +261,7 @@ class Job {
     this.proposedPrice,
     this.proposedBy,
     this.agreedPrice,
+    this.tripPrice,
     this.priceProposalExpiresAt,
     this.currentOfferedEmployeeId,
     this.offerExpiresAt,
@@ -300,6 +305,7 @@ class Job {
       proposedPrice: (json['proposed_price'] as num?)?.toDouble(),
       proposedBy: json['proposed_by'],
       agreedPrice: (json['agreed_price'] as num?)?.toDouble(),
+      tripPrice: (json['trip_price'] as num?)?.toDouble(),
       priceProposalExpiresAt: json['price_proposal_expires_at'] != null
           ? DateTime.tryParse(json['price_proposal_expires_at'])
           : null,
@@ -342,6 +348,10 @@ class Job {
       distanceSource: _optionalText(json['distance_source']),
     );
   }
+
+  /// The order price: agreed, else suggested, else the server's trip fare;
+  /// null when none is known yet.
+  double? get price => agreedPrice ?? suggestedPrice ?? tripPrice;
 
   /// Time of the first [statusHistory] entry with [status] (and
   /// [subStatus] when given); null when the history has none.

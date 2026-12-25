@@ -249,7 +249,8 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
                                 key: const Key('courier_cancel_pending'),
                                 tone: QdBannerTone.warning,
                                 icon: Icons.hourglass_top,
-                                message: l10n.courCancelPending,
+                                message:
+                                    _withReason(l10n, l10n.courCancelPending),
                               ),
                             ] else if (request == 'rejected') ...[
                               const SizedBox(height: QdSpace.x3),
@@ -257,7 +258,8 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
                                 key: const Key('courier_cancel_rejected'),
                                 tone: QdBannerTone.danger,
                                 icon: Icons.block,
-                                message: l10n.courCancelRejected,
+                                message:
+                                    _withReason(l10n, l10n.courCancelRejected),
                               ),
                             ],
                             if (isActive(job)) _LocationProblem(location: loc),
@@ -326,6 +328,14 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
         ),
       ),
     );
+  }
+
+  /// [message], then the reason the courier gave when it is known.
+  String _withReason(AppLocalizations l10n, String message) {
+    final reason = job.cancellationRequestReason?.trim() ?? '';
+    return reason.isEmpty
+        ? message
+        : '$message\n${l10n.courCancelYourReason(reason)}';
   }
 
   String? _etaText(AppLocalizations l10n) {

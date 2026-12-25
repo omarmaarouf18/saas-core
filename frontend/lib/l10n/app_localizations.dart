@@ -7123,6 +7123,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We couldn\'t finish closing your account. Try again.'**
   String get acctDeleteFailed;
+
+  /// COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).
+  ///
+  /// In en, this message translates to:
+  /// **'Recipient: {name}'**
+  String courOfferRecipient(String name);
+
+  /// COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).
+  ///
+  /// In en, this message translates to:
+  /// **'Your reason: {reason}'**
+  String courCancelYourReason(String reason);
+
+  /// COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).
+  ///
+  /// In en, this message translates to:
+  /// **'From {place}'**
+  String courFromPlace(String place);
 }
 
 class _AppLocalizationsDelegate

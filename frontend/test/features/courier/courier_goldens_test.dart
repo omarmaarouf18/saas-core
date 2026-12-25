@@ -106,6 +106,7 @@ void main() {
                 _t(l, 'Zamalek, 26th of July St', 'الزمالك، شارع 26 يوليو'),
             package: JobPackageDetails(
                 size: 'small', notes: _t(l, 'Documents', 'ورق ومستندات')),
+            recipient: JobRecipient(name: _t(l, 'Mahmoud', 'محمود')),
           ),
         ]);
       });

@@ -614,6 +614,7 @@ class OwnerProvider extends ChangeNotifier {
           cancellationReason: trimmedReason,
           lockedEscrowAmount: existing.lockedEscrowAmount,
           suggestedPrice: existing.suggestedPrice,
+          tripPrice: existing.tripPrice,
           proposedPrice: existing.proposedPrice,
           proposedBy: existing.proposedBy,
           agreedPrice: existing.agreedPrice,

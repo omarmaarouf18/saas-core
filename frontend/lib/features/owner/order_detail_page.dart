@@ -94,7 +94,7 @@ class _OwnerOrderDetailPageState extends State<OwnerOrderDetailPage> {
     final cod = isCod(job);
     final held = (job.lockedEscrowAmount ?? 0) > 0
         ? job.lockedEscrowAmount!
-        : (job.agreedPrice ?? job.proposedPrice ?? job.suggestedPrice ?? 0);
+        : (job.agreedPrice ?? job.proposedPrice ?? job.price ?? 0);
     setState(() => _busy = true);
     final done = await OwnerCancelOrderSheet.show(
       context,

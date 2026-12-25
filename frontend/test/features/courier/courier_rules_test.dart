@@ -151,6 +151,23 @@ void main() {
       expect(s.estimated, isFalse);
     });
 
+    test('cash counts the trip fare of a delivery', () {
+      final s = todayStats([
+        Job(
+          id: 'd',
+          ownerId: 'o',
+          userId: 'u',
+          serviceId: 's',
+          status: 'completed',
+          location: JobLocation(latitude: 30, longitude: 31),
+          paymentMethod: 'cod',
+          tripPrice: 57.5,
+          statusHistory: [at('completed', now)],
+        ),
+      ], now);
+      expect(s.cash, 57.5);
+    });
+
     test('older jobs without a timeline count by creation day', () {
       final s = todayStats([
         done('old', created: now.subtract(const Duration(hours: 3))),

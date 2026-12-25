@@ -72,6 +72,34 @@ void main() {
     expect(find.byKey(const Key('courier_package')), findsNothing);
   });
 
+  testWidgets('order number, recipient, fare and the customer\'s offer',
+      (tester) async {
+    await _pump(
+        tester,
+        courierJob(
+          status: 'pending_dispatch',
+          offerExpiresAt: courierNow.add(const Duration(seconds: 30)),
+          price: null,
+          trip: 57.5,
+          proposed: 50,
+          proposedBy: 'customer',
+          recipient: const JobRecipient(name: 'Mahmoud'),
+        ));
+    String text(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+    expect(text('courier_offer_ref'), contains('#QD-A1B2C3D4'));
+    expect(find.text('Recipient: Mahmoud'), findsOneWidget);
+    expect(text('courier_offer_price'), QdMoney.format(courierEn(), 57.5));
+    expect(text('courier_offer_proposed'),
+        'The customer offers ${QdMoney.format(courierEn(), 50)}');
+  });
+
+  testWidgets('no recipient and no customer offer: no empty lines',
+      (tester) async {
+    await _pump(tester, _offer());
+    expect(find.byKey(const Key('courier_offer_recipient')), findsNothing);
+    expect(find.byKey(const Key('courier_offer_proposed')), findsNothing);
+  });
+
   testWidgets('expired offer: answers and chat are disabled', (tester) async {
     await _pump(tester, _offer(left: const Duration(seconds: -1)));
     await tester.pump();

@@ -5250,5 +5250,32 @@
   "acctDeleteFailed": "We couldn't finish closing your account. Try again.",
   "@acctDeleteFailed": {
     "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
+  },
+  "courOfferRecipient": "Recipient: {name}",
+  "@courOfferRecipient": {
+    "description": "COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "courCancelYourReason": "Your reason: {reason}",
+  "@courCancelYourReason": {
+    "description": "COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "courFromPlace": "From {place}",
+  "@courFromPlace": {
+    "description": "COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).",
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
   }
 }
