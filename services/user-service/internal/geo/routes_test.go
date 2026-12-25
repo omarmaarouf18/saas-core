@@ -39,6 +39,7 @@ func TestComputeRoute_HappyPathHeadersBodyAndNoCache(t *testing.T) {
 				{
 					"distanceMeters": 12400,
 					"duration":       "1460s",
+					"polyline":       map[string]any{"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
 				},
 			},
 		})
@@ -60,8 +61,8 @@ func TestComputeRoute_HappyPathHeadersBodyAndNoCache(t *testing.T) {
 	if gotKey != "secret-routes-key" {
 		t.Errorf("X-Goog-Api-Key = %q, want secret-routes-key", gotKey)
 	}
-	if gotFieldMask != "routes.distanceMeters,routes.duration" {
-		t.Errorf("X-Goog-FieldMask = %q, want routes.distanceMeters,routes.duration", gotFieldMask)
+	if gotFieldMask != "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline" {
+		t.Errorf("X-Goog-FieldMask = %q, want distance, duration and polyline", gotFieldMask)
 	}
 	if gotBody["travelMode"] != "DRIVE" {
 		t.Errorf("travelMode = %v, want DRIVE", gotBody["travelMode"])
@@ -71,6 +72,9 @@ func TestComputeRoute_HappyPathHeadersBodyAndNoCache(t *testing.T) {
 	}
 	if route1.DistanceMeters != 12400 || route1.DurationSeconds != 1460 {
 		t.Errorf("route1 = %+v, want {12400 1460}", route1)
+	}
+	if route1.EncodedPolyline != "_p~iF~ps|U_ulLnnqC_mqNvxq`@" {
+		t.Errorf("EncodedPolyline = %q", route1.EncodedPolyline)
 	}
 	if route1.DistanceKM() != 12.4 || route1.DurationMinutes() != 25 {
 		t.Errorf("DistanceKM=%.2f DurationMinutes=%d, want 12.40 and 25", route1.DistanceKM(), route1.DurationMinutes())

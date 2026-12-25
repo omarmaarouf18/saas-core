@@ -35,6 +35,7 @@ type MongoDB struct {
 	ratings           *mongo.Collection
 	payoutRequests    *mongo.Collection
 	employeeLocations *mongo.Collection
+	jobRoutes         *mongo.Collection
 
 	releaseEscrowBeforePlatformWalletHook func(ctx context.Context) error
 }
@@ -64,6 +65,7 @@ func NewMongoDB(ctx context.Context, uri, dbName string) (*MongoDB, error) {
 		ratings:           db.Collection("ratings"),
 		payoutRequests:    db.Collection("payout_requests"),
 		employeeLocations: db.Collection("employee_locations"),
+		jobRoutes:         db.Collection("job_routes"),
 	}
 	if err := s.ensureIndexes(ctx); err != nil {
 		return nil, err
@@ -201,6 +203,12 @@ func (s *MongoDB) ensureIndexes(ctx context.Context) error {
 		Keys: bson.D{{Key: "updated_at", Value: 1}},
 	}); err != nil {
 		return fmt.Errorf("employeeLocations updated_at index: %w", err)
+	}
+	if _, err := s.jobRoutes.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "created_at", Value: 1}},
+		Options: options.Index().SetExpireAfterSeconds(int32(jobRouteTTL / time.Second)),
+	}); err != nil {
+		return fmt.Errorf("job_routes ttl index: %w", err)
 	}
 	log.Println("[USER-STORE] All indexes ensured")
 	return nil

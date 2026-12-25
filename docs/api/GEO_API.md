@@ -99,3 +99,16 @@ When Google returns `ZERO_RESULTS`, returns `200 OK` with empty `address` and `a
 | `429` | `geo_rate_limited` | Upstream Google quota/rate limit exceeded |
 | `502` | `geo_upstream_error` | Upstream Google transport, status, or parse failure |
 | `503` | `geo_unavailable` | `GOOGLE_MAPS_SERVER_KEY` is not configured |
+
+## Route line of a job (`route_points`)
+
+There is no route endpoint. `GET /users/jobs/get?id=<job>` adds `route_points` to the customer's and the courier's answer:
+
+```json
+{ "id": "...", "distance_source": "road", "route_points": [[30.04441, 31.23571], [30.04502, 31.23640]] }
+```
+
+- `[latitude, longitude]` pairs from pickup to drop-off, in order. Draw them on a Google map only.
+- **No extra Google call**: the line comes in the same Routes API request that prices the job (`routes.polyline.encodedPolyline` in the field mask, still the Essentials SKU). Reading it back never calls Google.
+- **Left out** when there is nothing to draw: no `GOOGLE_MAPS_SERVER_KEY`, the trip was priced on an estimate, the job is finished, or the route expired. Job lists and the owner's view never carry it. Clients fall back to what they drew before.
+- **Storage**: collection `job_routes`, one document per job, deleted by a TTL index after 7 days and with the customer's account. Google's Service Specific Terms allow latitude/longitude values from the Routes API to be cached for at most 30 consecutive days. The encoded polyline itself is not stored.

@@ -569,6 +569,7 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 		}
 
 		jobRecorded = true
+		u.saveJobRoute(ctx, job, tp)
 		u.saveIdempotencyKey(resolvedUserID, idempotencyKey, job.ID)
 		u.notifyOwnerJobBooked(job)
 
@@ -689,6 +690,7 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	u.saveJobRoute(ctx, job, tp)
 	u.broadcastJobAlert(job, svc)
 	u.notifyOwnerJobBooked(job)
 
@@ -1366,11 +1368,15 @@ func (u *UserService) GetJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (requesterRole == "user" || requesterRole == "customer") && resolvedRequester == job.UserID {
-		writeJSON(w, http.StatusOK, v2CustomerDTOWithCourierPhone(u, ctx, job))
+		dto := v2CustomerDTOWithCourierPhone(u, ctx, job)
+		dto.RoutePoints = u.jobRoutePoints(ctx, job)
+		writeJSON(w, http.StatusOK, dto)
 		return
 	}
 	if requesterRole == "employee" && ((job.EmployeeID != "" && resolvedRequester == job.EmployeeID) || isOfferedCourier) {
-		writeJSON(w, http.StatusOK, u.employeeJobDTO(ctx, job, resolvedRequester))
+		dto := u.employeeJobDTO(ctx, job, resolvedRequester)
+		dto.RoutePoints = u.jobRoutePoints(ctx, job)
+		writeJSON(w, http.StatusOK, dto)
 		return
 	}
 
@@ -2576,6 +2582,7 @@ func (u *UserService) AcceptJobOffer(w http.ResponseWriter, r *http.Request) {
 	}
 	job.UpdatedAt = now
 
+	u.saveJobRoute(ctx, job, tp)
 	u.broadcastCourierAccepted(job, finalPrice, nextStatus == models.JobStatusAwaitingPriceResponse)
 
 	writeJSON(w, http.StatusOK, map[string]any{
