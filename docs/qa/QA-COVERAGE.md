@@ -450,7 +450,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 * **Master Inter-Service Boundary Coverage**:
   1. **`chat -> auth`** (`tests/contracts/chat_auth_contract_test.go`):
      - `GET /auth/user?id={id}`: Validates consumer WebSocket auth cache (`id`, `username`) and fleet channel authorization (`id`, `role`).
-     - `GET /auth/reviewer/verify`: Validates reviewer credential exchange (`ReviewerClaims` containing `id`, `name`).
+     - `GET /auth/reviewer/verify`: Validates reviewer credential exchange (`reviewerauth.Identity` containing `id`, `name`).
   2. **`chat -> user`** (`tests/contracts/chat_user_contract_test.go`):
      - `GET /users/jobs/get?id={id}`: Validates job participant and offered-courier channel authorization against provider's `models.Job` payload (`owner_id`, `employee_id`, `user_id`, `status`, `current_offered_employee_id`).
   3. **`notif -> auth`** (`tests/contracts/notif_auth_contract_test.go`):

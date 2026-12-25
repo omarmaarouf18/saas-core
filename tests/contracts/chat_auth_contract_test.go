@@ -157,19 +157,19 @@ func TestContract_ChatToAuth_GetUser(t *testing.T) {
 }
 
 // TestContract_ChatToAuth_VerifyReviewer verifies the contract between:
-// Consumer: chat-service (authenticateReviewer in services/chat-service/internal/handlers/admin_tickets.go:47)
+// Consumer: chat-service, user-service and notification-service (Verifier in shared/infra/reviewerauth/reviewerauth.go)
 // Provider: auth-service (VerifyReviewer in services/auth-service/internal/handlers/auth.go:2438)
 func TestContract_ChatToAuth_VerifyReviewer(t *testing.T) {
 	rootDir := FindProjectRoot(t)
 
 	// 1. Source AST Verification
-	t.Run("AST: Consumer ReviewerClaims matches Provider VerifyReviewer response fields", func(t *testing.T) {
-		consumerFields := InspectStructInFile(t, rootDir, "services/chat-service/internal/handlers/admin_tickets.go", "ReviewerClaims")
+	t.Run("AST: Consumer reviewerauth.Identity matches Provider VerifyReviewer response fields", func(t *testing.T) {
+		consumerFields := InspectStructInFile(t, rootDir, "shared/infra/reviewerauth/reviewerauth.go", "Identity")
 		if consumerFields["ID"].JSONTag != "id" {
-			t.Errorf("ReviewerClaims.ID tag mismatch: expected 'id', got %q", consumerFields["ID"].JSONTag)
+			t.Errorf("reviewerauth.Identity.ID tag mismatch: expected 'id', got %q", consumerFields["ID"].JSONTag)
 		}
 		if consumerFields["Name"].JSONTag != "name" {
-			t.Errorf("ReviewerClaims.Name tag mismatch: expected 'name', got %q", consumerFields["Name"].JSONTag)
+			t.Errorf("reviewerauth.Identity.Name tag mismatch: expected 'name', got %q", consumerFields["Name"].JSONTag)
 		}
 
 		mapKeysList := InspectMapKeysInFunction(t, rootDir, "services/auth-service/internal/handlers/auth.go", "VerifyReviewer")
@@ -195,15 +195,15 @@ func TestContract_ChatToAuth_VerifyReviewer(t *testing.T) {
 	})
 
 	// 2. Strict Deserialization Contract Test
-	t.Run("Strict Round-Trip: ReviewerClaims Deserialization", func(t *testing.T) {
+	t.Run("Strict Round-Trip: Identity Deserialization", func(t *testing.T) {
 		providerPayload := []byte(`{"id":"rev-101","name":"Senior Reviewer Alice"}`)
 
-		type ReviewerClaims struct {
+		type Identity struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		}
 
-		var claims ReviewerClaims
+		var claims Identity
 		if err := StrictUnmarshal(providerPayload, &claims); err != nil {
 			t.Fatalf("Strict deserialization failed on provider payload: %v", err)
 		}

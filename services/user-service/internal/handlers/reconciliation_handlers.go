@@ -2,9 +2,7 @@ package handlers
 
 import (
 	"bytes"
-	"crypto/subtle"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -14,6 +12,7 @@ import (
 	"time"
 
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/user-service/internal/models"
 )
 
@@ -297,68 +296,22 @@ func (u *UserService) ResolveReconciliation(w http.ResponseWriter, r *http.Reque
 // Ops Console Admin Reconciliation Endpoints (ADR-0023)
 // ---------------------------------------------------------------------------
 
-type ReviewerIdentity struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-func (u *UserService) authenticateReviewer(r *http.Request) (*ReviewerIdentity, error) {
-	// 1. Verify X-Internal-Token header
-	internalToken := r.Header.Get("X-Internal-Token")
-	if u.internalServiceToken == "" || subtle.ConstantTimeCompare([]byte(internalToken), []byte(u.internalServiceToken)) != 1 {
-		return nil, errors.New("unauthorized internal token")
-	}
-
-	// 2. Verify X-Reviewer-Token header
-	reviewerToken := r.Header.Get("X-Reviewer-Token")
-	if reviewerToken == "" {
-		return nil, errors.New("missing reviewer token")
-	}
-
-	// 3. Call auth-service GET /auth/reviewer/verify
+// authenticateReviewer validates X-Internal-Token and a reviewer token
+// verified by auth-service (ADR-0021/ADR-0023).
+func (u *UserService) authenticateReviewer(r *http.Request) (*reviewerauth.Identity, error) {
 	authURL := u.authServiceURL
 	if authURL == "" {
 		authURL = "http://localhost:3002"
 	}
-	reqURL := fmt.Sprintf("%s/auth/reviewer/verify", strings.TrimSuffix(authURL, "/"))
-	// #nosec G704 //nolint:gosec -- reqURL is constructed from trusted internal config (AUTH_SERVICE_URL)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create reviewer auth request: %w", err)
-	}
-	req.Header.Set("X-Internal-Token", u.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewerToken)
-	// The reviewer rate limit in auth-service keys on X-Console-Client-IP
-	// (set by the console; the internal token was checked above). A caller's
-	// X-Forwarded-For / X-Real-IP is never forwarded.
-	if ip := r.Header.Get("X-Console-Client-IP"); ip != "" {
-		req.Header.Set("X-Console-Client-IP", ip)
-	}
-
-	var resp *http.Response
+	var client reviewerauth.Doer = http.DefaultClient
 	if u.authClient != nil {
-		resp, err = u.authClient.Do(req)
-	} else {
-		resp, err = http.DefaultClient.Do(req)
+		client = u.authClient
 	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to reach auth service: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, errors.New("invalid reviewer credentials")
-	}
-
-	var identity ReviewerIdentity
-	if err := json.NewDecoder(resp.Body).Decode(&identity); err != nil {
-		return nil, fmt.Errorf("failed to decode reviewer identity: %w", err)
-	}
-	if identity.ID == "" {
-		return nil, errors.New("empty reviewer id returned")
-	}
-
-	return &identity, nil
+	return reviewerauth.Verifier{
+		AuthServiceURL: authURL,
+		InternalToken:  u.internalServiceToken,
+		Client:         client,
+	}.Authenticate(r)
 }
 
 // AdminGetReconciliationQueue returns all jobs in status escrow_reconciliation_required globally across all tenants.

@@ -32,6 +32,7 @@ import (
 	"github.com/project/shared/infra/jwtutil"
 	"github.com/project/shared/infra/passwordpolicy"
 	"github.com/project/shared/infra/resilience"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/shared/infra/tlsutil"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -2926,7 +2927,7 @@ func hashTokenPrefix(token string) string {
 // ConsoleClientIPHeader carries the reviewer's browser IP from the
 // kyc-reviewer-console (or the gateway's reviewer version handler) to
 // auth-service, for the per-IP reviewer rate limit.
-const ConsoleClientIPHeader = "X-Console-Client-IP"
+const ConsoleClientIPHeader = reviewerauth.ConsoleClientIPHeader
 
 // getReviewerClientIP returns the key for the per-IP reviewer rate limit.
 // X-Forwarded-For and X-Real-IP are never trusted here: every hop can append
@@ -2936,8 +2937,7 @@ const ConsoleClientIPHeader = "X-Console-Client-IP"
 // gateway's reviewer version handler, which both sit on saas-net) and whose
 // value parses as an IP. Everything else keys on RemoteAddr.
 func (a *Auth) getReviewerClientIP(r *http.Request) string {
-	internalToken := r.Header.Get("X-Internal-Token")
-	if a.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(internalToken), []byte(a.internalServiceToken)) == 1 {
+	if reviewerauth.HasInternalToken(r, a.internalServiceToken) {
 		if ip := cleanIP(strings.TrimSpace(r.Header.Get(ConsoleClientIPHeader))); ip != "" && net.ParseIP(ip) != nil {
 			return ip
 		}
@@ -2999,11 +2999,7 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	// and the reviewer token (X-Reviewer-Token).
 
 	// 1. Verify X-Internal-Token header
-	internalToken := r.Header.Get("X-Internal-Token")
-	// Empty-secret precondition mirrors GetUser: ConstantTimeCompare on two
-	// empty byte slices returns 1, which would authenticate any caller if the
-	// configured token were ever empty.
-	tokenOK := a.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(internalToken), []byte(a.internalServiceToken)) == 1
+	tokenOK := reviewerauth.HasInternalToken(r, a.internalServiceToken)
 	if !tokenOK && !tlsutil.PeerIs(r, certCallers...) {
 		return nil, errors.New("unauthorized internal token")
 	}
