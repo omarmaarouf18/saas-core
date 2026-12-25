@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -46,7 +47,7 @@ func (f *HTTPDeviceTokenFetcher) GetUserDeviceTokens(ctx context.Context, userID
 // GetUserPushTargets returns the user's device tokens with the app language
 // each one registered (PUSH-L10N; empty for legacy apps).
 func (f *HTTPDeviceTokenFetcher) GetUserPushTargets(ctx context.Context, userID string) ([]PushTarget, error) {
-	url := fmt.Sprintf("%s/auth/user?id=%s", f.authServiceURL, userID)
+	url := fmt.Sprintf("%s/auth/user?%s", f.authServiceURL, url.Values{"id": {userID}}.Encode())
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return nil, err

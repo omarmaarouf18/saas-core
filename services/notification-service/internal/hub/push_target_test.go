@@ -105,3 +105,21 @@ func TestUserPushTargets_PrefersLocaleFetcher(t *testing.T) {
 		t.Errorf("sent tokens: got %v", sent)
 	}
 }
+
+// #31: the user ID reaches auth-service as one id value.
+func TestHTTPDeviceTokenFetcher_UserIDIsOneQueryValue(t *testing.T) {
+	const userID = "u1&user_id=u2#x+y"
+	var got map[string][]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	if _, err := NewHTTPDeviceTokenFetcher(srv.URL, "itok", nil).GetUserPushTargets(context.Background(), userID); err != nil {
+		t.Fatalf("GetUserPushTargets: %v", err)
+	}
+	if len(got) != 1 || len(got["id"]) != 1 || got["id"][0] != userID {
+		t.Errorf("user ID %q reached auth-service as %v", userID, got)
+	}
+}

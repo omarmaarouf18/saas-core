@@ -119,11 +119,11 @@ func (u *UserService) lookupUserByPhone(ctx context.Context, phone string) strin
 	if phone == "" || u.authServiceURL == "" || u.internalServiceToken == "" {
 		return ""
 	}
-	url := fmt.Sprintf("%s/auth/internal/user-by-phone?phone=%s", strings.TrimSuffix(u.authServiceURL, "/"), url.QueryEscape(phone))
+	url := fmt.Sprintf("%s/auth/internal/user-by-phone?%s", strings.TrimSuffix(u.authServiceURL, "/"), url.Values{"phone": {phone}}.Encode())
 	reqCtx, cancel := context.WithTimeout(ctx, 1*time.Second)
 	defer cancel()
 
-	// #nosec G704 //nolint:gosec -- authServiceURL is trusted internal config and phone is url.QueryEscape'd
+	// #nosec G704 //nolint:gosec -- authServiceURL is trusted internal config and phone is encoded with url.Values
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
 		return ""
@@ -160,11 +160,11 @@ func (u *UserService) fetchJobNotifications(ctx context.Context, jobID string) [
 	if jobID == "" || u.notificationServiceURL == "" || u.internalServiceToken == "" {
 		return []AdminJobNotificationItem{}
 	}
-	url := fmt.Sprintf("%s/notifications/internal/by-job?job_id=%s", strings.TrimSuffix(u.notificationServiceURL, "/"), url.QueryEscape(jobID))
+	url := fmt.Sprintf("%s/notifications/internal/by-job?%s", strings.TrimSuffix(u.notificationServiceURL, "/"), url.Values{"job_id": {jobID}}.Encode())
 	reqCtx, cancel := context.WithTimeout(ctx, 1*time.Second)
 	defer cancel()
 
-	// #nosec G704 //nolint:gosec -- notificationServiceURL is trusted internal config and jobID is url.QueryEscape'd
+	// #nosec G704 //nolint:gosec -- notificationServiceURL is trusted internal config and jobID is encoded with url.Values
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
 		return []AdminJobNotificationItem{}

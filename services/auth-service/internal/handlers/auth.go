@@ -933,7 +933,7 @@ func (a *Auth) ToggleEmployee(w http.ResponseWriter, r *http.Request) {
 
 	// Verify owner has an active Paid tier subscription
 	if a.userServiceURL != "" && a.userServiceClient != nil {
-		tierURL := fmt.Sprintf("%s/users/subscription/internal?tenant_id=%s", a.userServiceURL, url.QueryEscape(owner.ID))
+		tierURL := fmt.Sprintf("%s/users/subscription/internal?%s", a.userServiceURL, url.Values{"tenant_id": {owner.ID}}.Encode())
 		tierReq, err := http.NewRequestWithContext(ctx, http.MethodGet, tierURL, nil)
 		if err == nil {
 			tierReq.Header.Set("X-Internal-Token", a.internalServiceToken)
