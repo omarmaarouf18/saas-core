@@ -53,7 +53,8 @@ type Config struct {
 const devDocumentEncryptionKey = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 
 // isDevOnlyAppEnv reports whether appEnv names an environment that may use
-// the published development key: local development and the test suite.
+// the published development key and the test payment bypass: local development
+// and the test suite.
 func isDevOnlyAppEnv(appEnv string) bool {
 	switch strings.ToLower(strings.TrimSpace(appEnv)) {
 	case "local", "test":
@@ -137,8 +138,8 @@ func Load() (*Config, error) {
 	}
 
 	allowTestPaymentBypass := os.Getenv("ALLOW_TEST_PAYMENT_BYPASS") == "true"
-	if allowTestPaymentBypass && appEnv == "production" {
-		return nil, errors.New("config: ALLOW_TEST_PAYMENT_BYPASS=true is strictly forbidden when APP_ENV is production")
+	if allowTestPaymentBypass && !isDevOnlyAppEnv(appEnv) {
+		return nil, errors.New("config: ALLOW_TEST_PAYMENT_BYPASS=true is strictly forbidden unless APP_ENV is local or test")
 	}
 
 	digitalPaymentsEnabled, err := loadDigitalPaymentsEnabled()
