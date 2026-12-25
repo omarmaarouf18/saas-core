@@ -1,0 +1,21 @@
+# quickdelivery-updater.service — deploys a release from GitLab when GitHub did
+# not (CONTINUITY). Installed by scripts/continuity/install-updater.sh; runbook:
+# docs/runbooks/GITHUB-DOWN.md.
+#
+#   journalctl -u quickdelivery-updater.service     what it did and why
+
+[Unit]
+Description=QuickDelivery fallback deploy from GitLab
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploybot
+# The deploy rolls back by itself; this only stops a hung one.
+TimeoutStartSec=45min
+ExecStart=/usr/local/lib/quickdelivery-updater/updater.sh
+SyslogIdentifier=quickdelivery-updater
+Nice=10
+NoNewPrivileges=yes

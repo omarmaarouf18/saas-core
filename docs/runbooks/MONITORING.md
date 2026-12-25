@@ -230,6 +230,7 @@ is one line, `host not healthy: <reasons joined with "; ">`), then:
 | `container <name> RestartCount a -> b (restart loop?)` | `docker events --since -10m --filter container=<name>`, `docker logs` between those times; a crash loop usually needs an app-level fix (env/config/dependency). If the loop has been building for minutes, restart once and watch |
 | `no containers found for compose project saas-core-deploy` | Docker daemon gone or the whole stack being removed: `systemctl status docker`, then `docker compose -p saas-core-deploy up -d` from `infrastructure/deploy/` (the deploy flow) |
 | `backup FAILED marker present: …` | The last backup run failed: see *When a backup fails* in BACKUP-RESTORE.md; the marker disappears on the next success |
+| `updater FAILED marker present: …` | A release that GitHub did not deploy also failed from GitLab: see *Automatic takeover* in [GITHUB-DOWN.md](GITHUB-DOWN.md) |
 
 The threshold names and defaults (`DISK_MAX_PCT`, `MEM_MIN_MB`) are
 documented at the top of

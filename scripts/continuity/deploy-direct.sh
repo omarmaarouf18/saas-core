@@ -107,17 +107,7 @@ else
 fi
 
 # The deployment files, made by the same step the normal pipeline runs.
-mkdir -p "$WORK/saas-core-deploy" "$WORK/payload/tree"
-python3 "$ROOT/scripts/continuity/render_steps.py" sync \
-	"$WORK/saas-core/.github/workflows/build-and-publish.yml" "$SHA" >"$WORK/sync.sh"
-(cd "$WORK" && bash -e sync.sh) >"$WORK/sync.log" 2>&1 || {
-	cat "$WORK/sync.log" >&2
-	die "could not build the deployment files"
-}
-cp -R "$WORK/saas-core-deploy/." "$WORK/payload/tree/"
-python3 "$ROOT/scripts/continuity/render_steps.py" deploy \
-	"$WORK/saas-core/infrastructure/deploy/deploy.yml" >"$WORK/payload/steps.sh"
-cp "$ROOT/scripts/continuity/deploy-remote.sh" "$WORK/saas-core/infrastructure/certs/generate-certs.sh" "$WORK/payload/"
+"$ROOT/scripts/continuity/build-payload.sh" "$WORK/saas-core" "$SHA" "$WORK/payload"
 
 COMPOSE="$WORK/payload/tree/docker-compose.yml"
 mapfile -t BUILD < <(sed -n "s|.*/saas-core-\([a-z-]*\):$SHA\$|\1|p" "$COMPOSE")
@@ -151,7 +141,6 @@ else
 fi
 
 echo "=== Images ==="
-: >"$WORK/payload/shipped"
 for svc in "${BUILD[@]}"; do
 	image="ghcr.io/omarmaarouf18/saas-core-$svc:$SHA"
 	if [ "$GITLAB" -eq 1 ]; then

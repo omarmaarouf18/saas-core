@@ -5,14 +5,41 @@ runbook covers an outage, a locked account, or a lost account.
 
 ```text
 normal:   laptop -> GitHub (CI, GHCR) -> runner on the VM   (and -> GitLab)
-backup:   laptop -> GitLab (tests, images) -> laptop -> SSH -> VM
-last:     laptop (tests, builds) ----------------------> SSH -> VM
+backup:   laptop -> GitLab (tests, images) <- the VM looks every 5 minutes
+by hand:  laptop (tests, builds) ----------------------> SSH -> VM
 ```
 
-Both backup paths end in `scripts/continuity/deploy-direct.sh`. It runs the
-steps of `infrastructure/deploy/deploy.yml` itself, so pre-flight, health checks
-and rollback are the same as in a normal deploy. GitLab never gets access to the
-VM: it tests and builds, and the owner starts the deploy.
+The backup path works by itself (*Automatic takeover* below). The one by hand is
+`scripts/continuity/deploy-direct.sh`, for when GitLab is down too. Both run the
+steps of `infrastructure/deploy/deploy.yml`, so pre-flight, health checks and
+rollback are the same as in a normal deploy. GitLab never gets access to the VM:
+the VM reads from GitLab with a token that can only pull images.
+
+## Automatic takeover
+
+`scripts/continuity/updater.sh` runs on the VM every five minutes. When GitLab has
+tested and built a release and the VM is still not running it ten minutes later,
+the VM deploys it from GitLab. It does not matter what is stuck on GitHub: the
+whole site, Actions, or the runner.
+
+It never deploys a release that
+
+- does not contain the running commit, so an outdated copy cannot roll back;
+- was already running or tried on this VM, so a rollback stays rolled back until
+  the next release.
+
+A GitHub job that was delayed and starts later waits for a running takeover, and
+stops if its commit is older than the running one. When nothing on GitHub was
+delayed, GitHub deploys first and the updater does nothing.
+
+| To | On the VM |
+|---|---|
+| see what it did and why | `journalctl -u quickdelivery-updater.service` |
+| stop it for now | `sudo touch /var/lib/quickdelivery-updater/HOLD` (delete the file to resume) |
+| clear a reported failure | read the journal, fix and release; or `sudo rm /var/lib/quickdelivery-updater/FAILED` |
+
+It cannot replace a GitHub job that hangs *on the VM* until that job ends, and a
+new `weft-saas-chat` or console image still comes from GHCR.
 
 ## What depends on GitHub
 
@@ -22,7 +49,7 @@ VM: it tests and builds, and the owner starts the deploy.
 | CI Gate and Release Gate E2E | Actions | GitLab pipeline (`.gitlab-ci.yml`), or the laptop |
 | Service images | GHCR | GitLab registry, or built on the laptop |
 | `weft-saas-chat` and console images | GHCR | already on the VM; on a new VM from the snapshot |
-| Deploy to the VM | self-hosted runner | `deploy-direct.sh` over SSH |
+| Deploy to the VM | self-hosted runner | the updater on the VM, or `deploy-direct.sh` over SSH |
 | `make release` | reads Actions results with `gh` | goes to GitLab only, whose pipeline tests the commit |
 | Production secrets | not on GitHub: `/home/deploybot/.env` | daily backup ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)) |
 | Store and mobile build secrets | Actions secrets, which can never be read back | only what the owner keeps in `~/quickdelivery-secrets` |
@@ -42,14 +69,24 @@ VM: it tests and builds, and the owner starts the deploy.
    from there when GHCR is down.
 3. GitLab, project `saas-core`: *Build > Pipelines > New pipeline* on
    `logic-exploitation`, once, to see it pass before it is needed. After that it
-   runs on every push to `main`.
+   runs on every push to `main`. The Free plan has 400 minutes a month
+   (*Settings > Usage quotas* of the group); when they are used up, GitLab builds
+   nothing and only `deploy-direct.sh` is left.
 4. Laptop: add its SSH key to GitLab (*Preferences > SSH Keys*), then run
    `ssh -T git@gitlab.com` once and accept the host key. `make release` pushes to
    GitLab with it.
-5. Laptop: `sudo dnf install age python3-pyyaml`, and
+5. VM, once: in GitLab, project `saas-core`, *Settings > Repository > Deploy
+   tokens*, add a token with only `read_registry` and no expiry date. Then on the
+   laptop, which asks for the token's username and value:
+   ```bash
+   scripts/continuity/install-updater.sh
+   ```
+   Install the monitor again too ([MONITORING.md](MONITORING.md)), so that it
+   reports a failed takeover.
+6. Laptop: `sudo dnf install age python3-pyyaml`, and
    `docker login registry.gitlab.com` with a personal access token that has only
    `read_registry`.
-6. Put copies of the secrets GitHub holds into `~/quickdelivery-secrets` (mode
+7. Put copies of the secrets GitHub holds into `~/quickdelivery-secrets` (mode
    700), one file each: `waddify-upload.jks` and its passwords,
    `google-services.json`, `MAPS_API_KEY`, the Play service account JSON, the App
    Store Connect `.p8` with its key and issuer ids, `MATCH_PASSWORD`, and the
@@ -73,7 +110,7 @@ copy. `snapshot.sh` encrypts to the same
 key as the production backups; copy its output off the laptop, or set
 `SNAPSHOT_SAS_FILE` to upload it to Azure Blob.
 
-## Deploying without GitHub
+## Deploying by hand
 
 Run from the laptop, in the main worktree.
 
@@ -82,7 +119,8 @@ Run from the laptop, in the main worktree.
    make release                    # GitHub is unreachable
    RELEASE_GITLAB=1 make release   # GitHub works, but its Actions are stuck
    ```
-   It ends with an error on purpose, because nothing is deployed yet. If the
+   It ends with an error on purpose, because nothing is deployed yet. The VM
+   deploys it ten minutes after the pipeline passes; stop here if it does. If the
    release already reached GitHub and only its build is stuck, skip this step:
    GitLab has the commit too.
 2. See what would change. This builds and changes nothing:

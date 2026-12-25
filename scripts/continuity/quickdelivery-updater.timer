@@ -1,0 +1,12 @@
+# quickdelivery-updater.timer — run quickdelivery-updater.service every 5
+# minutes (CONTINUITY).
+
+[Unit]
+Description=Look for a release that GitHub did not deploy every 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

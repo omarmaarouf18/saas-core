@@ -21,6 +21,8 @@
 #      absent (the backup also pings its own dead-man check at each run and
 #      failure, see docs/runbooks/BACKUP-RESTORE.md; this check also catches
 #      a backup that never runs at all)
+#   6. the last fallback deploy from GitLab did not fail:
+#      /var/lib/quickdelivery-updater/FAILED absent (scripts/continuity/updater.sh)
 #
 # Secrets: the ping URL is a secret. It lives in the root-only PING_FILE
 # (first line) and reaches curl through a stdin config (-K -, like the SAS
@@ -52,6 +54,7 @@ MEM_MIN_MB="${MEM_MIN_MB:-80}"
 PING_FILE="${PING_FILE:-/etc/quickdelivery-monitor/ping}"
 STATE_DIR="${STATE_DIR:-/var/lib/quickdelivery-monitor}"
 BACKUP_STATE_DIR="${BACKUP_STATE_DIR:-/var/lib/quickdelivery-backup}"
+UPDATER_STATE_DIR="${UPDATER_STATE_DIR:-/var/lib/quickdelivery-updater}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-5}"
 MAX_TIME="${MAX_TIME:-10}"
 
@@ -164,6 +167,11 @@ fi
 backup_marker="$BACKUP_STATE_DIR/FAILED"
 if [ -f "$backup_marker" ]; then
 	fail_add "backup FAILED marker present: $(head -c 120 "$backup_marker" | tr -s ' \n' ' ')"
+fi
+
+# --- 6. fallback deploy failure marker --------------------------------------------
+if [ -f "$UPDATER_STATE_DIR/FAILED" ]; then
+	fail_add "updater FAILED marker present: $(head -c 120 "$UPDATER_STATE_DIR/FAILED" | tr -s ' \n' ' ')"
 fi
 
 # --- result: ping, then log the outcome (the log is neutral: ok or findings) ------

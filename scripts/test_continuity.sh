@@ -45,6 +45,12 @@ check "build-and-publish.yml sync step renders" $?
 bash -n "$tmp/sync.sh" && grep -q "|:$sha|" "$tmp/sync.sh"
 check "sync step puts the commit into the image tags" $?
 
+bash "$DIR/build-payload.sh" "$ROOT" "$sha" "$tmp/built" >"$tmp/out" 2>&1
+check "build-payload.sh builds the release" $?
+cmp -s "$tmp/built/steps.sh" "$tmp/steps.sh" && [ -s "$tmp/built/tree/docker-compose.yml" ] &&
+	[ "$(head -n 1 "$tmp/built/ancestors")" = "$sha" ]
+check "the release holds the steps, the files and its history" $?
+
 sed 's/if: always()/if: cancelled()/' "$deploy" >"$tmp/bad.yml"
 ! python3 "$DIR/render_steps.py" deploy "$tmp/bad.yml" >/dev/null 2>&1
 check "an unknown condition is refused" $?
@@ -67,7 +73,7 @@ printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/docker"
 printf '#!/bin/sh\n[ -e %s/worker ]\n' "$tmp" >"$tmp/bin/pgrep"
 chmod +x "$tmp/bin/"*
 echo X=1 >"$tmp/home/.env"
-mkdir "$tmp/home/certs" && touch "$tmp/home/certs/ca.key" "$tmp/payload/shipped"
+mkdir "$tmp/home/certs" && touch "$tmp/home/certs/ca.key" "$tmp/payload/shipped" "$tmp/payload/ancestors"
 echo caddy >"$tmp/payload/tree/Caddyfile"
 echo workflow >"$tmp/payload/tree/.github/workflows/deploy.yml"
 cp "$DIR/deploy-remote.sh" "$tmp/payload/"
@@ -100,6 +106,112 @@ touch "$tmp/worker"
 ! remote_deploy v5 0 && [ "$(cat "$tmp/ws/docker-compose.yml")" = v2 ]
 check "it does nothing while a GitHub job runs on the VM" $?
 rm "$tmp/worker"
+# --- updater.sh: when it deploys and when it must not -------------------------
+# Commits a < b < c; x is unrelated. The stub docker serves the release in
+# $tmp/release and reports $tmp/live as the running image.
+a=$(printf 'a%.0s' {1..40}) b=$(printf 'b%.0s' {1..40}) c=$(printf 'c%.0s' {1..40}) x=$(printf 'd%.0s' {1..40})
+mkdir "$tmp/ubin"
+cat >"$tmp/ubin/docker" <<EOF
+#!/bin/bash
+case "\$*" in
+*saas-api-gateway) echo "ghcr.io/o/saas-core-api-gateway:\$(cat "$tmp/live")" ;;
+*release.sha*) cat "$tmp/release-sha" ;;
+"pull -q "*/release:main) [ ! -e "$tmp/gitlab-down" ] ;;
+create*) echo id ;;
+cp*) cp -R "$tmp/release/." "\${@: -1}" ;;
+*) echo "\$*" >>"$tmp/docker-log" ;;
+esac
+EOF
+printf '#!/bin/sh\n[ -e %s/worker ]\n' "$tmp" >"$tmp/ubin/pgrep"
+chmod +x "$tmp/ubin/"*
+release() { # release <sha> <ancestors...>: what GitLab offers
+	echo "$1" >"$tmp/release-sha"
+	mkdir -p "$tmp/release/tree"
+	echo "    image: ghcr.io/o/saas-core-api-gateway:$1" >"$tmp/release/tree/docker-compose.yml"
+	printf '%s\n' "$@" >"$tmp/release/ancestors"
+	# shellcheck disable=SC2016 # expanded by the stub
+	printf 'echo "$3" >>%s/deployed; exit "$(cat %s/deploy-rc)"\n' "$tmp" "$tmp" >"$tmp/release/deploy-remote.sh"
+}
+fresh() { # fresh <live sha>: a new VM, with no history
+	vm="$(mktemp -d "${tmp:?}/vm.XXXX")"
+	mkdir "$vm/state"
+	rm -f "${tmp:?}/worker" "${tmp:?}/gitlab-down"
+	echo "$1" >"$tmp/live"
+	echo 0 >"$tmp/deploy-rc"
+	grace=0
+}
+update() { # update <expected sha deployed, or none>
+	: >"$tmp/deployed"
+	STATE_DIR="$vm/state" WORKSPACE="$vm/ws" GRACE_MIN="$grace" PATH="$tmp/ubin:$PATH" \
+		bash "$DIR/updater.sh" >"$tmp/out" 2>&1
+	urc=$?
+	[ "$(cat "$tmp/deployed")" = "${1/none/}" ]
+}
+fresh "$a" && release "$b" "$a" && update "$b"
+check "updater deploys a release GitHub did not" $?
+grep -q "tag .*/api-gateway:$b ghcr.io/omarmaarouf18/saas-core-api-gateway:$b" "$tmp/docker-log"
+check "updater names the GitLab image like the GitHub one" $?
+fresh "$b" && release "$b" "$a" && update none
+check "updater leaves an up-to-date VM alone" $?
+fresh "$b" && release "$a" && update none
+check "a stale GitLab copy does not roll back" $?
+fresh "$x" && release "$b" "$a" && update none
+check "a release that lacks the running commit is not deployed" $?
+fresh "$b" && release "$b" "$a" && update none && echo "$a" >"$tmp/live" && update none
+check "a rollback is not undone" $?
+release "$c" "$b" "$a" && update "$c"
+check "the next release after a rollback is deployed" $?
+fresh "$a" && release "$b" "$a" && git init -q "$vm/ws" && cp "$tmp/release/tree/docker-compose.yml" "$vm/ws/" &&
+	git -C "$vm/ws" add -A && git -C "$vm/ws" commit -q -m x && update none
+check "a release that failed through GitHub is not tried again" $?
+echo reverted >"$vm/ws/docker-compose.yml" && git -C "$vm/ws" commit -qam revert && update none
+check "a revert right after a GitHub deploy is not undone" $?
+fresh "$a" && grace=10 && update none &&
+	echo "$b $(($(date +%s) - 700))" >"$vm/state/waiting" && update "$b"
+check "updater gives GitHub its grace time first" $?
+fresh "$a" && touch "$tmp/worker" && update none
+check "updater waits for a running GitHub job" $?
+fresh "$a" && touch "$vm/state/HOLD" && update none
+check "HOLD stops the updater" $?
+fresh "$a" && touch "$tmp/gitlab-down" && update none && [ "$urc" -eq 0 ]
+check "GitLab being down is not an error" $?
+fresh "$a" && echo 75 >"$tmp/deploy-rc" && update "$b" && [ "$urc" -eq 0 ] && echo 0 >"$tmp/deploy-rc" && update "$b"
+check "updater tries again after another deploy was in the way" $?
+fresh "$a" && echo 1 >"$tmp/deploy-rc" && update "$b" && [ "$urc" -ne 0 ] && [ -s "$vm/state/FAILED" ] && update none
+check "a failed deploy leaves FAILED and is not repeated" $?
+
+# --- deploy.yml: a delayed GitHub job must not replace a newer release --------
+sed "s|/home/deploybot|$tmp/ghome|g" "$tmp/steps.sh" >"$tmp/guard-steps.sh"
+cat >"$tmp/guard.sh" <<EOF
+docker() { echo "ghcr.io/o/saas-core-api-gateway:\$(cat "$tmp/live")"; }
+run_step() { [ "\$1" != "Refuse to Replace a Newer Release" ] || (eval "\$4"); }
+source "$tmp/guard-steps.sh"
+EOF
+guard() { # guard <commit subject> <sha in the job's docker-compose.yml>
+	job="$(mktemp -d "${tmp:?}/job.XXXX")"
+	git init -q "$job"
+	echo "    image: ghcr.io/o/saas-core-api-gateway:$2" >"$job/docker-compose.yml"
+	git -C "$job" add -A
+	git -C "$job" commit -q -m "$1"
+	(cd "$job" && bash -e "$tmp/guard.sh") >"$tmp/out" 2>&1
+}
+grep -q 'Refuse to Replace a Newer Release' "$tmp/guard-steps.sh"
+check "deploy.yml has the step that refuses older releases" $?
+mkdir -p "$tmp/ghome/.continuity/tree"
+touch "$tmp/ghome/.continuity-deploy.lock" "$tmp/ghome/.continuity/tree/Caddyfile"
+echo "$b" | tee "$tmp/ghome/.continuity/sha" >"$tmp/live"
+printf '%s\n' "$b" "$a" >"$tmp/ghome/.continuity/ancestors"
+echo running >"$tmp/ghome/.continuity/tree/docker-compose.yml"
+sync="deploy: sync full structure and update image tags to commit"
+! guard "$sync $a" "$a" && grep -q 'is older than the running' "$tmp/out" && [ "$(cat "$job/docker-compose.yml")" = running ]
+check "deploy.yml refuses a delayed older release" $?
+guard "$sync $c" "$c"
+check "deploy.yml deploys a newer release" $?
+guard "revert: rollback" "$a"
+check "deploy.yml allows a deliberate rollback" $?
+echo "$c" >"$tmp/live"
+guard "$sync $a" "$a"
+check "deploy.yml ignores the record once GitHub deployed again" $?
 
 # --- push-gitlab.sh, with local repositories as GitHub and GitLab -------------
 mkdir "$tmp/hub" "$tmp/lab"

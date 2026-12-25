@@ -234,7 +234,7 @@ check "GitHub down: still needs the typed confirmation" "$([ $? -ne 0 ] && [ "$(
 rc=$?
 check "GitHub down: GitLab gets the release" "$([ "$(main_of "$bare_gitlab")" = "$full_sha" ] && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
 check "GitHub down: exits non-zero" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)" "exit $rc"
-check "GitHub down: says nothing was deployed and how to deploy" "$(grep -q 'nothing was deployed' "$tmp/out" && grep -q 'deploy-direct.sh --gitlab' "$tmp/out" && ! grep -q RELEASE_VERIFIED "$tmp/out" && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+check "GitHub down: says it is not deployed yet and how to deploy" "$(grep -q 'NOT DEPLOYED YET' "$tmp/out" && grep -q 'deploy-direct.sh --gitlab' "$tmp/out" && ! grep -q RELEASE_VERIFIED "$tmp/out" && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
 git -C "$bare_gitlab" update-ref refs/heads/main "$old_main"
 mv "$bare_gitlab" "$tmp/gitlab.away"
 (cd "$repo" && echo "release" | bash "$SCRIPT" >"$tmp/out" 2>&1)
