@@ -5,7 +5,8 @@
 #   gitlab-ci.sh gate      the full local gate (`make ci-full`)
 #   gitlab-ci.sh e2e       staging stack + tests/e2e
 #   gitlab-ci.sh publish   build the production images and push them to the
-#                          GitLab registry (runs only after gate and e2e)
+#                          GitLab registry (runs only after gate and e2e). On
+#                          main also the release that updater.sh deploys.
 #
 # gate and e2e run in one tools container on the Docker host's network, because
 # the scripts they call expect Mongo, Redis and the staging stack on localhost.
@@ -43,6 +44,14 @@ publish)
 		docker build -q --platform linux/amd64 --target prod -f "services/$svc/Dockerfile" -t "$image" .
 		docker push -q "$image"
 	done
+	# Last, so that a visible release always has its images.
+	if [ "$CI_COMMIT_BRANCH" = "main" ]; then
+		run_in_tools 'scripts/continuity/build-payload.sh . "$(git rev-parse HEAD)" release-payload'
+		printf 'FROM scratch\nCOPY . /\n' |
+			docker build -q --platform linux/amd64 --label "release.sha=$CI_COMMIT_SHA" \
+				-t "$CI_REGISTRY_IMAGE/release:main" -f - release-payload
+		docker push -q "$CI_REGISTRY_IMAGE/release:main"
+	fi
 	;;
 *)
 	echo "usage: gitlab-ci.sh gate | e2e | publish" >&2

@@ -69,7 +69,7 @@ Once all preconditions pass:
    ```
 6. Leaves the owner safely on `logic-exploitation` (never checking out `main`).
 
-When GitHub is unreachable, or with `RELEASE_GITLAB=1 make release` when its Actions are stuck, the release goes to GitLab only: its pipeline tests and builds the commit. See [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md), which also has the one-time GitLab setup of the laptop.
+When GitHub is unreachable, or with `RELEASE_GITLAB=1 make release` when its Actions are stuck, the release goes to GitLab only: its pipeline tests and builds the commit, and the VM then deploys it. See [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md), which also has the one-time GitLab setup of the laptop.
 
 ### `RELEASE_DRY_RUN=1 make release`
 

@@ -24,8 +24,8 @@
 #   - Leaves the repository on logic-exploitation
 #
 # GitHub unreachable: checks 3 and 4 use the last fetched origin refs, check 5 is
-# left to the GitLab pipeline, and the release goes to GitLab only. A push to
-# GitLab never deploys; see docs/runbooks/GITHUB-DOWN.md.
+# left to the GitLab pipeline, and the release goes to GitLab only. Once that
+# pipeline passes, the VM deploys it (docs/runbooks/GITHUB-DOWN.md).
 #
 # --gitlab (or RELEASE_GITLAB=1 make release): GitHub works but its Actions are
 # stuck. Same as above, chosen by hand: GitLab only, tested by its pipeline.
@@ -265,8 +265,8 @@ echo "Commits to release to production:"
 git log --oneline "${REMOTE_MAIN_SHA}..${LOCAL_SHA}"
 echo
 if [ "$TO_GITHUB" -eq 0 ]; then
-	echo "This goes to GitLab only and does NOT deploy by itself. GitHub's checks were not read;"
-	echo "the GitLab pipeline tests this commit before it builds the images."
+	echo "This goes to GitLab only. GitHub's checks were not read: the GitLab pipeline tests this"
+	echo "commit, and the VM deploys it after the pipeline passed."
 	echo
 elif [ "$GITLAB_UP" -eq 0 ]; then
 	echo "GitLab is not reachable: this goes to GitHub only."
@@ -323,13 +323,13 @@ fi
 if [ "$GITHUB_OK" -eq 0 ]; then
 	{
 		echo
-		echo "NOT DEPLOYED: GitHub's main did not get ${SHORT_SHA}, so nothing was deployed."
+		echo "NOT DEPLOYED YET: GitHub's main did not get ${SHORT_SHA}."
 		if [ "$GITLAB_OK" -eq 1 ]; then
-			echo "  GitLab has it. To deploy from there, wait for its pipeline, then:"
-			echo "    scripts/continuity/deploy-direct.sh --gitlab"
+			echo "  GitLab has it. The VM deploys it about 10 minutes after its pipeline passes."
+			echo "  To deploy sooner, after the pipeline: scripts/continuity/deploy-direct.sh --gitlab"
 			echo "  When GitHub works again, run 'make push' and 'make release'."
 		else
-			echo "  GitLab did not get it either."
+			echo "  GitLab did not get it either, so nothing will be deployed."
 		fi
 	} >&2
 	exit 1

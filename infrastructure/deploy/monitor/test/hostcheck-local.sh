@@ -19,6 +19,7 @@
 #      fails the check with a /fail ping
 #   6. a stopped container fails the check
 #   7. a present backup FAILED marker fails the check
+#   7b. so does a FAILED marker of the GitLab updater
 #   8. all clear again: ok line and a plain success ping
 #   9. the ping URL never appears in the logs or in ps during a run, and
 #      bash -x is refused
@@ -76,6 +77,7 @@ chmod 600 "$WORK/ping"
 echo "fake ping endpoint on 127.0.0.1:$PPORT (path kept in $WORK/ping, never echoed here)"
 
 export COMPOSE_PROJECT="$PROJ" STATE_DIR="$WORK/state" BACKUP_STATE_DIR="$WORK/backupstate" \
+	UPDATER_STATE_DIR="$WORK/updaterstate" \
 	PING_FILE="$WORK/ping" DISK_MAX_PCT=85 MEM_MIN_MB=80
 
 run_hc() { # run_hc <label> [extra env via the caller's command prefix]
@@ -185,6 +187,12 @@ rm -f "$WORK/backupstate/FAILED"
 pass "backup FAILED marker detected, /fail reason in the ping body, marker removed"
 
 # --- 8. all clear again ------------------------------------------------------------
+mkdir -p "$WORK/updaterstate"
+echo "deploy of 1234abcd from GitLab failed" >"$WORK/updaterstate/FAILED"
+run_hc 7b-updater
+grep -q 'updater FAILED marker present: deploy of 1234abcd' "$WORK/log-7b-updater" || fail "updater marker not detected"
+rm -f "$WORK/updaterstate/FAILED"
+pass "updater FAILED marker detected, marker removed"
 section "8. back to healthy"
 docker rm -f "$HC_R" "$HC_U" >/dev/null
 docker start "$HC_A" >/dev/null
