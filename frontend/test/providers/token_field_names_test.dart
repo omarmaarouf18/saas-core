@@ -81,7 +81,7 @@ void main() {
     await OwnerProvider(ApiClient(baseUrl: 'https://ci.local/api/v1'))
         .fetchAuditLog(tenantId: 'owner-1', requesterToken: _jwt);
     expect(http.requests.single.uri.queryParameters,
-        {'tenant_id': 'owner-1', 'requester_token': _jwt});
+        {'tenant_id': 'owner-1', 'requester_token': _jwt, 'limit': '50'});
   });
 
   test('customer requests', () async {

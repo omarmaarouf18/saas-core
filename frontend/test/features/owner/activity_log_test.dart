@@ -179,6 +179,43 @@ void main() {
       expect(find.text('Arrived at Pickup'), findsOneWidget);
     });
 
+    testWidgets('older entries load on request, with retry after a failure',
+        (tester) async {
+      usePhone(tester);
+      final deps = deps0();
+      deps.owner.olderAudit = [
+        [audit('b1', 'KYC_REVIEWED', ago: const Duration(days: 50))],
+        [audit('c1', 'KYC_REVIEWED', ago: const Duration(days: 60))],
+      ];
+      await pumpPage(tester, deps);
+      final more = find.byKey(const Key('own_activity_more'));
+      expect(find.text('Show older'), findsOneWidget);
+
+      // The oldest loaded entry is 30 days old: nothing older is in the week.
+      await tester.tap(find.text('7 days'));
+      await tester.pumpAndSettle();
+      expect(more, findsNothing);
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+
+      deps.owner.nextOlderAuditError = 'down';
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('own_activity_more_error')), findsOneWidget);
+      expect(find.byKey(const Key('own_activity_row_a1')), findsOneWidget);
+
+      deps.owner.nextOlderAuditError = null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('own_activity_row_b1')), findsOneWidget);
+      expect(find.byKey(const Key('own_activity_more_error')), findsNothing);
+
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('own_activity_row_c1')), findsOneWidget);
+      expect(more, findsNothing);
+    });
+
     testWidgets('money tab loads once when first shown', (tester) async {
       usePhone(tester);
       final deps = deps0();
