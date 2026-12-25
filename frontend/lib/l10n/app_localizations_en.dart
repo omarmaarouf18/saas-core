@@ -4048,6 +4048,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String remainingToPickup(String km) {
+    return '$km km left to the pickup';
+  }
+
+  @override
+  String remainingToDropoff(String km) {
+    return '$km km left to the drop-off';
+  }
+
+  @override
   String courFromPlace(String place) {
     return 'From $place';
   }

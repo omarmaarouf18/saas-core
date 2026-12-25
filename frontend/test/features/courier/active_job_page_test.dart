@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/maps/app_map.dart';
 import 'package:frontend/features/courier/task_page.dart';
 import 'package:frontend/models/job.dart';
 import 'package:frontend/providers/employee_location_provider.dart';
@@ -437,6 +438,92 @@ void main() {
       expect(find.byKey(const Key('courier_map_dropoff')), findsOneWidget);
       expect(find.byKey(const Key('courier_map_self')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    AppMapPolyline line(WidgetTester tester) => tester
+        .widget<FakeAppMap>(find.byType(FakeAppMap))
+        .config
+        .polylines
+        .single;
+    const straight = [AppLatLng(30.0444, 31.2357), AppLatLng(30.0600, 31.2200)];
+
+    testWidgets('draws the road route of a road-priced job', (tester) async {
+      final deps = CourierTestDeps();
+      deps.jobs.routes['a1b2c3d4e5f6'] = const [
+        (latitude: 30.0444, longitude: 31.2357),
+        (latitude: 30.0500, longitude: 31.2100),
+        (latitude: 30.0600, longitude: 31.2200),
+      ];
+      await _pump(tester,
+          courierJob(subStatus: 'heading_to_pickup', distanceSource: 'road'),
+          deps: deps);
+
+      expect(line(tester).points, const [
+        AppLatLng(30.0444, 31.2357),
+        AppLatLng(30.0500, 31.2100),
+        AppLatLng(30.0600, 31.2200),
+      ]);
+
+      deps.location.lastKnownPosition = position(30.0620, 31.2510);
+      deps.location.notifyListeners();
+      await tester.pump();
+      expect(deps.jobs.routeCalls, ['a1b2c3d4e5f6'],
+          reason: 'a rebuild must not fetch the route again');
+    });
+
+    testWidgets('the remaining distance goes down along the road',
+        (tester) async {
+      final deps = CourierTestDeps();
+      // North 0.01 degrees (1.11 km), then east 0.01 degrees (0.96 km).
+      deps.jobs.routes['a1b2c3d4e5f6'] = const [
+        (latitude: 30.05, longitude: 31.21),
+        (latitude: 30.06, longitude: 31.21),
+        (latitude: 30.06, longitude: 31.22),
+      ];
+      deps.location.lastKnownPosition = position(30.05, 31.21);
+      await _pump(
+          tester, courierJob(subStatus: 'picked_up', distanceSource: 'road'),
+          deps: deps);
+      Future<void> moveTo(double lat, double lng) async {
+        deps.location.lastKnownPosition = position(lat, lng);
+        deps.location.notifyListeners();
+        await tester.pump();
+      }
+
+      expect(find.text('2.1 km left to the drop-off'), findsOneWidget);
+      await moveTo(30.055, 31.21);
+      expect(find.text('1.5 km left to the drop-off'), findsOneWidget);
+      await moveTo(30.06, 31.215);
+      expect(find.text('0.48 km left to the drop-off'), findsOneWidget);
+      expect(deps.jobs.routeCalls, hasLength(1),
+          reason: 'moving must never ask the server for the route again');
+    });
+
+    testWidgets('before the pickup the remaining distance is to the pickup',
+        (tester) async {
+      final deps = CourierTestDeps();
+      deps.location.lastKnownPosition = position(30.0544, 31.2357);
+      await _pump(tester, courierJob(subStatus: 'heading_to_pickup'),
+          deps: deps);
+      expect(find.text('~1.1 km left to the pickup'), findsOneWidget);
+    });
+
+    testWidgets('keeps the straight line when the server has no route',
+        (tester) async {
+      final deps = await _pump(tester,
+          courierJob(subStatus: 'heading_to_pickup', distanceSource: 'road'));
+      expect(deps.jobs.routeCalls, hasLength(1));
+      expect(line(tester).points, straight);
+    });
+
+    testWidgets('no Google key: straight line and no route request',
+        (tester) async {
+      for (final source in ['estimate', null]) {
+        final deps = await _pump(
+            tester, courierJob(subStatus: 'picked_up', distanceSource: source));
+        expect(deps.jobs.routeCalls, isEmpty);
+        expect(line(tester).points, straight);
+      }
     });
 
     testWidgets('live location updates move courier_map_self marker',

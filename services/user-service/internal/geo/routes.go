@@ -15,16 +15,20 @@ const (
 	// wait on Google longer than this before falling back to an estimate.
 	DefaultRoutesTimeout = 2 * time.Second
 
-	// routesFieldMask asks Google for only the two fields pricing and the
-	// customer/courier display need. No polyline, legs, or steps: smaller
-	// response, lower SKU tier, and nothing extra to retain.
-	routesFieldMask = "routes.distanceMeters,routes.duration"
+	// routesFieldMask asks Google for only what pricing and the apps need: the
+	// distance, the duration and the overview line drawn on the map. The line
+	// comes with the same call and stays in the Essentials SKU. No legs or
+	// steps.
+	routesFieldMask = "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline"
 )
 
-// Route is the driving distance and duration returned by Routes API.
+// Route is the driving distance, duration and line returned by Routes API.
 type Route struct {
 	DistanceMeters  int
 	DurationSeconds int
+	// EncodedPolyline is Google's overview line, see DecodePolyline. Empty when
+	// Google sent none.
+	EncodedPolyline string
 }
 
 // DistanceKM returns the route distance in kilometres.
@@ -43,8 +47,9 @@ func (r Route) DurationMinutes() int {
 
 // ComputeRoute asks Google Routes API for the traffic-unaware driving
 // distance and duration between two coordinates. The call is capped by the
-// configured Routes timeout (2 s by default) and is never cached, per the
-// Google Maps Platform Terms of Service.
+// configured Routes timeout (2 s by default) and its response is never cached.
+// Callers may keep the latitude/longitude values of the line, for at most 30
+// days, per the Google Maps Platform Service Specific Terms.
 func (c *Client) ComputeRoute(ctx context.Context, fromLat, fromLng, toLat, toLng float64) (Route, error) {
 	if !c.Available() {
 		return Route{}, ErrUnavailable
@@ -92,6 +97,9 @@ func (c *Client) ComputeRoute(ctx context.Context, fromLat, fromLng, toLat, toLn
 		Routes []struct {
 			DistanceMeters *int   `json:"distanceMeters"`
 			Duration       string `json:"duration"`
+			Polyline       struct {
+				EncodedPolyline string `json:"encodedPolyline"`
+			} `json:"polyline"`
 		} `json:"routes"`
 	}
 
@@ -113,6 +121,7 @@ func (c *Client) ComputeRoute(ctx context.Context, fromLat, fromLng, toLat, toLn
 	return Route{
 		DistanceMeters:  *first.DistanceMeters,
 		DurationSeconds: seconds,
+		EncodedPolyline: first.Polyline.EncodedPolyline,
 	}, nil
 }
 

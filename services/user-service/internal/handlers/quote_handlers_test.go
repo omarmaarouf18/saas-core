@@ -406,14 +406,13 @@ func TestGeoQuoteBooking_E2E_FakeGoogle(t *testing.T) {
 					{"types": []string{"sublocality"}, "longText": "Zamalek"},
 				},
 			})
-		case "/maps/api/geocode/json":
+		case "/v4/geocode/location/30.044400,31.235700":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"status": "OK",
 				"results": []map[string]any{
 					{
-						"formatted_address": "15 Kasr El Nil St, Downtown",
-						"address_components": []map[string]any{
-							{"types": []string{"sublocality"}, "long_name": "Downtown"},
+						"formattedAddress": "15 Kasr El Nil St, Downtown",
+						"addressComponents": []map[string]any{
+							{"types": []string{"sublocality"}, "longText": "Downtown"},
 						},
 					},
 				},

@@ -576,6 +576,8 @@ type CustomerJobResponse struct {
 	DistanceSource           string                  `json:"distance_source,omitempty"`
 	TripPrice                float64                 `json:"trip_price,omitempty"`
 	CourierPhone             string                  `json:"courier_phone,omitempty"`
+	// RoutePoints is set by GET /users/jobs/get?id= only, never in lists.
+	RoutePoints []RoutePoint `json:"route_points,omitempty"`
 }
 
 // NewCustomerJobResponse maps a Job struct to a CustomerJobResponse DTO.
@@ -653,6 +655,8 @@ type EmployeeJobResponse struct {
 	DurationMin              *int                    `json:"duration_min,omitempty"`
 	DistanceSource           string                  `json:"distance_source,omitempty"`
 	TripPrice                float64                 `json:"trip_price,omitempty"`
+	// RoutePoints is set by GET /users/jobs/get?id= only, never in lists.
+	RoutePoints []RoutePoint `json:"route_points,omitempty"`
 }
 
 // NewEmployeeJobResponse maps a Job struct to an EmployeeJobResponse DTO,

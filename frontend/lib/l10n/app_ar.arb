@@ -1263,5 +1263,7 @@
   "acctDeleteFailed": "معرفناش نكمل قفل الحساب. حاول تاني.",
   "courOfferRecipient": "المستلم: {name}",
   "courCancelYourReason": "السبب اللي كتبته: {reason}",
+  "remainingToPickup": "فاضل {km} كم على نقطة الاستلام",
+  "remainingToDropoff": "فاضل {km} كم على نقطة الوصول",
   "courFromPlace": "من {place}"
 }

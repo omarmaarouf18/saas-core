@@ -19,7 +19,7 @@ import (
 
 const (
 	DefaultPlacesBaseURL  = "https://places.googleapis.com"
-	DefaultGeocodeBaseURL = "https://maps.googleapis.com"
+	DefaultGeocodeBaseURL = "https://geocode.googleapis.com"
 	DefaultRoutesBaseURL  = "https://routes.googleapis.com"
 
 	DefaultHTTPTimeout = 5 * time.Second
@@ -301,62 +301,48 @@ func (c *Client) PlaceDetails(ctx context.Context, placeID, session, lang string
 	}, nil
 }
 
-// ReverseGeocode resolves human-readable address text for (lat, lng) via Google Geocoding API
-// with Egypt region bias.
+// ReverseGeocode resolves human-readable address text for (lat, lng) via Google Geocoding API v4
+// with Egypt region bias. v4 is billed like v3, and the free Maps Demo Key supports only v4.
 func (c *Client) ReverseGeocode(ctx context.Context, lat, lng float64, lang string) (ReverseResult, error) {
 	if !c.Available() {
 		return ReverseResult{}, ErrUnavailable
 	}
 
-	normLang := NormalizeLang(lang)
-
 	params := url.Values{}
-	params.Set("latlng", fmt.Sprintf("%.6f,%.6f", lat, lng))
-	params.Set("region", "eg")
-	params.Set("language", normLang)
-	params.Set("key", c.apiKey)
-	endpoint := fmt.Sprintf("%s/maps/api/geocode/json?%s", c.geocodeBaseURL, params.Encode())
+	params.Set("regionCode", "eg")
+	params.Set("languageCode", NormalizeLang(lang))
+	endpoint := fmt.Sprintf("%s/v4/geocode/location/%.6f,%.6f?%s", c.geocodeBaseURL, lat, lng, params.Encode())
+
+	headers := map[string]string{
+		"X-Goog-Api-Key":   c.apiKey,
+		"X-Goog-FieldMask": "results.formattedAddress,results.addressComponents",
+	}
 
 	var resp struct {
-		Status  string `json:"status"`
 		Results []struct {
-			FormattedAddress  string `json:"formatted_address"`
+			FormattedAddress  string `json:"formattedAddress"`
 			AddressComponents []struct {
-				LongName  string   `json:"long_name"`
-				ShortName string   `json:"short_name"`
-				Types     []string `json:"types"`
-			} `json:"address_components"`
+				LongText string   `json:"longText"`
+				Types    []string `json:"types"`
+			} `json:"addressComponents"`
 		} `json:"results"`
 	}
 
-	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, nil, &resp); err != nil {
+	if err := c.doJSON(ctx, http.MethodGet, endpoint, headers, nil, &resp); err != nil {
 		return ReverseResult{}, err
 	}
-
-	switch resp.Status {
-	case "OK":
-		if len(resp.Results) == 0 {
-			return ReverseResult{}, nil
-		}
-		first := resp.Results[0]
-		comps := make([]addressComponent, 0, len(first.AddressComponents))
-		for _, ac := range first.AddressComponents {
-			comps = append(comps, addressComponent{
-				name:  ac.LongName,
-				types: ac.Types,
-			})
-		}
-		return ReverseResult{
-			Address: sanitizeAndCap(first.FormattedAddress, maxAddressRunes),
-			Area:    sanitizeAndCap(extractArea(comps), maxAreaRunes),
-		}, nil
-	case "ZERO_RESULTS":
+	if len(resp.Results) == 0 {
 		return ReverseResult{}, nil
-	case "OVER_QUERY_LIMIT":
-		return ReverseResult{}, ErrRateLimited
-	default:
-		return ReverseResult{}, fmt.Errorf("%w: geocode status %s", ErrUpstreamError, resp.Status)
 	}
+	first := resp.Results[0]
+	comps := make([]addressComponent, 0, len(first.AddressComponents))
+	for _, ac := range first.AddressComponents {
+		comps = append(comps, addressComponent{name: ac.LongText, types: ac.Types})
+	}
+	return ReverseResult{
+		Address: sanitizeAndCap(first.FormattedAddress, maxAddressRunes),
+		Area:    sanitizeAndCap(extractArea(comps), maxAreaRunes),
+	}, nil
 }
 
 // doJSON performs an HTTP request with optional JSON body, checks status codes,
