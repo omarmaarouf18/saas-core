@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/enum_labels.dart';
 import '../../l10n/l10n.dart';
 import '../../models/job.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/employee_location_provider.dart';
 import '../../ui/qd_ui.dart';
 import '../customer/customer_format.dart' show formatWhen;
@@ -171,13 +172,18 @@ class _AvailabilityCard extends StatelessWidget {
 }
 
 /// Location permission denied or location turned off: the old banner with
-/// the app settings button.
+/// the app settings button. One problem at a time: while the documents need
+/// the courier ([CourierKyeBanner]), no order can come anyway.
 class _PermissionBanner extends StatelessWidget {
   const _PermissionBanner();
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final kye = kyeStateOf(context.watch<AuthProvider>().user);
+    if (kye == KyeState.missing || kye == KyeState.rejected) {
+      return const SizedBox.shrink();
+    }
     final status = context.watch<CourierController>().location.status;
     if (status != LocationSharingStatus.permissionDenied &&
         status != LocationSharingStatus.serviceDisabled) {

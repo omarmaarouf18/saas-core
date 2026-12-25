@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/courier/courier_shell.dart';
 import 'package:frontend/models/user_profile.dart';
 
+import '../../helpers/app_lifecycle.dart';
 import 'courier_harness.dart';
 
 Future<void> _pumpShell(WidgetTester tester, CourierTestDeps deps,
@@ -256,5 +258,33 @@ void main() {
       expect(deps.auth.profileCalls, 1);
       expect(find.byKey(const Key('courier_shell')), findsOneWidget);
     });
+  });
+
+  testWidgets('coming back to the app refreshes the jobs', (tester) async {
+    final deps = CourierTestDeps();
+    await _pumpShell(tester, deps);
+    await coverApp(tester);
+    expect(deps.jobs.fetchCalls, 1);
+    await leaveAndReturn(tester);
+    await tester.pumpAndSettle();
+    expect(deps.jobs.fetchCalls, 2);
+  });
+
+  testWidgets('a new alert vibrates three times', (tester) async {
+    final buzzes = <Object?>[];
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') buzzes.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    final deps = CourierTestDeps();
+    await _pumpShell(tester, deps);
+    expect(buzzes, isEmpty);
+    deps.notifications.push(notification('n1'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(buzzes, hasLength(3));
   });
 }
