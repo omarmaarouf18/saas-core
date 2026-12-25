@@ -2936,8 +2936,10 @@ const ConsoleClientIPHeader = reviewerauth.ConsoleClientIPHeader
 // on a request that presents the valid X-Internal-Token (the console, or the
 // gateway's reviewer version handler, which both sit on saas-net) and whose
 // value parses as an IP. Everything else keys on RemoteAddr.
-func (a *Auth) getReviewerClientIP(r *http.Request) string {
-	if reviewerauth.HasInternalToken(r, a.internalServiceToken) {
+//
+// A verified mTLS certificate named in certCallers is trusted the same way.
+func (a *Auth) getReviewerClientIP(r *http.Request, certCallers ...string) string {
+	if reviewerauth.HasInternalToken(r, a.internalServiceToken) || tlsutil.PeerIs(r, certCallers...) {
 		if ip := cleanIP(strings.TrimSpace(r.Header.Get(ConsoleClientIPHeader))); ip != "" && net.ParseIP(ip) != nil {
 			return ip
 		}
@@ -2992,6 +2994,11 @@ func (a *Auth) authenticateReviewer(r *http.Request) (*models.Reviewer, error) {
 // as the internal network context. Only GET /auth/reviewer/verify passes a
 // name (the weft chat service, which holds no internal token), so the
 // reviewer write endpoints still require the token.
+//
+// Such a caller relays tokens from public routes, where anyone can send
+// made-up ones. Its failures are therefore counted per end client, apart from
+// the console's keys, and never toward the global ceiling: otherwise a few
+// strangers could lock every reviewer out of the whole platform.
 func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) (*models.Reviewer, error) {
 	// FLAGGED: Operationally, KYB/KYE reviews could be performed by internal staff via an internal network
 	// or remote staff over HTTPS. As it is unclear whether remote access is required without the internal token,
@@ -2999,8 +3006,8 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	// and the reviewer token (X-Reviewer-Token).
 
 	// 1. Verify X-Internal-Token header
-	tokenOK := reviewerauth.HasInternalToken(r, a.internalServiceToken)
-	if !tokenOK && !tlsutil.PeerIs(r, certCallers...) {
+	relayed := tlsutil.PeerIs(r, certCallers...)
+	if !relayed && !reviewerauth.HasInternalToken(r, a.internalServiceToken) {
 		return nil, errors.New("unauthorized internal token")
 	}
 
@@ -3009,8 +3016,23 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 		return nil, &ReviewerRateLimitError{Remaining: remaining}
 	}
 
-	// 3. Extract forwarded client IP (trusted because X-Internal-Token is valid)
-	clientIP := a.getReviewerClientIP(r)
+	// 3. Extract the forwarded client IP (trusted because step 1 passed)
+	clientIP := a.getReviewerClientIP(r, certCallers...)
+	if relayed {
+		clientIP = "chat:" + clientIP
+	}
+	// recordFailure counts a refused attempt against keys and returns the
+	// longest lockout it caused, 0 when none.
+	recordFailure := func(keys ...string) time.Duration {
+		var longest time.Duration
+		for _, key := range keys {
+			longest = max(longest, a.limiter.RecordReviewerFailure(key))
+		}
+		if !relayed {
+			longest = max(longest, a.limiter.RecordReviewerGlobalFailure())
+		}
+		return longest
+	}
 
 	// Check if client IP is currently locked out
 	if locked, remaining := a.limiter.IsReviewerLocked(clientIP); locked {
@@ -3020,13 +3042,7 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	// 4. Verify X-Reviewer-Token header
 	reviewerToken := r.Header.Get("X-Reviewer-Token")
 	if reviewerToken == "" {
-		lockoutIP := a.limiter.RecordReviewerFailure(clientIP)
-		lockoutGlobal := a.limiter.RecordReviewerGlobalFailure()
-		remaining := lockoutIP
-		if lockoutGlobal > remaining {
-			remaining = lockoutGlobal
-		}
-		if remaining > 0 {
+		if remaining := recordFailure(clientIP); remaining > 0 {
 			return nil, &ReviewerRateLimitError{Remaining: remaining}
 		}
 		return nil, errors.New("missing reviewer token")
@@ -3041,17 +3057,7 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	ctx := r.Context()
 	rev, err := a.store.GetReviewerByToken(ctx, reviewerToken)
 	if err != nil {
-		lockoutIP := a.limiter.RecordReviewerFailure(clientIP)
-		lockoutTok := a.limiter.RecordReviewerFailure(tokenPrefixKey)
-		lockoutGlobal := a.limiter.RecordReviewerGlobalFailure()
-		remaining := lockoutIP
-		if lockoutTok > remaining {
-			remaining = lockoutTok
-		}
-		if lockoutGlobal > remaining {
-			remaining = lockoutGlobal
-		}
-		if remaining > 0 {
+		if remaining := recordFailure(clientIP, tokenPrefixKey); remaining > 0 {
 			return nil, &ReviewerRateLimitError{Remaining: remaining}
 		}
 		return nil, errors.New("invalid reviewer token")
@@ -3062,17 +3068,7 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	// at-rest hashing migration, so the presented RAW token must be hashed
 	// before comparison; legacy plaintext rows compare directly.
 	if !store.MatchesStoredReviewerCredential(rev.Token, reviewerToken) {
-		lockoutIP := a.limiter.RecordReviewerFailure(clientIP)
-		lockoutTok := a.limiter.RecordReviewerFailure(tokenPrefixKey)
-		lockoutGlobal := a.limiter.RecordReviewerGlobalFailure()
-		remaining := lockoutIP
-		if lockoutTok > remaining {
-			remaining = lockoutTok
-		}
-		if lockoutGlobal > remaining {
-			remaining = lockoutGlobal
-		}
-		if remaining > 0 {
+		if remaining := recordFailure(clientIP, tokenPrefixKey); remaining > 0 {
 			return nil, &ReviewerRateLimitError{Remaining: remaining}
 		}
 		return nil, errors.New("invalid reviewer token")
