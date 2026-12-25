@@ -34,6 +34,11 @@ class NotificationsProvider extends ChangeNotifier {
   /// The token the current stream was opened with.
   String? _streamToken;
 
+  /// How long to wait before offering a refused token again, see
+  /// [_reopenAfterRefusal].
+  final Duration _refusedRetryDelay;
+  Timer? _refusedRetryTimer;
+
   bool _isLoadingHistory = false;
   bool _isLoadingMore = false;
   bool _hasMore = false;
@@ -74,7 +79,9 @@ class NotificationsProvider extends ChangeNotifier {
       required String url,
       required Map<String, String> header,
     })? sseStreamSource,
-  }) : _sseStreamSource = sseStreamSource ?? openSseStream;
+    Duration refusedRetryDelay = const Duration(seconds: 60),
+  })  : _sseStreamSource = sseStreamSource ?? openSseStream,
+        _refusedRetryDelay = refusedRetryDelay;
 
   void initSse(String token) {
     // Teardown already happened (post-dispose re-init from a stale
@@ -99,6 +106,7 @@ class NotificationsProvider extends ChangeNotifier {
       // ever close. Any stale subscription is cancelled BEFORE a new one is
       // created, so at most one underlying connection is ever held.
       _sseSubscription?.cancel();
+      _refusedRetryTimer?.cancel();
 
       _streamToken = token;
 
@@ -152,7 +160,7 @@ class NotificationsProvider extends ChangeNotifier {
           debugPrint('SSE stream error: $e');
           _isConnected = false;
           if (e is ApiClientException) {
-            unawaited(_reopenWithCurrentToken(token));
+            unawaited(_reopenAfterRefusal(token));
             return;
           }
           _error = friendlyErrorMessage(e);
@@ -172,19 +180,25 @@ class NotificationsProvider extends ChangeNotifier {
 
   /// The server refused the stream's token. The stream can outlive its token:
   /// the app may already hold a newer one, or the history request below
-  /// refreshes it (or signs the user out). Opens the stream again only with a
-  /// token other than the refused one.
-  Future<void> _reopenWithCurrentToken(String refused) async {
+  /// refreshes it (or signs the user out). A newer token is used at once.
+  ///
+  /// The same token is offered again after [_refusedRetryDelay]: the server
+  /// also answers 403 to a valid token while it cannot check it, for example
+  /// during a Redis outage. Signing out stops this.
+  Future<void> _reopenAfterRefusal(String refused) async {
     await fetchHistory();
+    if (_disposed || _streamToken != refused) return;
     final current = apiClient.currentToken;
-    if (_disposed ||
-        _streamToken != refused ||
-        current == null ||
-        current.isEmpty ||
-        current == refused) {
+    if (current == null || current.isEmpty) return;
+    if (current != refused) {
+      initSse(current);
       return;
     }
-    initSse(current);
+    _refusedRetryTimer?.cancel();
+    _refusedRetryTimer = Timer(_refusedRetryDelay, () {
+      final token = apiClient.currentToken;
+      if (token != null && token.isNotEmpty) initSse(token);
+    });
   }
 
   void unsubscribe() {
@@ -197,6 +211,7 @@ class NotificationsProvider extends ChangeNotifier {
     // subscription first so no late events can arrive afterwards.
     _sseSubscription?.cancel();
     _sseSubscription = null;
+    _refusedRetryTimer?.cancel();
     _isConnected = false;
     _lastEventId = null;
     _streamToken = null;
@@ -206,6 +221,7 @@ class NotificationsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _refusedRetryTimer?.cancel();
     _sseSubscription?.cancel();
     _sseSubscription = null;
     _kycRejectionController.close();

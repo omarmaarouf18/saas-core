@@ -19,8 +19,8 @@ import 'api_client.dart';
 /// Whatever ends the connection, it is opened again after [firstRetry], and
 /// the wait doubles up to [maxRetry] until an event arrives. [header] is read
 /// again for every attempt, so the caller can update `Last-Event-ID` in it.
-/// Interruptions are not reported. The one exception is 401 or 403: repeating
-/// the same token cannot help, so the stream ends with an
+/// Interruptions are not reported. The one exception is 401 or 403: the token
+/// may need replacing, which is the caller's to do, so the stream ends with an
 /// [ApiClientException] carrying that status.
 Stream<SSEModel> openSseStream({
   required SSERequestType method,

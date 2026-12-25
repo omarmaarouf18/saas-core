@@ -82,19 +82,59 @@ void main() {
     expect(provider.error, isNull);
   });
 
-  test('a refused token that is still the current one is not repeated',
-      () async {
-    final source = _FakeSource();
-    final api = _RefreshingApiClient();
-    final provider = NotificationsProvider(api, sseStreamSource: source.call);
-    await _signIn(provider, api, source);
+  // The server also refuses a valid token while it cannot check it.
+  group('a refused token that is still the current one', () {
+    const delay = Duration(seconds: 60);
 
-    source.controllers.last
-        .addError(ApiClientException('refused', statusCode: 403));
-    await pumpEventQueue();
+    testWidgets('is offered again after the delay, until it works',
+        (tester) async {
+      final source = _FakeSource();
+      final api = _RefreshingApiClient();
+      final provider = NotificationsProvider(api,
+          sseStreamSource: source.call, refusedRetryDelay: delay);
+      await _signIn(provider, api, source, settle: tester.pump);
 
-    expect(source.urls, hasLength(1));
-    expect(provider.isConnected, isFalse);
+      for (var refusals = 1; refusals <= 2; refusals++) {
+        source.controllers.last
+            .addError(ApiClientException('refused', statusCode: 403));
+        await tester.pump(delay - const Duration(seconds: 1));
+        expect(source.urls, hasLength(refusals));
+        expect(provider.isConnected, isFalse);
+
+        await tester.pump(const Duration(seconds: 1));
+        expect(source.urls, hasLength(refusals + 1));
+        expect(source.urls.last, endsWith('token=old-token'));
+        expect(source.headers.last['Last-Event-ID'], '100');
+      }
+
+      source.controllers.last
+          .add(SSEModel(event: 'connected', id: '', data: '{}'));
+      await tester.pump(delay * 2);
+      expect(source.urls, hasLength(3));
+      expect(provider.isConnected, isTrue);
+      provider.dispose();
+    });
+
+    for (final (name, stop) in [
+      ('signing out', (NotificationsProvider p) => p.unsubscribe()),
+      ('disposing', (NotificationsProvider p) => p.dispose()),
+    ]) {
+      testWidgets('is not offered again after $name', (tester) async {
+        final source = _FakeSource();
+        final api = _RefreshingApiClient();
+        final provider = NotificationsProvider(api,
+            sseStreamSource: source.call, refusedRetryDelay: delay);
+        await _signIn(provider, api, source, settle: tester.pump);
+
+        source.controllers.last
+            .addError(ApiClientException('refused', statusCode: 403));
+        await tester.pump(const Duration(seconds: 1));
+        stop(provider);
+        await tester.pump(delay * 2);
+
+        expect(source.urls, hasLength(1));
+      });
+    }
   });
 
   test('signing out while the token is being replaced opens nothing', () async {
@@ -114,12 +154,13 @@ void main() {
 }
 
 Future<void> _signIn(
-    NotificationsProvider provider, ApiClient api, _FakeSource source) async {
+    NotificationsProvider provider, ApiClient api, _FakeSource source,
+    {Future<void> Function() settle = pumpEventQueue}) async {
   api.setToken('old-token');
   provider.initSse('old-token');
   source.controllers.last
       .add(SSEModel(event: 'connected', id: '100', data: '{}'));
-  await pumpEventQueue();
+  await settle();
 }
 
 /// An API whose history request replaces the token, like the 401 refresh.

@@ -15,12 +15,13 @@
 ## Decisions taken
 - The package has no hook for any of these, so `openSseStream` (`frontend/lib/core/sse_stream.dart`) replaces `SSEClient.subscribeToSSE` behind the provider's existing `sseStreamSource` seam. It reconnects whatever ended the connection, waiting 5 s and doubling up to 60 s until an event arrives, and stops when the subscription is cancelled.
 - `Last-Event-ID` (SSE-REPLAY) works as before: the header map is read again for each attempt.
-- 401 and 403 are not retried with the same token. The provider asks for the history, which refreshes an expired token or signs the user out, and opens the stream again only if the app then holds another token.
+- 401 and 403 end the stream. The provider asks for the history, which refreshes an expired token or signs the user out, and opens the stream at once if the app then holds another token. If the token is unchanged, it is offered again every 60 s until sign-out: notification-service also answers 403 to a valid token while it cannot check it (the denylist check fails closed when Redis is unreachable).
 - Interruptions stay silent in the UI, as before.
 - `flutter_client_sse` stays in `pubspec.yaml`, for its `SSEModel` and request-type enum only: `pubspec` is a hot path. Removing it can be a later cleanup.
 
 ## Changes per commit (message only — NO SHAs)
 1. `fix(SSE-RECONNECT): reconnect the notification stream however it ends`
+2. `fix(SSE-RECONNECT): keep trying after a refused token that is still valid`
 
 ## Verification
 - `make check`: PASS before the commit (`govulncheck`, where it runs, reads the public bucket of the same database, as in SEC-WEFT-BACKPORT).
