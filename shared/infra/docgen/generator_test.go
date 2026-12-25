@@ -164,3 +164,17 @@ func TestGenerateMarkdownTable(t *testing.T) {
 		t.Errorf("GenerateMarkdownTable missing expected row for GET /users/profile. Got:\n%s", tbl)
 	}
 }
+
+// TestNoTODOCells enforces the standing rule "never leave a TODO": every
+// registered route needs an entry in KnownEndpoints (issue #11).
+func TestNoTODOCells(t *testing.T) {
+	endpoints, err := GenerateEndpointsList(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatalf("failed to generate endpoints list: %v", err)
+	}
+	for _, ep := range endpoints {
+		if strings.Contains(ep.Permissions+ep.Function+ep.Targets, "TODO") {
+			t.Errorf("%s %s (%s, handler %s) has a TODO cell in docs/APPLICATION_MAP.md: add it to KnownEndpoints in shared/infra/docgen/generator.go and run 'make docs'", ep.Method, ep.Path, ep.Service, ep.HandlerName)
+		}
+	}
+}

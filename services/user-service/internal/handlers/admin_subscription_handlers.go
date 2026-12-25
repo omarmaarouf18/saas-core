@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/project/shared/infra/handlerutil"
@@ -31,19 +30,7 @@ func (u *UserService) AdminListSubscriptions(w http.ResponseWriter, r *http.Requ
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	search := strings.TrimSpace(r.URL.Query().Get("search"))
 
-	page := int64(1)
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.ParseInt(pStr, 10, 64); err == nil && p > 0 {
-			page = p
-		}
-	}
-
-	limit := int64(20)
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.ParseInt(lStr, 10, 64); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
+	page, limit := handlerutil.ParsePaginationParams(r, 20, 100)
 
 	subs, total, err := u.store.ListSubscriptions(ctx, status, search, page, limit)
 	if err != nil {
@@ -76,19 +63,7 @@ func (u *UserService) AdminSubscriptionQueue(w http.ResponseWriter, r *http.Requ
 	}
 
 	ctx := r.Context()
-	page := int64(1)
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.ParseInt(pStr, 10, 64); err == nil && p > 0 {
-			page = p
-		}
-	}
-
-	limit := int64(20)
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.ParseInt(lStr, 10, 64); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
+	page, limit := handlerutil.ParsePaginationParams(r, 20, 100)
 
 	subs, total, err := u.store.ListSubscriptionQueue(ctx, page, limit)
 	if err != nil {

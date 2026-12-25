@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"log"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +17,7 @@ import (
 	"github.com/project/notification-service/internal/store"
 	"github.com/project/shared/infra/handlerutil"
 	"github.com/project/shared/infra/ratelimit"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // Allowed in-app deep link patterns (orders, plans, verification, tickets)
@@ -63,53 +62,18 @@ func validateDeepLink(link string) bool {
 		validVerifyDeepLinkRegex.MatchString(link)
 }
 
-type ReviewerIdentity struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-func (n *Notification) authenticateReviewer(r *http.Request) (*ReviewerIdentity, error) {
-	internalToken := r.Header.Get("X-Internal-Token")
-	if n.internalServiceToken == "" || subtle.ConstantTimeCompare([]byte(internalToken), []byte(n.internalServiceToken)) != 1 {
-		return nil, errors.New("unauthorized internal token")
-	}
-
-	reviewerToken := r.Header.Get("X-Reviewer-Token")
-	if reviewerToken == "" {
-		return nil, errors.New("missing reviewer token")
-	}
-
-	verifyURL := fmt.Sprintf("%s/auth/reviewer/verify", n.authServiceURL)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, verifyURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create verify request: %w", err)
-	}
-	req.Header.Set("X-Internal-Token", n.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewerToken)
-
+// authenticateReviewer validates X-Internal-Token and a reviewer token
+// verified by auth-service (ADR-0021/ADR-0023).
+func (n *Notification) authenticateReviewer(r *http.Request) (*reviewerauth.Identity, error) {
 	client := n.httpClient
 	if client == nil {
 		client = http.DefaultClient
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to reach auth service: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, errors.New("invalid reviewer credentials")
-	}
-
-	var identity ReviewerIdentity
-	if err := json.NewDecoder(resp.Body).Decode(&identity); err != nil {
-		return nil, fmt.Errorf("failed to decode reviewer identity: %w", err)
-	}
-	if identity.ID == "" {
-		return nil, errors.New("empty reviewer id returned")
-	}
-
-	return &identity, nil
+	return reviewerauth.Verifier{
+		AuthServiceURL: n.authServiceURL,
+		InternalToken:  n.internalServiceToken,
+		Client:         client,
+	}.Authenticate(r)
 }
 
 type TextBilingual struct {
@@ -489,21 +453,8 @@ func (n *Notification) AdminListNotificationSends(w http.ResponseWriter, r *http
 		return
 	}
 
-	page := 1
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
-			page = p
-		}
-	}
-	limit := 20
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.Atoi(lStr); err == nil && l > 0 {
-			limit = l
-			if limit > 100 {
-				limit = 100
-			}
-		}
-	}
+	page64, limit64 := handlerutil.ParsePaginationParamsClamped(r, 20, 100)
+	page, limit := int(page64), int(limit64)
 
 	if !storeUsable(n.store) {
 		writeJSON(w, http.StatusOK, map[string]any{"sends": []any{}, "total": 0, "page": page, "limit": limit})

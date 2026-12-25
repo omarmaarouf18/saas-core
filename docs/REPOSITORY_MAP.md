@@ -46,7 +46,7 @@ flowchart TD
         RELEASE_APK["GitHub Releases\n(app-release-<sha>.apk)"]
     end
 
-    subgraph WebRepo["Marketing Website Repo: omarmaarouf18/logiclinc"]
+    subgraph WebRepo["Marketing Website Repo: omarmaarouf18/logiclink"]
         VERCEL["Vercel Hosted Web App\n(logiclinkeg.tech)"]
         APP_RELEASE_JSON["app-release.json\n(Live download link metadata)"]
     end
@@ -66,7 +66,7 @@ flowchart TD
     WF_SYNC -->|"Force-pushes subtree via MOBILE_REPO_PAT"| MobileRepo
     MobileRepo -->|"Compiles APK"| WF_APK
     WF_APK -->|"Publishes Release"| RELEASE_APK
-    WF_APK -->|"Updates app-release.json via LOGICLINC_REPO_PAT"| WebRepo
+    WF_APK -->|"Updates app-release.json via GitHub App token"| WebRepo
 
     DeployRepo -->|"Operator git pull && docker compose pull"| TargetVM
     GHCR -->|"Pulls images"| TargetVM
@@ -84,7 +84,7 @@ The cross-repository push pipelines rely on GitHub App `quick-delivery-automatio
 | **`APP_PRIVATE_KEY`** | `omarmaarouf18/saas-core`<br>`omarmaarouf18/quick-delivery-mobile` | `build-and-publish`, `sync-mobile-frontend`, `build-apk` | All target repos | RSA signing key | **Active** |
 | **`DEPLOY_REPO_PAT`** | `omarmaarouf18/saas-core` | None | `saas-core-deploy` | `Contents: Read and write` | **Decommissioned & Revoked** |
 | **`MOBILE_REPO_PAT`** | `omarmaarouf18/saas-core` | None | `quick-delivery-mobile` | `Contents: Read and write`, `Workflows: Read and write` | **Decommissioned & Revoked** |
-| **`LOGICLINC_REPO_PAT`** | `omarmaarouf18/quick-delivery-mobile` | None | `logiclinc` | `Contents: Read and write` | **Decommissioned & Revoked** |
+| **`LOGICLINC_REPO_PAT`** | `omarmaarouf18/quick-delivery-mobile` | None | `logiclink` | `Contents: Read and write` | **Decommissioned & Revoked** |
 
 ---
 

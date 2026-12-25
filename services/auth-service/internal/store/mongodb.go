@@ -36,6 +36,7 @@ type MongoDB struct {
 	reviewers           *mongo.Collection
 	pendingSignups      *mongo.Collection
 	pendingEmailChanges *mongo.Collection
+	restoreKeys         *mongo.Collection
 	cipher              *otpcrypto.Cipher // AES-256-GCM for OTP encryption at rest
 }
 
@@ -64,6 +65,7 @@ func NewMongoDB(ctx context.Context, uri, dbName string, otpCipher *otpcrypto.Ci
 		reviewers:           db.Collection("reviewers"),
 		pendingSignups:      db.Collection("pending_signups"),
 		pendingEmailChanges: db.Collection("pending_email_changes"),
+		restoreKeys:         db.Collection("restore_keys"),
 		cipher:              otpCipher,
 	}
 
@@ -71,6 +73,10 @@ func NewMongoDB(ctx context.Context, uri, dbName string, otpCipher *otpcrypto.Ci
 		return nil, fmt.Errorf("store: failed to create indexes: %w", err)
 	}
 	if err := s.ensureAdminAuditIndexes(ctx); err != nil {
+		return nil, err
+	}
+
+	if err := s.ensureRestoreKeyIndexes(ctx); err != nil {
 		return nil, err
 	}
 

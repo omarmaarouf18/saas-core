@@ -25,12 +25,14 @@ import (
 	"github.com/project/auth-service/internal/config"
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/otp"
+	"github.com/project/auth-service/internal/restorekey"
 	"github.com/project/auth-service/internal/storage"
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/shared/infra/handlerutil"
 	"github.com/project/shared/infra/jwtutil"
 	"github.com/project/shared/infra/passwordpolicy"
 	"github.com/project/shared/infra/resilience"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/shared/infra/tlsutil"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -114,6 +116,9 @@ type Auth struct {
 	// available, so the endpoint can answer "unavailable" instead of
 	// dereferencing a nil store.
 	deviceTokenStore DeviceTokenUnregisterStore
+	redis            *redis.Client
+	// restoreKeys checks Android restore keys; an empty RPID means off.
+	restoreKeys restorekey.Verifier
 }
 
 // NewAuth creates a new Auth handler group.
@@ -169,6 +174,8 @@ func NewAuth(s *store.MongoDB, dispatcher otp.OTPDispatcher, cfg *config.Config,
 		auditClient:          &http.Client{Transport: client.Transport, Timeout: adminAuditSourceTimeout},
 		eraseClient:          &http.Client{Transport: client.Transport, Timeout: accountEraseCallTimeout},
 		deviceTokenStore:     deviceTokenStore,
+		redis:                rdb,
+		restoreKeys:          restorekey.Verifier{RPID: cfg.RestoreKeyRPID, Origins: cfg.RestoreKeyOrigins},
 	}
 }
 
@@ -184,6 +191,10 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/reset-password/verify-code", a.VerifyResetCode)
 	mux.HandleFunc("/auth/reset-password", a.ResetPassword)
 	mux.HandleFunc("/auth/refresh", a.Refresh)
+	mux.HandleFunc("/auth/restore-key/register/options", a.RestoreKeyRegisterOptions)
+	mux.HandleFunc("/auth/restore-key/register", a.RegisterRestoreKey)
+	mux.HandleFunc("/auth/restore-key/login/options", a.RestoreKeyLoginOptions)
+	mux.HandleFunc("/auth/restore-key/login", a.LoginWithRestoreKey)
 	mux.HandleFunc("/auth/employee/toggle", a.ToggleEmployee)
 	mux.HandleFunc("/auth/employee/action", a.SimulateEmployeeAction)
 	mux.HandleFunc("/auth/audit-log", a.GetAuditLog)
@@ -1011,7 +1022,7 @@ func (a *Auth) ToggleEmployee(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		if err := jwtutil.RevokeAllUserTokens(emp.ID); err != nil {
+		if err := a.revokeUserAccess(ctx, emp.ID); err != nil {
 			log.Printf("[AUTH ERROR] ToggleEmployee failed to revoke sessions for employee %s: %v", emp.ID, err)
 			handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "failed to freeze employee account, please retry", err)
 			return
@@ -2574,21 +2585,8 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 	role := r.URL.Query().Get("role")
 	status := r.URL.Query().Get("status")
 
-	page := 1
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
-			page = p
-		}
-	}
-	limit := 20
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.Atoi(lStr); err == nil && l > 0 {
-			limit = l
-			if limit > 100 {
-				limit = 100
-			}
-		}
-	}
+	page64, limit64 := handlerutil.ParsePaginationParamsClamped(r, 20, 100)
+	page, limit := int(page64), int(limit64)
 
 	ctx := r.Context()
 	users, total, err := a.store.ListAccounts(ctx, search, role, status, page, limit)
@@ -2708,7 +2706,7 @@ func (a *Auth) SuspendAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, id := range revokeIDs {
-		if err := jwtutil.RevokeAllUserTokens(id); err != nil {
+		if err := a.revokeUserAccess(ctx, id); err != nil {
 			shipSecurityEvent(ctx, "ACCOUNT_SUSPEND_REVOKE_FAILED", "auth-service", reviewer.ID, targetUserID, fmt.Sprintf("suspension aborted: session revocation failed for user %s, account not suspended", id), handlerutil.GetClientIP(r))
 			handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "account suspension temporarily unavailable, please retry", err)
 			return
@@ -2929,7 +2927,7 @@ func hashTokenPrefix(token string) string {
 // ConsoleClientIPHeader carries the reviewer's browser IP from the
 // kyc-reviewer-console (or the gateway's reviewer version handler) to
 // auth-service, for the per-IP reviewer rate limit.
-const ConsoleClientIPHeader = "X-Console-Client-IP"
+const ConsoleClientIPHeader = reviewerauth.ConsoleClientIPHeader
 
 // getReviewerClientIP returns the key for the per-IP reviewer rate limit.
 // X-Forwarded-For and X-Real-IP are never trusted here: every hop can append
@@ -2939,8 +2937,7 @@ const ConsoleClientIPHeader = "X-Console-Client-IP"
 // gateway's reviewer version handler, which both sit on saas-net) and whose
 // value parses as an IP. Everything else keys on RemoteAddr.
 func (a *Auth) getReviewerClientIP(r *http.Request) string {
-	internalToken := r.Header.Get("X-Internal-Token")
-	if a.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(internalToken), []byte(a.internalServiceToken)) == 1 {
+	if reviewerauth.HasInternalToken(r, a.internalServiceToken) {
 		if ip := cleanIP(strings.TrimSpace(r.Header.Get(ConsoleClientIPHeader))); ip != "" && net.ParseIP(ip) != nil {
 			return ip
 		}
@@ -3002,11 +2999,7 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	// and the reviewer token (X-Reviewer-Token).
 
 	// 1. Verify X-Internal-Token header
-	internalToken := r.Header.Get("X-Internal-Token")
-	// Empty-secret precondition mirrors GetUser: ConstantTimeCompare on two
-	// empty byte slices returns 1, which would authenticate any caller if the
-	// configured token were ever empty.
-	tokenOK := a.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(internalToken), []byte(a.internalServiceToken)) == 1
+	tokenOK := reviewerauth.HasInternalToken(r, a.internalServiceToken)
 	if !tokenOK && !tlsutil.PeerIs(r, certCallers...) {
 		return nil, errors.New("unauthorized internal token")
 	}
@@ -3112,7 +3105,12 @@ func (a *Auth) VerifyReviewer(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Logout ends the session of the token.
+//
 // POST /auth/logout
+// Accepts, optionally: { "restore_credential_id": "..." }, the restore key of
+// this device, which is deleted too. When that fails nothing is revoked, so
+// the app can call again.
 func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "use POST"})
@@ -3125,6 +3123,27 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreKeyBodyBytes)
+	var req struct {
+		RestoreCredentialID string `json:"restore_credential_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		handlerutil.WriteSafeError(w, r, http.StatusBadRequest, handlerutil.ErrCodeInvalidJSON, "invalid request body", err)
+		return
+	}
+	if req.RestoreCredentialID != "" {
+		// An expired token may still log out, as in RevokeToken.
+		claims, err := jwtutil.ValidateToken(tokenStr)
+		if err != nil && !errors.Is(err, jwtutil.ErrExpiredToken) {
+			handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "logout failed", err)
+			return
+		}
+		if err := a.store.DeleteRestoreKey(r.Context(), claims.UserID, req.RestoreCredentialID); err != nil {
+			writeRestoreUnavailable(w, r, err)
+			return
+		}
+	}
 
 	err := jwtutil.RevokeToken(tokenStr)
 	if err != nil {
@@ -3553,7 +3572,7 @@ func (a *Auth) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	// with the old sessions still alive, which is what this guards against.
 	// If revocation succeeds but the update below fails, the user is merely
 	// logged out with the old password intact (fail closed).
-	if err := jwtutil.RevokeAllUserTokens(user.ID); err != nil {
+	if err := a.revokeUserAccess(ctx, user.ID); err != nil {
 		shipSecurityEvent(ctx, "PASSWORD_RESET_REVOKE_FAILED", "auth-service", user.ID, user.TenantID, "password reset aborted: session revocation failed, password unchanged", clientIP)
 		handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "password reset temporarily unavailable, please retry", err)
 		return
@@ -4078,7 +4097,7 @@ func (a *Auth) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 	// fails the change fails closed: the email is NOT changed and the pending
 	// change (already consumed above) is put back best effort, so the holder
 	// can retry the same code once Redis is back.
-	if err := jwtutil.RevokeAllUserTokens(user.ID); err != nil {
+	if err := a.revokeUserAccess(ctx, user.ID); err != nil {
 		detail := "email change aborted: session revocation failed, email unchanged"
 		if restoreErr := a.store.SetPendingEmailChange(ctx, user.ID, pending, req.OTP); restoreErr != nil {
 			detail += "; pending change could not be restored, user must request a new code"

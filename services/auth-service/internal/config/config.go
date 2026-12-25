@@ -2,9 +2,11 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
+	"github.com/project/auth-service/internal/restorekey"
 	"github.com/project/shared/infra/jwtutil"
 )
 
@@ -36,6 +38,10 @@ type Config struct {
 	GatewayInternalURL string
 	ResendAPIKey       string
 	ResendFromEmail    string
+	// RestoreKeyRPID and RestoreKeyOrigins turn on Android restore keys
+	// (issue #63). Both empty: the endpoints answer 503.
+	RestoreKeyRPID    string
+	RestoreKeyOrigins []string
 }
 
 // devDocumentEncryptionKey is the DOCUMENT_ENCRYPTION_KEY published in
@@ -176,6 +182,11 @@ func Load() (*Config, error) {
 		return nil, errors.New("config: RESEND_FROM_EMAIL is required when RESEND_API_KEY is set")
 	}
 
+	restoreRPID, restoreOrigins, err := loadRestoreKeys()
+	if err != nil {
+		return nil, err
+	}
+
 	// A5: production-shaped config must never run with isLocal. CloudWatch
 	// shipping is wired only in the production compose file (staging and
 	// local dev never set CLOUDWATCH_LOG_GROUP), so APP_ENV=local together
@@ -213,5 +224,30 @@ func Load() (*Config, error) {
 		GatewayInternalURL:     gatewayInternalURL,
 		ResendAPIKey:           resendAPIKey,
 		ResendFromEmail:        resendFromEmail,
+		RestoreKeyRPID:         restoreRPID,
+		RestoreKeyOrigins:      restoreOrigins,
 	}, nil
+}
+
+// loadRestoreKeys reads RESTORE_KEY_RP_ID (a domain we own, which can never
+// change: existing keys are tied to it) and RESTORE_KEY_ORIGINS (the signing
+// certificates of our apps, comma-separated).
+func loadRestoreKeys() (rpID string, origins []string, err error) {
+	rpID = strings.TrimSpace(os.Getenv("RESTORE_KEY_RP_ID"))
+	for _, o := range strings.Split(os.Getenv("RESTORE_KEY_ORIGINS"), ",") {
+		if o = strings.TrimSpace(o); o == "" {
+			continue
+		}
+		if err := restorekey.ParseOrigin(o); err != nil {
+			return "", nil, fmt.Errorf("config: RESTORE_KEY_ORIGINS: %q: %w", o, err)
+		}
+		origins = append(origins, o)
+	}
+	if (rpID == "") != (len(origins) == 0) {
+		return "", nil, errors.New("config: RESTORE_KEY_RP_ID and RESTORE_KEY_ORIGINS must be set together")
+	}
+	if strings.ContainsAny(rpID, ":/ ") {
+		return "", nil, errors.New("config: RESTORE_KEY_RP_ID must be a bare domain, without scheme or port")
+	}
+	return rpID, origins, nil
 }

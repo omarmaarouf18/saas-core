@@ -97,6 +97,7 @@ void main() {
     expect(find.textContaining('The price offer ran out of time.'),
         findsOneWidget);
     expect(find.text('To Zamalek, 26th of July St'), findsNWidgets(3));
+    expect(find.text('From Beside the kiosk'), findsNWidgets(3));
   });
 
   testWidgets('older jobs: counted by creation day, and the page says so',

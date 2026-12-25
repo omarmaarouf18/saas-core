@@ -3980,4 +3980,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get acctDeleteFailed => 'معرفناش نكمل قفل الحساب. حاول تاني.';
+
+  @override
+  String courOfferRecipient(String name) {
+    return 'المستلم: $name';
+  }
+
+  @override
+  String courCancelYourReason(String reason) {
+    return 'السبب اللي كتبته: $reason';
+  }
+
+  @override
+  String courFromPlace(String place) {
+    return 'من $place';
+  }
 }

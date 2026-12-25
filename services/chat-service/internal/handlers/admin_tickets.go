@@ -11,92 +11,37 @@ import (
 	"log"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/project/chat-service/internal/chat"
 	"github.com/project/chat-service/internal/store"
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
-// ErrServiceUnavailable indicates auth-service or an upstream dependency is temporarily unreachable,
-// rate-limited, or encountering transient errors, distinguishing it from an invalid reviewer token.
-var ErrServiceUnavailable = errors.New("service_unavailable")
-
-// ReviewerClaims represents the validated reviewer identity from auth-service.
-type ReviewerClaims struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+func (c *Chat) reviewerVerifier() reviewerauth.Verifier {
+	return reviewerauth.Verifier{
+		AuthServiceURL:           c.authServiceURL,
+		InternalToken:            c.internalServiceToken,
+		Client:                   c.authClient,
+		AllowAuthorizationHeader: true,
+	}
 }
 
 // verifyReviewerToken validates a reviewer token with auth-service (ADR-0021/ADR-0023).
-func (c *Chat) verifyReviewerToken(ctx context.Context, reviewerToken string) (*ReviewerClaims, error) {
-	if reviewerToken == "" {
-		return nil, fmt.Errorf("missing reviewer token")
-	}
-
-	reqURL := fmt.Sprintf("%s/auth/reviewer/verify", c.authServiceURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("%w: failed to create auth verification request: %v", ErrServiceUnavailable, err)
-	}
-	req.Header.Set("X-Internal-Token", c.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewerToken)
-
-	resp, err := c.authClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("%w: reviewer verification network failure: %v", ErrServiceUnavailable, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return nil, fmt.Errorf("unauthorized reviewer: status %d", resp.StatusCode)
-	}
-
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("%w: auth-service rate limit exceeded (status 429)", ErrServiceUnavailable)
-	}
-
-	if resp.StatusCode >= 500 {
-		return nil, fmt.Errorf("%w: auth-service upstream error (status %d)", ErrServiceUnavailable, resp.StatusCode)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: unexpected auth-service response (status %d)", ErrServiceUnavailable, resp.StatusCode)
-	}
-
-	var claims ReviewerClaims
-	if err := json.NewDecoder(resp.Body).Decode(&claims); err != nil {
-		return nil, fmt.Errorf("%w: failed to parse reviewer claims: %v", ErrServiceUnavailable, err)
-	}
-	return &claims, nil
+func (c *Chat) verifyReviewerToken(ctx context.Context, reviewerToken string) (*reviewerauth.Identity, error) {
+	return c.reviewerVerifier().VerifyToken(ctx, reviewerToken)
 }
 
 // authenticateReviewer validates that the inbound request contains valid X-Internal-Token
 // and a reviewer token verified by auth-service (ADR-0021/ADR-0023).
-func (c *Chat) authenticateReviewer(r *http.Request) (*ReviewerClaims, error) {
-	internalToken := r.Header.Get("X-Internal-Token")
-	if c.internalServiceToken == "" || subtle.ConstantTimeCompare([]byte(internalToken), []byte(c.internalServiceToken)) != 1 {
-		return nil, fmt.Errorf("missing or invalid X-Internal-Token")
-	}
-
-	reviewerToken := r.Header.Get("X-Reviewer-Token")
-	if reviewerToken == "" {
-		reviewerToken = r.Header.Get("Authorization")
-		if strings.HasPrefix(reviewerToken, "Bearer ") {
-			reviewerToken = strings.TrimPrefix(reviewerToken, "Bearer ")
-		}
-	}
-	if reviewerToken == "" {
-		return nil, fmt.Errorf("missing reviewer token")
-	}
-
-	return c.verifyReviewerToken(r.Context(), reviewerToken)
+func (c *Chat) authenticateReviewer(r *http.Request) (*reviewerauth.Identity, error) {
+	return c.reviewerVerifier().Authenticate(r)
 }
 
 func writeReviewerAuthError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, ErrServiceUnavailable) {
+	if errors.Is(err, reviewerauth.ErrUnavailable) {
 		handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "Authentication service is temporarily unavailable. Please try again later.", err)
 		return
 	}
@@ -135,19 +80,7 @@ func (c *Chat) AdminListTickets(w http.ResponseWriter, r *http.Request) {
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	search := strings.TrimSpace(r.URL.Query().Get("search"))
 
-	page := int64(1)
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.ParseInt(pStr, 10, 64); err == nil && p > 0 {
-			page = p
-		}
-	}
-
-	limit := int64(20)
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.ParseInt(lStr, 10, 64); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
+	page, limit := handlerutil.ParsePaginationParams(r, 20, 100)
 
 	tickets, total, err := c.store.ListTickets(ctx, status, search, page, limit)
 	if err != nil {

@@ -292,6 +292,13 @@ class _FinishedRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: QdText.rowTitleSm.copyWith(color: c.textPrimary)),
+                if (job.destination != null) ...[
+                  const SizedBox(height: 2),
+                  Text(l10n.courFromPlace(placeOf(l10n, job.location).title),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: QdText.caption.copyWith(color: c.textSecondary)),
+                ],
                 const SizedBox(height: 2),
                 Text(sub,
                     maxLines: 2,

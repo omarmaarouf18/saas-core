@@ -26,6 +26,7 @@ Map<String, dynamic> _activeJob({String sub = 'heading_to_pickup'}) => {
       'sub_status': sub,
       'payment_method': 'cod',
       'suggested_price': 42,
+      'trip_price': 57.5,
       'recipient': {'name': 'Mahmoud', 'phone': '+201012345678'},
       'package_details': {'size': 'small'},
       'estimated_duration_minutes': 9,
@@ -82,6 +83,7 @@ void main() {
       expect(j.status, 'active');
       expect(j.recipient!.phone, '+201012345678');
       expect(j.packageDetails!.size, 'small');
+      expect(j.tripPrice, 57.5);
       expect(j.estimatedDurationMinutes, 9);
       expect(j.statusHistory, hasLength(1));
     });

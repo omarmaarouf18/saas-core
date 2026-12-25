@@ -19,7 +19,7 @@ import 'courier_widgets.dart';
 /// A dispatch offer (C-Offer), full screen in the Task tab: countdown ring
 /// from `offer_expires_at`, mini map, pickup (with the distance from the
 /// courier when the position is known) and drop-off (with the trip
-/// distance), package details when given, the price (cash to collect for
+/// distance), the recipient's name and package details when given, the price (cash to collect for
 /// cash orders), chat with the customer, decline / accept.
 ///
 /// Behaviour kept from the old offer card: both buttons and the chat are
@@ -106,7 +106,10 @@ class _CourierOfferPageState extends State<CourierOfferPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(l10n.courOfferSubtitle,
+                        Text(
+                            '${l10n.courOfferSubtitle} · '
+                            '${jobRefIsolated(job)}',
+                            key: const Key('courier_offer_ref'),
                             style: QdText.secondary
                                 .copyWith(color: c.textSecondary)),
                         Text(l10n.courOfferTitle,
@@ -169,6 +172,22 @@ class _CourierOfferPageState extends State<CourierOfferPage> {
                       text: distanceEta,
                     ),
                   ],
+                  if (job.recipient?.name case final name?) ...[
+                    const SizedBox(height: QdSpace.x4),
+                    Row(
+                      key: const Key('courier_offer_recipient'),
+                      children: [
+                        Icon(Icons.person_outline,
+                            size: QdSize.icon, color: c.textSecondary),
+                        const SizedBox(width: QdSpace.x2),
+                        Expanded(
+                          child: Text(l10n.courOfferRecipient(name),
+                              style:
+                                  QdText.body.copyWith(color: c.textPrimary)),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (job.packageDetails != null) ...[
                     const SizedBox(height: QdSpace.x4),
                     CourierPackageLine(job: job),
@@ -202,6 +221,15 @@ class _CourierOfferPageState extends State<CourierOfferPage> {
                                 style: QdText.amountLg
                                     .copyWith(color: c.textPrimary),
                               ),
+                              if (job.proposedPrice case final proposed?
+                                  when job.proposedBy == 'customer')
+                                Text(
+                                  l10n.courPriceCustomerTitle(
+                                      formatMoney(l10n, proposed)),
+                                  key: const Key('courier_offer_proposed'),
+                                  style: QdText.secondary
+                                      .copyWith(color: c.textSecondary),
+                                ),
                             ],
                           ),
                         ),

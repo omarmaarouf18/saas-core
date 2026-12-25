@@ -184,6 +184,8 @@ services:
       GATEWAY_INTERNAL_URL: ${GATEWAY_INTERNAL_URL:-https://api-gateway:${API_GATEWAY_PORT}}
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
+      RESTORE_KEY_RP_ID: ${RESTORE_KEY_RP_ID:-}
+      RESTORE_KEY_ORIGINS: ${RESTORE_KEY_ORIGINS:-}
     depends_on:
       mongo:
         condition: service_healthy
