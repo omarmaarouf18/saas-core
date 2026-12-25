@@ -191,7 +191,7 @@ func (u *UserService) CreateService(w http.ResponseWriter, r *http.Request) {
 	resolvedOwnerID, err := resolveTokenWithRole(authToken, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -325,7 +325,7 @@ func (u *UserService) UpdateService(w http.ResponseWriter, r *http.Request) {
 	resolvedOwnerID, err := resolveTokenWithRole(authToken, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -573,7 +573,7 @@ func (u *UserService) UploadServicePhoto(w http.ResponseWriter, r *http.Request)
 	ownerID, err := resolveTokenWithRole(authToken, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)

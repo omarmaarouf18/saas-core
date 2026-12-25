@@ -35,7 +35,7 @@ func (u *UserService) Subscription(w http.ResponseWriter, r *http.Request) {
 		resolvedTenantID, err := resolveTokenWithRole(tenantID, "owner")
 		if err != nil {
 			if strings.Contains(err.Error(), "role mismatch") {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+				writeRoleMismatch(w, r, err)
 				return
 			}
 			handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -82,7 +82,7 @@ func (u *UserService) Subscription(w http.ResponseWriter, r *http.Request) {
 		resolvedTenantID, err := resolveTokenWithRole(req.TenantID, "owner")
 		if err != nil {
 			if strings.Contains(err.Error(), "role mismatch") {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+				writeRoleMismatch(w, r, err)
 				return
 			}
 			handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -93,7 +93,7 @@ func (u *UserService) Subscription(w http.ResponseWriter, r *http.Request) {
 		resolvedRequesterID, err := resolveTokenWithRole(req.RequesterID, "owner")
 		if err != nil {
 			if strings.Contains(err.Error(), "role mismatch") {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+				writeRoleMismatch(w, r, err)
 				return
 			}
 			handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -139,7 +139,7 @@ func (u *UserService) Subscription(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if resp.StatusCode != http.StatusOK {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("unexpected auth service status: %d", resp.StatusCode)})
+			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", fmt.Errorf("unexpected auth service status: %d", resp.StatusCode))
 			return
 		}
 

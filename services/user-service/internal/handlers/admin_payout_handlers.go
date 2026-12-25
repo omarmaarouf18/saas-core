@@ -94,8 +94,8 @@ func (u *UserService) AdminRejectPayoutRequest(w http.ResponseWriter, r *http.Re
 	ctx := r.Context()
 	err = u.store.RejectPayoutRequest(ctx, payoutID, reason)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "not in requested state") {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		if strings.Contains(err.Error(), "not in requested state") {
+			handlerutil.WriteSafeError(w, r, http.StatusConflict, handlerutil.ErrCodeConflict, "payout request not found or not in requested state", err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to reject payout", err)
