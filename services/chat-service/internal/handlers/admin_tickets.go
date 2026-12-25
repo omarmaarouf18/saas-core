@@ -30,7 +30,15 @@ func (c *Chat) reviewerVerifier() reviewerauth.Verifier {
 }
 
 // verifyReviewerToken validates a reviewer token with auth-service (ADR-0021/ADR-0023).
+//
+// Its callers try it on every token a chat user presents. Reviewer tokens are
+// opaque, so a JWT is refused here without asking: auth-service would count it
+// as a failed reviewer login from this service's address, and three of those
+// lock every reviewer out of chat.
 func (c *Chat) verifyReviewerToken(ctx context.Context, reviewerToken string) (*reviewerauth.Identity, error) {
+	if strings.Count(reviewerToken, ".") == 2 {
+		return nil, fmt.Errorf("%w: a user JWT is not a reviewer token", reviewerauth.ErrUnauthorized)
+	}
 	return c.reviewerVerifier().VerifyToken(ctx, reviewerToken)
 }
 
