@@ -161,6 +161,21 @@ class OwnerProvider extends ChangeNotifier {
   String? _auditLogError;
   String? get auditLogError => _auditLogError;
 
+  /// Entries asked for per page of the audit log (the server allows 200).
+  static const int auditLogPageSize = 50;
+
+  /// Resumes after the last loaded entry; empty when there are no older ones
+  /// (also on a server without paging, which sends the whole log at once).
+  String _auditLogCursor = '';
+  bool get auditLogHasMore => _auditLogCursor.isNotEmpty;
+
+  bool _auditLogLoadingMore = false;
+  bool get auditLogLoadingMore => _auditLogLoadingMore;
+
+  /// The error of the last [fetchOlderAuditLog] call alone.
+  String? _auditLogMoreError;
+  String? get auditLogMoreError => _auditLogMoreError;
+
   // ---------------------------------------------------------------------------
   // API Call: Register Employee
   // Convention: Uses RAW owner ID (ownerId) in 'owner_id' JSON body parameter.
@@ -266,6 +281,7 @@ class OwnerProvider extends ChangeNotifier {
   // API Call: Fetch Tenant Audit Log
   // Convention: Paired query parameters: tenant_id (RAW ID) and requester_token (JWT).
   // Why: auth-service verifies the requester identity (JWT) matches tenant_id.
+  // Loads the newest page and replaces the list; see fetchOlderAuditLog.
   // ---------------------------------------------------------------------------
   Future<void> fetchAuditLog({
     required String tenantId,
@@ -279,15 +295,54 @@ class OwnerProvider extends ChangeNotifier {
       final res = await apiClient.get('/auth/audit-log', queryParams: {
         'tenant_id': tenantId, // RAW ID convention
         'requester_token': requesterToken, // JWT token convention
+        'limit': '$auditLogPageSize',
       });
       _auditLogEntries = res['entries'] as List<dynamic>? ?? [];
+      _auditLogCursor = res['next_cursor'] as String? ?? '';
       _auditLogError = null;
+      _auditLogMoreError = null;
     } catch (e) {
       debugPrint('Error fetching audit log: $e');
       _error = friendlyErrorMessage(e);
       _auditLogError = _error;
     } finally {
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Adds the next page of older entries to [auditLogEntries].
+  Future<void> fetchOlderAuditLog({
+    required String tenantId,
+    required String requesterToken,
+  }) async {
+    if (_auditLogLoadingMore || !auditLogHasMore) return;
+    final before = _auditLogEntries;
+    _auditLogLoadingMore = true;
+    _auditLogMoreError = null;
+    notifyListeners();
+
+    try {
+      final res = await apiClient.get('/auth/audit-log', queryParams: {
+        'tenant_id': tenantId,
+        'requester_token': requesterToken,
+        'limit': '$auditLogPageSize',
+        'cursor': _auditLogCursor,
+      });
+      // A refresh that finished meanwhile replaced the list, so this page
+      // may no longer follow it.
+      if (identical(before, _auditLogEntries)) {
+        _auditLogEntries = [
+          ...before,
+          ...res['entries'] as List<dynamic>? ?? [],
+        ];
+        _auditLogCursor = res['next_cursor'] as String? ?? '';
+      }
+    } catch (e) {
+      debugPrint('Error fetching older audit log entries: $e');
+      _auditLogMoreError = friendlyErrorMessage(e);
+    } finally {
+      _auditLogLoadingMore = false;
       notifyListeners();
     }
   }

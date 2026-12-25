@@ -162,6 +162,67 @@ void main() {
     expect(p.auditLogError, isNull);
   });
 
+  test('audit log pages follow next_cursor; a failed page keeps the list',
+      () async {
+    var fail = false;
+    final cursors = <String?>[];
+    installMockHttp((req) {
+      final cursor = req.uri.queryParameters['cursor'];
+      cursors.add(cursor);
+      expect(req.uri.queryParameters['limit'], '50');
+      if (fail) return MockHttpResponse(500, jsonBody: {'error': 'boom'});
+      return MockHttpResponse(200, jsonBody: {
+        'entries': [
+          {'id': cursor == null ? 'a1' : 'a2', 'action': 'KYC_REVIEWED'}
+        ],
+        'has_more': cursor == null,
+        'next_cursor': cursor == null ? 'c1' : '',
+      });
+    });
+    final p = provider();
+    Future<void> newest() =>
+        p.fetchAuditLog(tenantId: 'owner-1', requesterToken: 'jwt');
+    Future<void> older() =>
+        p.fetchOlderAuditLog(tenantId: 'owner-1', requesterToken: 'jwt');
+    List<Object?> ids() => [for (final e in p.auditLogEntries) e['id']];
+
+    await newest();
+    expect(p.auditLogHasMore, isTrue);
+
+    fail = true;
+    await older();
+    expect(p.auditLogMoreError, isNotNull);
+    expect(p.auditLogError, isNull);
+    expect(ids(), ['a1']);
+
+    fail = false;
+    await older();
+    expect(p.auditLogMoreError, isNull);
+    expect(ids(), ['a1', 'a2']);
+    expect(p.auditLogHasMore, isFalse);
+
+    await older(); // nothing left: no request
+    expect(cursors, [null, 'c1', 'c1']);
+
+    // A refresh goes back to the first page.
+    await newest();
+    expect(ids(), ['a1']);
+    expect(p.auditLogHasMore, isTrue);
+  });
+
+  test('a server without paging sends everything: no older page', () async {
+    installMockHttp((req) => MockHttpResponse(200, jsonBody: {
+          'count': 1,
+          'entries': [
+            {'id': 'a1', 'action': 'KYC_REVIEWED'}
+          ]
+        }));
+    final p = provider();
+    await p.fetchAuditLog(tenantId: 'owner-1', requesterToken: 'jwt');
+    expect(p.auditLogEntries, hasLength(1));
+    expect(p.auditLogHasMore, isFalse);
+  });
+
   test('fetchDashboardData records its own error and keeps the values',
       () async {
     var failLedger = false;

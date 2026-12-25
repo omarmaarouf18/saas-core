@@ -244,6 +244,32 @@ class FakeOwner extends ChangeNotifier implements OwnerProvider {
   final List<Map<String, String>> auditCalls = [];
 
   @override
+  bool auditLogHasMore = false;
+
+  @override
+  bool auditLogLoadingMore = false;
+
+  @override
+  String? auditLogMoreError;
+
+  /// Older pages, served one per [fetchOlderAuditLog] call.
+  List<List<dynamic>> olderAudit = [];
+  String? nextOlderAuditError;
+
+  @override
+  Future<void> fetchOlderAuditLog({
+    required String tenantId,
+    required String requesterToken,
+  }) async {
+    auditLogMoreError = nextOlderAuditError;
+    if (nextOlderAuditError == null) {
+      auditLogEntries = [...auditLogEntries, ...olderAudit.removeAt(0)];
+      auditLogHasMore = olderAudit.isNotEmpty;
+    }
+    notifyListeners();
+  }
+
+  @override
   Future<void> fetchAuditLog({
     required String tenantId,
     required String requesterToken,
@@ -254,6 +280,7 @@ class FakeOwner extends ChangeNotifier implements OwnerProvider {
       auditLogError = error = nextAuditError;
     } else {
       auditLogEntries = List.of(nextAudit);
+      auditLogHasMore = olderAudit.isNotEmpty;
       auditLogError = error = null;
     }
     notifyListeners();

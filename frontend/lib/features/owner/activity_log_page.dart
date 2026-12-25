@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -25,7 +27,8 @@ enum ActivityTab { activity, money }
 /// `fetchDashboardData`), a loader while a tab has nothing yet, the load
 /// error with retry, an empty state, localized audit action labels and
 /// transaction types. New: a period filter (all / today / 7 days), courier
-/// names instead of ids, money in / out from the recorded balances.
+/// names instead of ids, money in / out from the recorded balances. The
+/// activity tab loads one page, and older entries on request.
 /// Dropped: the server's English ledger description and the always-empty
 /// actor / details lines of the old activity card.
 class OwnerActivityPage extends StatefulWidget {
@@ -73,6 +76,17 @@ class _OwnerActivityPageState extends State<OwnerActivityPage> {
       _loading.remove(tab);
       _loaded.add(tab);
     });
+  }
+
+  void _loadOlder() {
+    final auth = context.read<AuthProvider>();
+    final token = auth.token;
+    final ownerId = auth.user?.id;
+    if (token == null || ownerId == null) return;
+    // Never throws: a failure lands in OwnerProvider.auditLogMoreError.
+    unawaited(context
+        .read<OwnerProvider>()
+        .fetchOlderAuditLog(tenantId: ownerId, requesterToken: token));
   }
 
   void _select(ActivityTab t) {
@@ -186,7 +200,8 @@ class _OwnerActivityPageState extends State<OwnerActivityPage> {
   }
 
   Widget _list(
-      BuildContext context, String key, String? staleError, List<Widget> rows) {
+      BuildContext context, String key, String? staleError, List<Widget> rows,
+      {List<Widget> footer = const []}) {
     final l10n = context.l10n;
     return ListView(
       key: Key(key),
@@ -205,6 +220,7 @@ class _OwnerActivityPageState extends State<OwnerActivityPage> {
           const SizedBox(height: QdSpace.x3),
         ],
         OwnerBorderedColumn(children: rows),
+        ...footer,
       ],
     );
   }
@@ -237,18 +253,51 @@ class _OwnerActivityPageState extends State<OwnerActivityPage> {
       return courierNameOf(l10n, data, id);
     }
 
-    return _list(context, 'own_activity_list', owner.auditLogError, [
-      for (final e in shown)
-        _Row(
-          key: Key('own_activity_row_${e.id}'),
-          icon: Icons.history,
-          title: auditActionLabel(l10n, e.action),
-          subtitle: [
-            if (who(e) != null) who(e)!,
-            if (e.at != null) formatAgo(context, e.at!, now: data.now()),
-          ].join(' · '),
+    // Entries come newest first: once the oldest loaded one is outside the
+    // period, older pages have nothing to add to it.
+    final canLoadOlder =
+        owner.auditLogHasMore && inPeriod(_period, all.last.at, data.now());
+    final footer = [
+      if (canLoadOlder) ...[
+        const SizedBox(height: QdSpace.x3),
+        if (owner.auditLogMoreError != null) ...[
+          Text(
+            l10n.ownLogActivityError,
+            key: const Key('own_activity_more_error'),
+            textAlign: TextAlign.center,
+            style: QdText.caption
+                .copyWith(color: QdColors.of(context).textSecondary),
+          ),
+          const SizedBox(height: QdSpace.x2),
+        ],
+        QdButton.secondary(
+          key: const Key('own_activity_more'),
+          label:
+              owner.auditLogMoreError != null ? l10n.retry : l10n.ntfShowOlder,
+          loading: owner.auditLogLoadingMore,
+          fullWidth: true,
+          onPressed: _loadOlder,
         ),
-    ]);
+      ],
+    ];
+
+    return _list(
+        context,
+        'own_activity_list',
+        owner.auditLogError,
+        footer: footer,
+        [
+          for (final e in shown)
+            _Row(
+              key: Key('own_activity_row_${e.id}'),
+              icon: Icons.history,
+              title: auditActionLabel(l10n, e.action),
+              subtitle: [
+                if (who(e) != null) who(e)!,
+                if (e.at != null) formatAgo(context, e.at!, now: data.now()),
+              ].join(' · '),
+            ),
+        ]);
   }
 
   Widget _money(BuildContext context) {
