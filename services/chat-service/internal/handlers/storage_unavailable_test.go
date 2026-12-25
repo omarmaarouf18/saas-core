@@ -11,7 +11,7 @@ import (
 )
 
 // brokenStorageConfig makes storage.NewLocalStorageWithPath fail outside
-// local/test: the encryption key is not hex, so createDocAEAD refuses it.
+// local/test: the encryption key is not hex, so createDocCipher refuses it.
 func brokenStorageConfig(t *testing.T) *config.Config {
 	t.Helper()
 	return &config.Config{
