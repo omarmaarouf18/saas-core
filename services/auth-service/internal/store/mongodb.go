@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -364,6 +365,14 @@ func (s *MongoDB) ensureIndexes(ctx context.Context) error {
 	})
 	if err != nil {
 		return fmt.Errorf("audit_log tenant_id index: %w", err)
+	}
+
+	// Audit log: one tenant's entries, newest first (GetAuditLog pages).
+	_, err = s.auditLog.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "timestamp", Value: -1}, {Key: "_id", Value: -1}},
+	})
+	if err != nil {
+		return fmt.Errorf("audit_log tenant_id+timestamp index: %w", err)
 	}
 
 	// Audit log: timestamp index for chronological ordering.
@@ -887,28 +896,72 @@ func (s *MongoDB) AppendAudit(ctx context.Context, entry models.AuditEntry) erro
 	return nil
 }
 
-// GetAuditLog returns audit entries, optionally filtered by tenant (owner) ID.
-// If tenantID is empty, all entries are returned.
-func (s *MongoDB) GetAuditLog(ctx context.Context, tenantID string) []models.AuditEntry {
+// ErrInvalidAuditCursor is returned by GetAuditLog for a cursor it did not issue.
+var ErrInvalidAuditCursor = errors.New("store: invalid audit log cursor")
+
+// encodeAuditCursor builds the opaque cursor that resumes after entry e.
+// MongoDB stores timestamps in milliseconds, so nothing is lost here.
+func encodeAuditCursor(e models.AuditEntry) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(e.Timestamp.UnixMilli(), 10) + "|" + e.ID))
+}
+
+func decodeAuditCursor(cursor string) (time.Time, string, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return time.Time{}, "", ErrInvalidAuditCursor
+	}
+	millis, id, ok := strings.Cut(string(raw), "|")
+	if !ok || id == "" {
+		return time.Time{}, "", ErrInvalidAuditCursor
+	}
+	ms, err := strconv.ParseInt(millis, 10, 64)
+	if err != nil {
+		return time.Time{}, "", ErrInvalidAuditCursor
+	}
+	return time.UnixMilli(ms).UTC(), id, nil
+}
+
+// GetAuditLog returns up to limit audit entries, newest first, optionally
+// filtered by tenant (owner) ID; an empty tenantID matches every tenant.
+// cursor is empty for the first page, otherwise the nextCursor of the previous
+// one. nextCursor is empty on the last page.
+func (s *MongoDB) GetAuditLog(ctx context.Context, tenantID string, limit int, cursor string) (entries []models.AuditEntry, nextCursor string, err error) {
+	if limit <= 0 {
+		return nil, "", fmt.Errorf("store: audit log limit must be positive, got %d", limit)
+	}
 	filter := bson.M{}
 	if tenantID != "" {
 		filter["tenant_id"] = tenantID
 	}
+	if cursor != "" {
+		ts, id, err := decodeAuditCursor(cursor)
+		if err != nil {
+			return nil, "", err
+		}
+		// The top-level $lte bounds the index scan; the $or breaks ties.
+		filter["timestamp"] = bson.M{"$lte": ts}
+		filter["$or"] = []bson.M{
+			{"timestamp": bson.M{"$lt": ts}},
+			{"_id": bson.M{"$lt": id}},
+		}
+	}
 
-	opts := options.Find().SetSort(bson.D{{Key: "timestamp", Value: -1}})
-	cursor, err := s.auditLog.Find(ctx, filter, opts)
+	// One extra entry tells whether there is another page.
+	opts := options.Find().
+		SetSort(bson.D{{Key: "timestamp", Value: -1}, {Key: "_id", Value: -1}}).
+		SetLimit(int64(limit) + 1)
+	cur, err := s.auditLog.Find(ctx, filter, opts)
 	if err != nil {
-		log.Printf("[AUTH-STORE] GetAuditLog error: %v", err)
-		return nil
+		return nil, "", fmt.Errorf("store: find audit entries: %w", err)
 	}
-	defer cursor.Close(ctx)
-
-	var entries []models.AuditEntry
-	if err := cursor.All(ctx, &entries); err != nil {
-		log.Printf("[AUTH-STORE] GetAuditLog decode error: %v", err)
-		return nil
+	if err := cur.All(ctx, &entries); err != nil {
+		return nil, "", fmt.Errorf("store: decode audit entries: %w", err)
 	}
-	return entries
+	if len(entries) > limit {
+		entries = entries[:limit]
+		nextCursor = encodeAuditCursor(entries[limit-1])
+	}
+	return entries, nextCursor, nil
 }
 
 // AuditCount returns the total number of audit entries.
