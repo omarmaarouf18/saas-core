@@ -192,7 +192,7 @@ CourierDayStats todayStats(Iterable<Job> jobs, DateTime now) {
     if (when == null || !_sameLocalDay(when, now)) continue;
     count++;
     if (_norm(j.paymentMethod) == 'cod') {
-      cash += j.agreedPrice ?? j.suggestedPrice ?? 0;
+      cash += j.price ?? 0;
     }
   }
   return CourierDayStats(completed: count, cash: cash, estimated: estimated);

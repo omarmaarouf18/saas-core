@@ -130,10 +130,34 @@ void main() {
       final call = deps.jobs.calls.single;
       expect(call.name, 'complete');
       expect(call.args['cash'], isTrue);
-      expect(call.args['amount'], isNull);
+      expect(call.args['amount'], 42);
       expect(deps.location.calls.map((c) => c.name), contains('stop'));
       expect(find.text('Order delivered. Well done!'), findsOneWidget);
       expect(find.byKey(const Key('courier_task_idle')), findsOneWidget);
+    });
+
+    testWidgets('delivery order: the trip fare is shown and sent',
+        (tester) async {
+      final deps = await _pump(
+          tester, courierJob(subStatus: 'picked_up', price: null, trip: 57.5));
+      expect(find.text('Delivered, collected ${_money(57.5)}'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('courier_action_deliver')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('courier_complete_confirm')));
+      await tester.pumpAndSettle();
+      expect(deps.jobs.calls.single.args['amount'], 57.5);
+    });
+
+    testWidgets('cash order without a known price: no amount is made up',
+        (tester) async {
+      final deps =
+          await _pump(tester, courierJob(subStatus: 'picked_up', price: null));
+      await tester.tap(find.byKey(const Key('courier_action_deliver')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('courier_complete_confirm')));
+      await tester.pumpAndSettle();
+      expect(deps.jobs.calls.single.args['cash'], isTrue);
+      expect(deps.jobs.calls.single.args['amount'], isNull);
     });
 
     testWidgets('a different amount is sent; a bad one is refused',
@@ -184,6 +208,7 @@ void main() {
       await tester.tap(find.byKey(const Key('courier_complete_confirm')));
       await tester.pumpAndSettle();
       expect(deps.jobs.calls.single.args['cash'], isFalse);
+      expect(deps.jobs.calls.single.args['amount'], isNull);
     });
   });
 
@@ -216,6 +241,19 @@ void main() {
       expect(find.byKey(const Key('courier_cancel_pending')), findsOneWidget);
       expect(find.byKey(const Key('courier_request_cancel')), findsNothing);
     });
+
+    for (final status in ['pending', 'rejected']) {
+      testWidgets('$status request shows the reason given', (tester) async {
+        await _pump(
+            tester,
+            courierJob(
+                subStatus: 'picked_up',
+                requestStatus: status,
+                requestReason: 'Bike broke down'));
+        expect(find.textContaining('Your reason: Bike broke down'),
+            findsOneWidget);
+      });
+    }
 
     testWidgets('a rejected request is shown and can be asked again',
         (tester) async {

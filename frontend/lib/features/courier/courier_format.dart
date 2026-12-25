@@ -67,8 +67,8 @@ String kmLabel(AppLocalizations l10n, double km) => l10n.courKm(formatKm(km));
 
 bool isCod(Job job) => job.paymentMethod.trim().toLowerCase() == 'cod';
 
-/// The order price: agreed, else the server's suggested price.
-double? priceOf(Job job) => job.agreedPrice ?? job.suggestedPrice;
+/// The order price ([Job.price]).
+double? priceOf(Job job) => job.price;
 
 /// Money line for a job's price, or "not set yet".
 String priceLabel(AppLocalizations l10n, Job job) {

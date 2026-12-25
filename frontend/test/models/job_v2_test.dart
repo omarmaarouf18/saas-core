@@ -30,6 +30,17 @@ Map<String, dynamic> _legacy() => {
     };
 
 void main() {
+  test('price: agreed, else suggested, else the trip fare', () {
+    final json = {..._legacy(), 'trip_price': 57.5};
+    expect(Job.fromJson(json).price, 40.5);
+    json.remove('agreed_price');
+    expect(Job.fromJson(json).price, 42);
+    json.remove('suggested_price');
+    expect(Job.fromJson(json).price, 57.5);
+    json.remove('trip_price');
+    expect(Job.fromJson(json).price, isNull);
+  });
+
   group('legacy payload', () {
     test('old fields parse as before and v2 fields stay empty', () {
       final job = Job.fromJson(_legacy());
@@ -43,6 +54,8 @@ void main() {
       expect(job.paymentMethod, 'cod');
       expect(job.suggestedPrice, 42.0);
       expect(job.agreedPrice, 40.5);
+      expect(job.price, 40.5);
+      expect(job.tripPrice, isNull);
       expect(job.proposedBy, 'employee');
       expect(job.offerExpiresAt, DateTime.utc(2026, 10, 19, 12));
       expect(job.offeredEmployeeIds, ['emp-1']);

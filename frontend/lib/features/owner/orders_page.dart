@@ -321,7 +321,7 @@ class OwnerOrderRow extends StatelessWidget {
     final l10n = context.l10n;
     final status = QdJobStatus.fromBackend(job.status);
     final proposed = job.proposedPrice;
-    final base = job.agreedPrice ?? job.suggestedPrice;
+    final base = job.price;
     if (status == QdJobStatus.awaitingPrice && proposed != null) {
       return base == null
           ? l10n.ownProposalOnly(formatMoney(l10n, proposed))
