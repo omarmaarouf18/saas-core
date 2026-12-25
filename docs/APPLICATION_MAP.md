@@ -119,7 +119,7 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
   * `user-service` (invokes `/notifications/broadcast/job-alert` internally).
   * `auth-service` (invokes `/notifications/send` internally for KYC/KYB/KYE review outcome notifications per ADR-0021).
 * **Outbound HTTP calls**:
-  * `auth-service`: Queries `/auth/user?id=<user_id>` to verify connecting SSE client tokens and to read users' FCM device tokens; `POST /auth/device-token` (`unregister`) removes a token FCM reports as stale.
+  * `auth-service`: Queries `/auth/user?id=<user_id>` to verify connecting SSE client tokens and to read users' FCM device tokens; `POST /auth/internal/device-token/unregister` (`X-Internal-Token`) removes a token FCM reports as stale from every user that holds it.
   * Google (only with an FCM service-account key): the key's `token_uri` (`oauth2.googleapis.com/token`) for an OAuth2 access token, then FCM HTTP v1 `fcm.googleapis.com/v1/projects/<project>/messages:send` (see "FCM push payload" below).
 
 ### 5. `user-service` (Port: `3003`)
