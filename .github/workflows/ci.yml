@@ -147,6 +147,9 @@ jobs:
       - name: Run govulncheck
         working-directory: ${{ matrix.service.path }}
         env:
+          # Module mode, as the service images are built and as the local gate
+          # scans (scripts/govulncheck-module.sh).
+          GOWORK: 'off'
           GOVULNCHECK_BIN: ${{ steps.tools.outputs.GOVULNCHECK_BIN }}
         run: '"$GOVULNCHECK_BIN" ./...'
 
