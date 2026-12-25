@@ -139,6 +139,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           : _dropoff ??
               PickedPlace(
                   latitude: _pickup.latitude, longitude: _pickup.longitude),
+      lookUpInitial: pickup,
     );
     if (picked == null || !mounted) return;
     _clearError(BookingField.route);

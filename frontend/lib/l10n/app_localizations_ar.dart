@@ -3882,7 +3882,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.';
+      'اقتراحات العناوين مش متاحة دلوقتي. اتأكد إن العلامة على المكان الصح.';
+
+  @override
+  String get geoPickOrMove =>
+      'اختار العنوان من القايمة، أو حدد مكانه على الخريطة';
 
   @override
   String tripDistanceDuration(String km, String minutes) {

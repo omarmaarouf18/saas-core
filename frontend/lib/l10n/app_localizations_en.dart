@@ -3938,7 +3938,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'Address suggestions unavailable — you can type it manually.';
+      'Address suggestions aren\'t available now. Make sure the pin is on the place.';
+
+  @override
+  String get geoPickOrMove =>
+      'Choose the address from the list, or set its place on the map';
 
   @override
   String tripDistanceDuration(String km, String minutes) {
