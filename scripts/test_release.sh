@@ -39,6 +39,12 @@ git clone --bare "$repo" "$bare_origin" --quiet
 git -C "$repo" remote add origin "$bare_origin"
 git -C "$repo" fetch origin --quiet
 
+# Fake GitLab, at the same commit as origin
+bare_gitlab="$tmp/gitlab.git"
+git clone --bare "$repo" "$bare_gitlab" --quiet
+export GITLAB_URL="$bare_gitlab"
+main_of() { git -C "$1" rev-parse main; }
+
 # Create logic-exploitation with 1 commit ahead
 git -C "$repo" checkout -b logic-exploitation --quiet
 echo "new service feature" >>"$repo/services/app.go"
@@ -212,6 +218,57 @@ check "dry run output mentions DRY RUN" $? "out: $(cat "$tmp/out_dry")"
 # Verify origin/main was NOT moved in dry run
 origin_main_sha="$(git -C "$repo" rev-parse origin/main)"
 check "dry run does not push to origin/main" "$([ "$origin_main_sha" != "$full_sha" ] && echo 0 || echo 1)" "origin main was modified"
+check "dry run does not push to GitLab" "$([ "$(main_of "$bare_gitlab")" != "$full_sha" ] && echo 0 || echo 1)" "GitLab main was modified"
+
+# 9b. GitHub unreachable: goes to GitLab only, still asks, and fails loudly
+old_main="$(main_of "$bare_origin")"
+reset_sides() { # both mains back to the commit before the release
+	git -C "$bare_origin" update-ref refs/heads/main "$old_main"
+	git -C "$bare_gitlab" update-ref refs/heads/main "$old_main"
+	git -C "$repo" update-ref refs/remotes/origin/main "$old_main"
+}
+mv "$bare_origin" "$tmp/origin.away"
+(cd "$repo" && echo "no" | bash "$SCRIPT" >"$tmp/out" 2>&1)
+check "GitHub down: still needs the typed confirmation" "$([ $? -ne 0 ] && [ "$(main_of "$bare_gitlab")" = "$old_main" ] && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+(cd "$repo" && echo "release" | bash "$SCRIPT" >"$tmp/out" 2>&1)
+rc=$?
+check "GitHub down: GitLab gets the release" "$([ "$(main_of "$bare_gitlab")" = "$full_sha" ] && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+check "GitHub down: exits non-zero" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)" "exit $rc"
+check "GitHub down: says nothing was deployed and how to deploy" "$(grep -q 'nothing was deployed' "$tmp/out" && grep -q 'deploy-direct.sh --gitlab' "$tmp/out" && ! grep -q RELEASE_VERIFIED "$tmp/out" && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+git -C "$bare_gitlab" update-ref refs/heads/main "$old_main"
+mv "$bare_gitlab" "$tmp/gitlab.away"
+(cd "$repo" && echo "release" | bash "$SCRIPT" >"$tmp/out" 2>&1)
+check "both down: refuses before asking" "$([ $? -ne 0 ] && grep -q 'Neither GitHub nor GitLab' "$tmp/out" && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+mv "$tmp/origin.away" "$bare_origin"
+
+# 9c. GitLab unreachable: GitHub still gets the release, and the run fails loudly
+(cd "$repo" && echo "release" | bash "$SCRIPT" >"$tmp/out" 2>&1)
+rc=$?
+mv "$tmp/gitlab.away" "$bare_gitlab"
+check "GitLab down: GitHub gets the release" "$([ "$(main_of "$bare_origin")" = "$full_sha" ] && grep -q "RELEASE_VERIFIED: $short_sha" "$tmp/out" && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+check "GitLab down: exits non-zero and says so" "$([ "$rc" -ne 0 ] && grep -q 'GitLab did not get it' "$tmp/out" && echo 0 || echo 1)" "exit $rc, out: $(cat "$tmp/out")"
+reset_sides
+
+# 9d. One side rejects the push: the other still gets it
+for side in gitlab origin; do
+	printf '#!/bin/sh\nexit 1\n' >"$tmp/$side.git/hooks/pre-receive"
+	chmod +x "$tmp/$side.git/hooks/pre-receive"
+	(cd "$repo" && echo "release" | bash "$SCRIPT" >"$tmp/out" 2>&1)
+	rc=$?
+	rm "$tmp/$side.git/hooks/pre-receive"
+	other=origin
+	[ "$side" = gitlab ] || other=gitlab
+	check "$side rejects: $other still gets the release, exit is non-zero" "$([ "$rc" -ne 0 ] && [ "$(main_of "$tmp/$side.git")" = "$old_main" ] && [ "$(main_of "$tmp/$other.git")" = "$full_sha" ] && echo 0 || echo 1)" "exit $rc, out: $(cat "$tmp/out")"
+	reset_sides
+done
+
+# 9e. GitHub Actions stuck: the refusal points to --gitlab, which needs no
+# GitHub checks and leaves GitHub's main alone
+(cd "$repo" && FAKE_CI_STATUS=queued FAKE_CI_CONCLUSION='' bash "$SCRIPT" >"$tmp/out" 2>&1)
+check "stuck checks: refuses and names the way through GitLab" "$([ $? -ne 0 ] && grep -q 'RELEASE_GITLAB=1 make release' "$tmp/out" && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+(cd "$repo" && echo "release" | FAKE_CI_STATUS=queued FAKE_CI_CONCLUSION='' RELEASE_GITLAB=1 bash "$SCRIPT" >"$tmp/out" 2>&1)
+check "--gitlab: only GitLab gets the release" "$([ $? -ne 0 ] && [ "$(main_of "$bare_gitlab")" = "$full_sha" ] && [ "$(main_of "$bare_origin")" = "$old_main" ] && echo 0 || echo 1)" "out: $(cat "$tmp/out")"
+reset_sides
 
 # 10. Real release pushes <sha>:main, verifies origin/main == SHA, and prints RELEASE_VERIFIED
 (cd "$repo" && echo "release" | bash "$SCRIPT" >"$tmp/out_real" 2>"$tmp/err_real")
@@ -219,6 +276,7 @@ rc=$?
 check "real release exits 0" "$([ "$rc" -eq 0 ] && echo 0 || echo 1)" "exit $rc, out: $(cat "$tmp/out_real" "$tmp/err_real")"
 new_origin_main_sha="$(git -C "$repo" rev-parse origin/main)"
 check "origin/main updated to exact SHA" "$([ "$new_origin_main_sha" = "$full_sha" ] && echo 0 || echo 1)" "origin main: $new_origin_main_sha, expected: $full_sha"
+check "GitLab main updated to exact SHA" "$([ "$(main_of "$bare_gitlab")" = "$full_sha" ] && grep -q "GITLAB_VERIFIED: $short_sha" "$tmp/out_real" && echo 0 || echo 1)" "GitLab main: $(main_of "$bare_gitlab")"
 grep -q "RELEASE_VERIFIED: $short_sha" "$tmp/out_real"
 check "prints RELEASE_VERIFIED: <short sha>" $? "out: $(cat "$tmp/out_real")"
 grep -q "https://github.com/example/saas-core/actions" "$tmp/out_real"

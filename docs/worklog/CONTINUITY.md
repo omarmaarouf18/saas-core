@@ -1,0 +1,41 @@
+# Worklog: CONTINUITY — deploy without GitHub
+
+## Task and scope
+- Task ID: CONTINUITY
+- Item IDs covered: none (owner request, 2026-12-25)
+- Allowed paths: `scripts/continuity/**`, `scripts/test_continuity.sh`, `.gitlab-ci.yml`, `docs/runbooks/GITHUB-DOWN.md`, `docs/README.md` (one row), `scripts/test_changed_scope.sh` (one line), `scripts/release.sh`, `scripts/test_release.sh`, `docs/RELEASE.md`, this file, and one new hot-path file, `.github/workflows/mirror-gitlab.yml`: the owner asked for GitLab to follow GitHub by itself.
+- Branch: created from logic-exploitation
+
+## Decisions taken
+- GitLab holds the code copy, tests and images (owner's choice). It has no access to the VM; the owner starts every backup deploy from the laptop.
+- `deploy-direct.sh` renders the `run:` blocks of `deploy.yml` instead of copying them, so the two paths cannot drift. `scripts/test_continuity.sh` fails when a workflow change is not supported.
+- The GitLab pipeline runs on `main` and by hand only, because of the monthly minutes quota.
+
+- `make release` pushes to GitLab and GitHub itself (owner request); the mirror workflow is the safety net. GitLab goes first, because the GitHub push starts the mirror, which would move GitLab's `main` during the push. The pre-push gate runs once per side; it is not bypassed for either.
+
+## Changes per commit (message only — NO SHAs)
+1. `feat(CONTINUITY): deploy production without GitHub`
+2. `feat(CONTINUITY): release to GitHub and GitLab together`
+3. `fix(CONTINUITY): follow rebased branches and the Flutter version of ci.yml`
+
+## Verification
+- Drill on a throwaway VM container (sshd, its own Docker, no internet): first deploy to an empty VM, upgrade to a newer commit, and a deploy with a broken user-service that rolled back. All 5 services answered the deploy.yml health checks after each.
+- `mirror-gitlab.yml`: its first run copied all 7 repositories to GitLab.
+- `snapshot.sh` with a test key: repositories restored from the encrypted bundles.
+- `run-e2e.sh`: the E2E suite passed on its staging stack, with the console built from git.
+- `scripts/test_continuity.sh` and `scripts/test_release.sh`: all tests pass.
+
+## Unverified
+- `.gitlab-ci.yml` has not run on GitLab. The tools image could not be built in the authoring sandbox (deb.debian.org is blocked there).
+- The drill used stand-in base images (package downloads were blocked), a chat image built from the weft source, and test secrets.
+- `deploy-direct.sh` without `--skip-gates`, `--gitlab`, and the images, `gh` and upload parts of `snapshot.sh` have not been run end to end.
+
+- `make release` has pushed only to local test repositories so far. Whether GitLab keeps the SSH connection open while the pre-push gate runs shows on the first release.
+
+## Follow-ups / out-of-lane findings
+- `make ci-full` always failed: it exports `CI_SCOPE`, which broke five cases of `scripts/test_changed_scope.sh`. Fixed here, because the backup path runs the full gate.
+- On a VM without certificates `deploy.yml` generates mTLS keys the containers cannot read (mode 600) and none for the reviewer console. `deploy-remote.sh` works around it; the normal pipeline still has it.
+- Two consecutive releases of the side-loaded APKs are signed with different debug keys, so a phone cannot install one over the other.
+
+## Open questions
+- none

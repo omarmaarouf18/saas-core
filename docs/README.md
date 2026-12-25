@@ -37,6 +37,7 @@ Worklogs are indexed as a single row for `docs/worklog/`.
 | [design/WADDIFY_BRAND.md](design/WADDIFY_BRAND.md) | Waddify brand spec: assets, wordmark and lockups, tokens, copy, don'ts | Reference | 2026-11-23 | 5 | |
 | [qa/QA-COVERAGE.md](qa/QA-COVERAGE.md) | QA strategy and regression coverage matrix (82 KB). Living source of truth for QA | Current | 2026-09-17 | 1 | |
 | [runbooks/BACKUP-RESTORE.md](runbooks/BACKUP-RESTORE.md) | Production backup, off-host push, verification, and disaster-recovery restore runbook | Current | 2026-10-27 | 7 | |
+| [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md) | Deploying production without GitHub: GitLab copy and pipeline, direct SSH deploy, encrypted snapshot | Current | 2026-12-25 | 5 | |
 | [runbooks/MONITORING.md](runbooks/MONITORING.md) | Production monitoring, host health snitch, disk space alert, and notification runbook | Current | 2026-10-19 | 4 | |
 | [runbooks/OPS-HARDEN-cutover.md](runbooks/OPS-HARDEN-cutover.md) | Production cutover runbook for OPS-HARDEN compose changes | Current | 2026-10-16 | 1 | |
 | [security/VULN-TRIAGE-2026-10.md](security/VULN-TRIAGE-2026-10.md) | Vulnerability triage report for dependencies and static analysis | Historical | 2026-10-21 | 1 | |

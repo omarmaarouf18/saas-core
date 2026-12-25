@@ -1,0 +1,135 @@
+# Runbook: deploying when GitHub is down (CONTINUITY)
+
+GitHub Actions stays the normal pipeline ([RELEASE.md](../RELEASE.md)). This
+runbook covers an outage, a locked account, or a lost account.
+
+```text
+normal:   laptop -> GitHub (CI, GHCR) -> runner on the VM   (and -> GitLab)
+backup:   laptop -> GitLab (tests, images) -> laptop -> SSH -> VM
+last:     laptop (tests, builds) ----------------------> SSH -> VM
+```
+
+Both backup paths end in `scripts/continuity/deploy-direct.sh`. It runs the
+steps of `infrastructure/deploy/deploy.yml` itself, so pre-flight, health checks
+and rollback are the same as in a normal deploy. GitLab never gets access to the
+VM: it tests and builds, and the owner starts the deploy.
+
+## What depends on GitHub
+
+| What | Where on GitHub | Without GitHub |
+|---|---|---|
+| Source of all repositories | repositories | GitLab copy (`push-gitlab.sh`), encrypted snapshot (`snapshot.sh`) |
+| CI Gate and Release Gate E2E | Actions | GitLab pipeline (`.gitlab-ci.yml`), or the laptop |
+| Service images | GHCR | GitLab registry, or built on the laptop |
+| `weft-saas-chat` and console images | GHCR | already on the VM; on a new VM from the snapshot |
+| Deploy to the VM | self-hosted runner | `deploy-direct.sh` over SSH |
+| `make release` | reads Actions results with `gh` | goes to GitLab only, whose pipeline tests the commit |
+| Production secrets | not on GitHub: `/home/deploybot/.env` | daily backup ([BACKUP-RESTORE.md](BACKUP-RESTORE.md)) |
+| Store and mobile build secrets | Actions secrets, which can never be read back | only what the owner keeps in `~/quickdelivery-secrets` |
+| Issues and pull requests | GitHub | GitLab import (one time), encrypted snapshot |
+| APK downloads and the forced-update link | GitHub Releases | see *Mobile* below |
+
+## One-time setup
+
+1. GitLab: the projects live in the `omarmaarouf-group` group, private, with the
+   same names as on GitHub. `.github/workflows/mirror-gitlab.yml` keeps their
+   branches and tags up to date by itself once it has a token: create a GitLab
+   personal access token with only the `write_repository` scope, and save it in
+   GitHub as the `saas-core` Actions secret `GITLAB_MIRROR_TOKEN`. Renew it before
+   it expires; the workflow turns red when it stops working.
+2. GitLab, project `kyc-reviewer-console`: *Settings > CI/CD > Job token
+   permissions*, add `omarmaarouf-group/saas-core`. The E2E job builds the console
+   from there when GHCR is down.
+3. GitLab, project `saas-core`: *Build > Pipelines > New pipeline* on
+   `logic-exploitation`, once, to see it pass before it is needed. After that it
+   runs on every push to `main`.
+4. Laptop: add its SSH key to GitLab (*Preferences > SSH Keys*), then run
+   `ssh -T git@gitlab.com` once and accept the host key. `make release` pushes to
+   GitLab with it.
+5. Laptop: `sudo dnf install age python3-pyyaml`, and
+   `docker login registry.gitlab.com` with a personal access token that has only
+   `read_registry`.
+6. Put copies of the secrets GitHub holds into `~/quickdelivery-secrets` (mode
+   700), one file each: `waddify-upload.jks` and its passwords,
+   `google-services.json`, `MAPS_API_KEY`, the Play service account JSON, the App
+   Store Connect `.p8` with its key and issuer ids, `MATCH_PASSWORD`, and the
+   GitHub App `APP_ID` and private key.
+
+## Keeping it fresh
+
+`make release` pushes the release to GitLab itself. The mirror workflow is the
+safety net: it copies every push to `saas-core`, and the other repositories every
+six hours. Issues and pull requests were imported once and are not
+updated there. For those, and for the secrets and images, take a snapshot on the
+laptop every week:
+
+```bash
+scripts/continuity/snapshot.sh
+```
+
+`push-gitlab.sh` never deletes on GitLab and never overwrites `main`,
+`logic-exploitation` or tags there, so an emptied GitHub account cannot empty the
+copy. `snapshot.sh` encrypts to the same
+key as the production backups; copy its output off the laptop, or set
+`SNAPSHOT_SAS_FILE` to upload it to Azure Blob.
+
+## Deploying without GitHub
+
+Run from the laptop, in the main worktree.
+
+1. If GitLab works, release to it and wait for its pipeline on `main`:
+   ```bash
+   make release                    # GitHub is unreachable
+   RELEASE_GITLAB=1 make release   # GitHub works, but its Actions are stuck
+   ```
+   It ends with an error on purpose, because nothing is deployed yet. If the
+   release already reached GitHub and only its build is stuck, skip this step:
+   GitLab has the commit too.
+2. See what would change. This builds and changes nothing:
+   ```bash
+   scripts/continuity/deploy-direct.sh --plan
+   ```
+3. Deploy, with one of:
+   ```bash
+   scripts/continuity/deploy-direct.sh --gitlab   # images GitLab tested and built
+   scripts/continuity/deploy-direct.sh            # test and build on this laptop
+   ```
+   It asks for the word `deploy` before it touches production, and ends with
+   `DEPLOY_VERIFIED`. If a service fails its health check it rolls back to the
+   version that was live and exits with an error.
+
+`images are missing and cannot be pulled; nothing was changed` means the VM lacks
+an image that only GHCR has. Decrypt the image files of the latest snapshot into
+one directory, without the `images-` prefix, and add `--images <directory>`:
+
+```bash
+mkdir -p /tmp/images && for f in images-*.age; do
+  n="${f#images-}"; age -d -i <private key file> "$f" >"/tmp/images/${n%.age}"
+done
+```
+
+## New VM
+
+Install Docker, create `deploybot` (in the `docker` group), restore
+`/home/deploybot/.env` and the volumes with [BACKUP-RESTORE.md](BACKUP-RESTORE.md),
+run `docker volume create caddy_data` if it was not restored, then deploy as above
+with `--images`. The first deploy generates the mTLS certificates.
+
+## Mobile
+
+- Build the APKs on the laptop with the commands of
+  `frontend/.github/workflows/build-apk.yml`.
+- The app's forced-update link and the website point to GitHub Releases. The
+  gateway accepts only `github.com` and `play.google.com` for `download_url`, so
+  without GitHub set it to the Play Store page in the console.
+
+## When GitHub is back
+
+`make push`, then `make release` for the same commit. That puts GitHub's `main`
+and `saas-core-deploy` back in line with production.
+
+A self-hosted runner that has been offline for more than 14 days is
+[removed by GitHub](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners),
+and a deploy job that finds no runner fails after 24 hours. After a long
+shutdown of the VM, check *saas-core-deploy > Settings > Actions > Runners*
+first; if `saas-vm-runner` is gone, register it again before releasing.
