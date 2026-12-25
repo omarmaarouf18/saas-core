@@ -120,7 +120,7 @@ class MarketplaceProvider extends ChangeNotifier {
     try {
       final res = await apiClient.post('/users/jobs/track', {
         'service_id': serviceId,
-        'user_id': userId, // Customer JWT token
+        'user_token': userId, // Customer JWT token
         'location': {
           'latitude': latitude,
           'longitude': longitude,
@@ -204,7 +204,7 @@ class MarketplaceProvider extends ChangeNotifier {
         '/users/jobs/get',
         queryParams: {
           'id': jobId,
-          'requester_id': userToken,
+          'requester_token': userToken,
         },
       );
       if (res is Map) {
@@ -233,7 +233,7 @@ class MarketplaceProvider extends ChangeNotifier {
     try {
       final res = await apiClient.post('/users/jobs/rate', {
         'job_id': jobId,
-        'rated_by': ratedByToken,
+        'rated_by_token': ratedByToken,
         'rated_user': ratedUserId,
         'stars': stars,
         'comment': comment,
@@ -252,7 +252,7 @@ class MarketplaceProvider extends ChangeNotifier {
   Future<Map<String, dynamic>> fetchRatings(String userTokenOrId) async {
     try {
       final res = await apiClient.get('/users/ratings', queryParams: {
-        'user_id': userTokenOrId,
+        'user_token': userTokenOrId,
       });
       return Map<String, dynamic>.from(res);
     } catch (e) {
@@ -344,7 +344,7 @@ class MarketplaceProvider extends ChangeNotifier {
       final res = await apiClient.post('/users/jobs/cancel', {
         'job_id': jobId,
         'reason': trimmedReason,
-        'requester_id': userToken,
+        'requester_token': userToken,
       });
 
       if (res is Map) {

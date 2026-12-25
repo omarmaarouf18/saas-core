@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../providers/auth_provider.dart';
 
 /// Resolves a courier's display name, the way the old JobStatusScreen did:
-/// `GET /auth/user/public-profile?id=<id>&requester_id=<token>` (any
+/// `GET /auth/user/public-profile?id=<id>&requester_token=<token>` (any
 /// signed-in user may read another user's username there). Null when it
 /// cannot be resolved; the page then shows a generic "Your courier".
 /// Swappable through [CourierLookupScope] for tests.
@@ -18,7 +18,7 @@ class CourierLookup {
     try {
       final res = await auth.apiClient.get(
         '/auth/user/public-profile',
-        queryParams: {'id': userId, 'requester_id': token},
+        queryParams: {'id': userId, 'requester_token': token},
       );
       if (res is Map && res['username'] is String) {
         final name = (res['username'] as String).trim();

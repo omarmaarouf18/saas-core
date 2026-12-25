@@ -36,8 +36,8 @@ void main() {
     expect(provider.jobs.first.status, 'active');
     expect(provider.error, isNull);
     final req = overrides.requests.single;
-    expect(req.uri.queryParameters['requester_id'], 'emp-token');
-    // IDOR-safe contract: token travels as requester_id, never as user_id.
+    expect(req.uri.queryParameters['requester_token'], 'emp-token');
+    // IDOR-safe contract: token travels as requester_token, never as user_id.
     expect(req.uri.queryParameters.containsKey('user_id'), isFalse);
   });
 
@@ -100,7 +100,7 @@ void main() {
     expect(jsonDecode(posted.body!), {
       'job_id': 'job-cod',
       'cash_collected': true,
-      'requester_id': 'emp-jwt-token',
+      'requester_token': 'emp-jwt-token',
     });
     expect(provider.jobs.first.status, 'completed');
     expect(provider.isLoading, isFalse);
@@ -125,7 +125,7 @@ void main() {
     expect(jsonDecode(posted.body!)['cash_collected'], isFalse);
   });
 
-  test('completeJob omits requester_id when no token is set', () async {
+  test('completeJob omits requester_token when no token is set', () async {
     final (provider, overrides) = _makeProvider((req) {
       if (req.uri.path.endsWith('/users/jobs/get')) {
         return MockHttpResponse(200, jsonBody: [
@@ -140,7 +140,7 @@ void main() {
 
     final posted = overrides.requests
         .lastWhere((r) => r.uri.path.endsWith('/users/jobs/complete'));
-    expect(jsonDecode(posted.body!).containsKey('requester_id'), isFalse);
+    expect(jsonDecode(posted.body!).containsKey('requester_token'), isFalse);
   });
 
   test('completeJob on an unknown job id does not crash', () async {

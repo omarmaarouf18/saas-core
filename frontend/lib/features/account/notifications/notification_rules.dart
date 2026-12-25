@@ -166,6 +166,9 @@ NotificationTarget notificationTarget(NotificationModel n, String? role) {
   return byType;
 }
 
+/// Whether [id] is `.` or contains `..`, so it could step out of a URL path.
+bool _hasDotSegment(String id) => id == '.' || id.contains('..');
+
 /// Parses an admin announcement's deep link for [role].
 ///
 /// Supported forms (validated by the server):
@@ -176,6 +179,7 @@ NotificationTarget notificationTarget(NotificationModel n, String? role) {
 /// - `/tickets` -> `tickets`; `/tickets/{id}` -> `ticket(id)` (user, owner, employee).
 /// - `/plan`, `/plans`, `/subscription`, `/subscriptions` -> `plan` (owner only).
 /// - `/verification`, `/kyc`, `/kyb`, `/kye` -> `verification` (owner/employee only).
+/// An id that is `.` or contains `..` is invalid (as on the server).
 /// Any invalid form, whitespace, protocol injection, or target not permitted for [role]
 /// yields [NotificationTarget.none].
 NotificationTarget parseAnnouncementDeepLink(String? rawLink, String? role) {
@@ -195,6 +199,7 @@ NotificationTarget parseAnnouncementDeepLink(String? rawLink, String? role) {
       .firstMatch(rawLink);
   if (orderJobMatch != null) {
     final id = orderJobMatch.group(1)!;
+    if (_hasDotSegment(id)) return NotificationTarget.none;
     switch (role) {
       case 'user':
         return NotificationTarget(NotificationTargetKind.job, id);
@@ -210,6 +215,7 @@ NotificationTarget parseAnnouncementDeepLink(String? rawLink, String? role) {
   if (ticketMatch != null) {
     final id = ticketMatch.group(1);
     if (id != null && id.isNotEmpty) {
+      if (_hasDotSegment(id)) return NotificationTarget.none;
       return NotificationTarget(NotificationTargetKind.ticket, id);
     }
     return const NotificationTarget(NotificationTargetKind.tickets);

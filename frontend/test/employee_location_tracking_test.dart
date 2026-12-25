@@ -156,6 +156,10 @@ void main() {
     // Only the 1st position should trigger a POST call due to the 3.5s minimum interval gate
     expect(mockApiClient.postCallCount, equals(1));
     expect(mockApiClient.postPayloads.first['job_id'], equals('job-101'));
+    expect(mockApiClient.postPayloads.first['requester_token'],
+        equals('token-emp-1'));
+    expect(
+        mockApiClient.postPayloads.first.containsKey('requester_id'), isFalse);
   });
 
   test(

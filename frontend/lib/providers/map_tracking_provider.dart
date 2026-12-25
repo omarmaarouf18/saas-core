@@ -195,13 +195,13 @@ class MapTrackingProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // requester_id (not the legacy user_token alias): the backend resolves
-      // the job ID solely from `id` and requires requester_id for party
+      // requester_token (not the legacy user_token alias): the backend resolves
+      // the job ID solely from `id` and requires requester_token for party
       // authorization. Sending user_token here previously caused 404s because
       // it was once preferred as the job-ID parameter.
       final res = await apiClient.get(
         '/users/jobs/get',
-        queryParams: {'id': jobId, 'requester_id': userToken},
+        queryParams: {'id': jobId, 'requester_token': userToken},
       );
 
       Map<String, dynamic>? jobMap;
