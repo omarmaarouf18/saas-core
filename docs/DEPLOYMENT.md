@@ -845,13 +845,17 @@ Expected output: `{ _id: "global", platform_fee_percentage: 0, platform_wallet_i
 
 When upgrading host storage to application-level AES-256-GCM document encryption at rest, any existing unencrypted plaintext identity documents stored on local disk under `STORAGE_BASE_DIR` (e.g. `./data/documents`) must be encrypted in place using `DOCUMENT_ENCRYPTION_KEY`.
 
-Execute the one-time migration tool:
+Execute the one-time migration tool (add `-dry-run` to see the counts first):
 
 ```bash
 DOCUMENT_ENCRYPTION_KEY="$DOCUMENT_ENCRYPTION_KEY" go run ./services/auth-service/cmd/encrypt-documents/main.go -dir ./services/auth-service/data/documents
 ```
 
-The migration command checks each file's AEAD tag header prior to encryption; files that are already encrypted are skipped, making the migration safe and idempotent.
+Files that already open with the key are skipped, so the command can be repeated. Only JPEG, PNG and PDF files count as plaintext. If any other file does not open with the key, the tool lists it and stops before it changes anything, because the file may be encrypted with another key.
+
+Encrypted files start with a header that names the format version and the key (`shared/infra/storage/docformat.go`). Files written before that header existed stay readable. **Rolling back** to a release from before the header makes the files uploaded since then unreadable until you roll forward again; no data is lost.
+
+To change `DOCUMENT_ENCRYPTION_KEY`, follow "Changing `DOCUMENT_ENCRYPTION_KEY`" in [runbooks/BACKUP-RESTORE.md](runbooks/BACKUP-RESTORE.md).
 
 ### 11.3 App Version Management & Minimum Version Enforcement (In-Memory Version Store)
 

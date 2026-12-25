@@ -424,24 +424,52 @@ leaked, not just the data:
    `OTP_AES_KEY`, `INTERNAL_SERVICE_TOKEN`, `ADMIN_API_TOKEN`, the Mongo root
    password and the Redis password, plus any other credential in the file.
    Then redeploy.
-2. **Re-encrypt the documents and attachments with a new
-   `DOCUMENT_ENCRYPTION_KEY`**, with the services stopped. The repo has no
-   one-step re-key tool. `services/auth-service/cmd/encrypt-documents`
-   (`-dir`, `-key`) takes a single key: it skips files that already decrypt
-   with that key and encrypts every other file. So:
-   - **Do not** run it with the new key over the current volumes. Files
-     encrypted with the old key do not decrypt with the new key, so the tool
-     would encrypt them a second time, and the app could not read them.
-   - First decrypt every file with the OLD key (this needs a small tool that
-     the repo does not have yet). Then run `encrypt-documents -dir <volume
-     path>` over the plaintext with the new key in its
-     `DOCUMENT_ENCRYPTION_KEY` environment variable (not `-key`, which would
-     put the key on the command line). Put the new key in `.env` and start the
-     services. Take a fresh backup before and after.
+2. **Re-encrypt the documents and photos with a new
+   `DOCUMENT_ENCRYPTION_KEY`**: see "Changing `DOCUMENT_ENCRYPTION_KEY`" below.
 3. **Make a new age key pair** (step 1), put the new public key in
    `backup-recipient.pub`, and re-run `install.sh`. Delete the old blobs where
    you can (this is impossible during an immutability period).
 4. Update the password-manager copy of `.env`.
+
+### Changing `DOCUMENT_ENCRYPTION_KEY`
+
+`services/auth-service/cmd/encrypt-documents` re-encrypts a directory from the
+old key to the new one. It checks every file first. If one opens with neither
+key, it lists the file and changes nothing. It can be run again after an
+interruption.
+
+> [!CAUTION]
+> **Chat attachments are not covered.** The production chat-service is the weft
+> port. It stores attachments in `saas_platform_weft_chat_data` in its own
+> format, which this tool does not read, and compose gives it the same
+> `DOCUMENT_ENCRYPTION_KEY`. Before changing the key, either give chat its own
+> variable in `docker-compose.prod.yml` that keeps the old key, or re-encrypt
+> its volume with a weft tool. Otherwise existing chat attachments stop opening.
+
+1. On the laptop, build the tool and copy it to the VM:
+
+   ```bash
+   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o encrypt-documents ./services/auth-service/cmd/encrypt-documents
+   scp encrypt-documents <you>@<vm>:
+   ```
+
+2. On the VM, take a fresh backup, then stop auth-service and user-service.
+3. In a root shell (`sudo -i`), read both keys without echoing them, then do a
+   dry run. The keys go in the environment, never on the command line:
+
+   ```bash
+   read -rs DOCUMENT_ENCRYPTION_KEY_OLD; read -rs DOCUMENT_ENCRYPTION_KEY
+   export DOCUMENT_ENCRYPTION_KEY_OLD DOCUMENT_ENCRYPTION_KEY
+   for v in documents service_photos attachments; do
+     /home/<you>/encrypt-documents -dry-run -dir "$(docker volume inspect -f '{{.Mountpoint}}' saas_platform_${v}_data)" || break
+   done
+   ```
+
+   (`attachments` is the old chat-service's volume, kept for a rollback.)
+4. If all three dry runs succeed, repeat the loop without `-dry-run`.
+5. Put the new key in `.env`, start the services, and open one document and one
+   service photo. Then take another backup, and keep the old key until the last
+   backup made with it has aged out.
 
 ## Restore into production (DANGEROUS)
 
