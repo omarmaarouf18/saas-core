@@ -11,7 +11,6 @@ import (
 	"log"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -489,21 +488,8 @@ func (n *Notification) AdminListNotificationSends(w http.ResponseWriter, r *http
 		return
 	}
 
-	page := 1
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
-			page = p
-		}
-	}
-	limit := 20
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.Atoi(lStr); err == nil && l > 0 {
-			limit = l
-			if limit > 100 {
-				limit = 100
-			}
-		}
-	}
+	page64, limit64 := handlerutil.ParsePaginationParamsClamped(r, 20, 100)
+	page, limit := int(page64), int(limit64)
 
 	if !storeUsable(n.store) {
 		writeJSON(w, http.StatusOK, map[string]any{"sends": []any{}, "total": 0, "page": page, "limit": limit})

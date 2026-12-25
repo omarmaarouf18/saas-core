@@ -14,7 +14,6 @@ import (
 
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/shared/infra/handlerutil"
-	"github.com/project/shared/infra/jwtutil"
 	"github.com/project/shared/infra/storage"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -133,7 +132,7 @@ func (a *Auth) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, id := range ids {
-		if err := jwtutil.RevokeAllUserTokens(id); err != nil {
+		if err := a.revokeUserAccess(ctx, id); err != nil {
 			a.writeAccountDeleteFailed(w, r, user, clientIP, "session revocation", err)
 			return
 		}
@@ -269,7 +268,7 @@ func (a *Auth) eraseAccount(ctx context.Context, user *models.User) error {
 		// new data behind the erase.
 		{"session revocation", func() error {
 			for _, id := range ids {
-				if err := jwtutil.RevokeAllUserTokens(id); err != nil {
+				if err := a.revokeUserAccess(ctx, id); err != nil {
 					return err
 				}
 			}
