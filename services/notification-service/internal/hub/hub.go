@@ -577,14 +577,11 @@ func MatchesClient(n Notification, client *SSEClient) bool {
 }
 
 func (h *SSEHub) deliverLocal(n Notification) {
-	data, err := json.Marshal(n.ToClient())
+	ssePayload, err := FormatEvent(n)
 	if err != nil {
 		log.Printf("[SSE-HUB] Failed to marshal notification for local delivery: %v", err)
 		return
 	}
-
-	// Format as SSE event.
-	ssePayload := fmt.Appendf(nil, "event: notification\ndata: %s\n\n", data)
 
 	h.mu.RLock()
 	defer h.mu.RUnlock()

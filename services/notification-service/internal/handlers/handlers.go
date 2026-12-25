@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"reflect"
@@ -30,6 +31,15 @@ import (
 // maxConcurrentStreamsPerTenant caps simultaneously open SSE streams for a
 // single tenant identity so one token cannot exhaust server FDs/memory.
 const maxConcurrentStreamsPerTenant = 5
+
+const (
+	// maxReplayedNotifications caps one Last-Event-ID replay. A client that
+	// missed more gets the newest ones and finds the rest in the history.
+	maxReplayedNotifications = 100
+	// replayQueryTimeout bounds how long a slow store can hold back the live
+	// events of a resuming stream.
+	replayQueryTimeout = 3 * time.Second
+)
 
 // Notification holds dependencies for notification handlers.
 type Notification struct {
@@ -223,6 +233,10 @@ func (n *Notification) RegisterRoutes(mux *http.ServeMux) {
 // ---------------------------------------------------------------------------
 
 // Stream establishes an SSE connection for real-time notifications.
+//
+// Every notification event carries an SSE id. A client that reconnects with
+// the last one in the Last-Event-ID header first receives what it missed
+// (see replayMissed), then the live events.
 func (n *Notification) Stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", n.allowedOrigin)
 
@@ -303,16 +317,40 @@ func (n *Notification) Stream(w http.ResponseWriter, r *http.Request) {
 		Send:     make(chan []byte, 64),
 	}
 
+	// A stream that does not resume gets its starting cursor with the
+	// connected event, so a client that drops before its first notification
+	// can still resume. A resuming client keeps the cursor it sent until the
+	// replay moves it forward: a connection lost mid-replay must not skip the
+	// rest of the gap.
+	cursor, resuming := hub.ParseEventCursor(r.Header.Get("Last-Event-ID"))
+	cursorLine := ""
+	if !resuming {
+		cursorLine = fmt.Sprintf("id: %s\n", hub.EventCursor{At: time.Now()})
+	}
+
+	// Register before the replay reads the store. Senders persist first and
+	// broadcast second, so a notification sent around now is in the store, in
+	// client.Send, or in both (then the stream loop skips the second copy).
 	n.hub.Register(client)
 	defer n.hub.Unregister(client)
 
 	// Send initial connection event.
 	// #nosec G705 -- userID and role are checked/resolved server-side and do not contain HTML/XSS payloads
-	fmt.Fprintf(w, "event: connected\ndata: {\"client_id\":%q,\"role\":%q}\n\n", userID, role)
+	fmt.Fprintf(w, "event: connected\n%sdata: {\"client_id\":%q,\"role\":%q}\n\n", cursorLine, userID, role)
 	flusher.Flush()
 
 	cleanTenantID := strings.ReplaceAll(strings.ReplaceAll(tenantID, "\n", ""), "\r", "")
 	log.Printf("[NOTIF] SSE stream opened: tenant_id=%s role=%s", cleanTenantID, role) // #nosec G706 //nolint:gosec -- tenantID is authenticated and CR/LF sanitized
+
+	var replayed map[string]bool
+	if resuming {
+		var err error
+		if replayed, err = n.replayMissed(r.Context(), w, client, cursor); err != nil {
+			log.Printf("[ERROR] failed to write replayed notifications: %v", err)
+			return
+		}
+		flusher.Flush()
+	}
 
 	// Stream loop.
 	heartbeatTicker := time.NewTicker(15 * time.Second)
@@ -334,6 +372,9 @@ func (n *Notification) Stream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
+			if len(replayed) > 0 && replayed[hub.EventNotificationID(msg)] {
+				continue
+			}
 			if _, err := w.Write(msg); err != nil {
 				log.Printf("[ERROR] failed to write stream chunk: %v", err)
 				return
@@ -341,6 +382,55 @@ func (n *Notification) Stream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+// replayMissed writes the notifications client missed since cursor, oldest
+// first, and returns the IDs it wrote. They come from the durable history
+// under the same recipient-first scoping, without the ones the user has
+// already read or dismissed (for example on another device).
+//
+// Replay is best effort: without a usable store, or when the query fails, the
+// stream goes on live and the notifications stay available in the history.
+// The error is only for a failed write, which means the client is gone.
+func (n *Notification) replayMissed(ctx context.Context, w io.Writer, client *hub.SSEClient, cursor hub.EventCursor) (map[string]bool, error) {
+	if !storeUsable(n.store) {
+		return nil, nil
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, replayQueryTimeout)
+	defer cancel()
+	items, err := n.store.ListUnreadSince(queryCtx, client.TenantID, client.UserID, resolveUserRoles(client.Role), cursor.At, maxReplayedNotifications)
+	if err != nil {
+		log.Printf("[NOTIF] SSE replay skipped, history query failed: %v", err)
+		return nil, nil
+	}
+
+	replayed := make(map[string]bool, len(items))
+	for _, it := range items {
+		if it.ID == cursor.NotificationID {
+			continue
+		}
+		event, err := hub.FormatEvent(hub.Notification{
+			ID:        it.ID,
+			Type:      it.Type,
+			TenantID:  it.TenantID,
+			UserID:    it.UserID,
+			JobID:     it.JobID,
+			Title:     it.Title,
+			Body:      it.Body,
+			Timestamp: it.Timestamp,
+			Params:    it.Params,
+		})
+		if err != nil {
+			log.Printf("[NOTIF] SSE replay skipped notification %s: %v", it.ID, err)
+			continue
+		}
+		if _, err := w.Write(event); err != nil {
+			return replayed, err
+		}
+		replayed[it.ID] = true
+	}
+	log.Printf("[NOTIF] SSE stream resumed: %d missed notifications replayed", len(replayed))
+	return replayed, nil
 }
 
 func (n *Notification) resolveToken(token string) (string, string, hub.Role, bool, error) {

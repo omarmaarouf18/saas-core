@@ -88,6 +88,7 @@ type AdminNotificationSend struct {
 type Store interface {
 	InsertNotification(ctx context.Context, notif *Notification) error
 	ListForUser(ctx context.Context, tenantID, userID string, roles []string, limit int, before *time.Time) ([]Notification, error)
+	ListUnreadSince(ctx context.Context, tenantID, userID string, roles []string, since time.Time, limit int) ([]Notification, error)
 	ListByJobID(ctx context.Context, jobID string, limit int) ([]Notification, error)
 	MarkRead(ctx context.Context, tenantID, userID string, roles []string, notificationID string) error
 	MarkAllRead(ctx context.Context, tenantID, userID string, roles []string) error
@@ -308,6 +309,41 @@ func (s *MongoDB) ListForUser(ctx context.Context, tenantID, userID string, role
 		finalResults = append(finalResults, notif)
 	}
 	return finalResults, nil
+}
+
+// ListUnreadSince returns the notifications a reconnecting stream replays
+// (issue #25): those userID can see under UserNotificationFilter, not read or
+// dismissed, with a timestamp at or after since, oldest first. When more than
+// limit match, the newest limit are returned; the rest stay in the history.
+//
+// since is inclusive because stored timestamps have millisecond precision:
+// another notification may share the millisecond of the one the caller has.
+func (s *MongoDB) ListUnreadSince(ctx context.Context, tenantID, userID string, roles []string, since time.Time, limit int) ([]Notification, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	filter := bson.M{"$and": []bson.M{
+		UserNotificationFilter(tenantID, userID, roles),
+		{"timestamp": bson.M{"$gte": since}},
+		{"read_by": bson.M{"$ne": userID}},
+		{"dismissed_by": bson.M{"$ne": userID}},
+	}}
+	findOpts := options.Find().
+		SetSort(bson.D{{Key: "timestamp", Value: -1}, {Key: "_id", Value: -1}}).
+		SetLimit(int64(limit))
+
+	cursor, err := s.notifications.Find(ctx, filter, findOpts)
+	if err != nil {
+		return nil, fmt.Errorf("list notifications since: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var items []Notification
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, fmt.Errorf("decode notifications: %w", err)
+	}
+	slices.Reverse(items)
+	return items, nil
 }
 
 // UserNotificationFilter constructs the single canonical MongoDB filter for notifications
