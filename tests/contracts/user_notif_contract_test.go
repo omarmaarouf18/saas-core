@@ -9,7 +9,7 @@ import (
 )
 
 // TestContract_UserToNotif_Send verifies the contract between:
-// Consumer: user-service (sendJobOfferNotification in jobs_handlers.go:2190)
+// Consumer: user-service (sendJobOfferNotification in jobs_notifications.go)
 // Provider: notification-service (Send in services/notification-service/internal/handlers/handlers.go:346)
 func TestContract_UserToNotif_Send(t *testing.T) {
 	rootDir := FindProjectRoot(t)
@@ -37,8 +37,8 @@ func TestContract_UserToNotif_Send(t *testing.T) {
 			}
 		}
 
-		// Verify Consumer map keys in sendJobOfferNotification (jobs_handlers.go:2190)
-		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_handlers.go", "sendJobOfferNotification")
+		// Verify Consumer map keys in sendJobOfferNotification (jobs_notifications.go)
+		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_notifications.go", "sendJobOfferNotification")
 		foundMatchingMap := false
 		for _, keys := range consumerMapKeys {
 			hasType, hasTenant, hasUser, hasTitle, hasBody := false, false, false, false, false
@@ -130,7 +130,7 @@ func TestContract_UserToNotif_Send(t *testing.T) {
 		}))
 		defer server.Close()
 
-		// Valid Consumer payload (jobs_handlers.go:2190)
+		// Valid Consumer payload (jobs_notifications.go)
 		consumerPayload := map[string]any{
 			"type":      "job_offer",
 			"tenant_id": "tenant-contract-test",
@@ -186,7 +186,7 @@ func TestContract_UserToNotif_Send(t *testing.T) {
 }
 
 // TestContract_UserToNotif_BroadcastJobAlert verifies the contract between:
-// Consumer: user-service (broadcastJobAlert in jobs_handlers.go:2500)
+// Consumer: user-service (broadcastJobAlert in jobs_notifications.go)
 // Provider: notification-service (BroadcastJobAlert in services/notification-service/internal/handlers/handlers.go:441)
 func TestContract_UserToNotif_BroadcastJobAlert(t *testing.T) {
 	rootDir := FindProjectRoot(t)
@@ -213,8 +213,8 @@ func TestContract_UserToNotif_BroadcastJobAlert(t *testing.T) {
 			}
 		}
 
-		// Verify Consumer map keys in broadcastJobAlert (jobs_handlers.go:2500)
-		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_handlers.go", "broadcastJobAlert")
+		// Verify Consumer map keys in broadcastJobAlert (jobs_notifications.go)
+		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_notifications.go", "broadcastJobAlert")
 		foundMatchingMap := false
 		for _, keys := range consumerMapKeys {
 			hasTenant, hasJob, hasEmp, hasSvc, hasDesc := false, false, false, false, false
@@ -290,7 +290,7 @@ func TestContract_UserToNotif_BroadcastJobAlert(t *testing.T) {
 		}))
 		defer server.Close()
 
-		// Consumer payload (jobs_handlers.go:2518)
+		// Consumer payload (jobs_notifications.go)
 		consumerPayload := map[string]any{
 			"tenant_id":    "tenant-xyz-777",
 			"job_id":       "job-alert-contract-1",

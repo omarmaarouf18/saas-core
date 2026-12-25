@@ -9,7 +9,7 @@ import (
 
 // TestContract_ChatToUser_GetJob verifies the contract between:
 // Consumer: chat-service (canAccessChannel in services/chat-service/internal/handlers/chat.go:244)
-// Provider: user-service (GetJob in services/user-service/internal/handlers/jobs_handlers.go:761)
+// Provider: user-service (GetJob in services/user-service/internal/handlers/jobs_read_handlers.go)
 func TestContract_ChatToUser_GetJob(t *testing.T) {
 	rootDir := FindProjectRoot(t)
 

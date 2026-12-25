@@ -133,7 +133,14 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
 * **Internal Handler Architecture (`internal/handlers/`)**:
   * `handlers.go`: Service receiver struct (`UserService`), constructor (`NewUserService`), route registration (`RegisterRoutes`), and cross-domain shared utility helpers (`resolveClaims`, `resolveTokenWithRole`, `writeJSON`, `generateID`, `haversineKm`, `checkKYC`, `verifyEmployeeAssignment`, `requireTier`).
   * `services_handlers.go`: Service catalogue management and platform configuration (`ListServices`, `CreateService`, `UpdateService`, `GetPlatformConfig`).
-  * `jobs_handlers.go`: Core job lifecycle, cascade dispatch, offer acceptance/decline, escrow locking/settlement, live location updates, and price negotiation (`TrackJob`, `AcceptJobOffer`, `DeclineJobOffer`, `HeartbeatLocation`, `CompleteJob`, `GetJob`, `GetOwnerJobs`, `GetCustomerJobs`, `UpdateJobLocation`, `CancelJob`, `ProposePrice`, `RespondPrice`).
+  * `jobs_handlers.go`: Booking, its input validation and escrow lock (`TrackJob`).
+  * `jobs_read_handlers.go`: Job detail and lists, and the per-role DTO helpers (`GetJob`, `GetOwnerJobs`, `GetCustomerJobs`).
+  * `jobs_dispatch_handlers.go`: Cascade dispatch, offer acceptance/decline and pickup (`AcceptJobOffer`, `DeclineJobOffer`, `PickupJob`).
+  * `jobs_location_handlers.go`: Live job and courier location, available couriers (`UpdateJobLocation`, `UpdateEmployeeLocation`, `GetAvailableEmployees`).
+  * `jobs_negotiation_handlers.go`: Price negotiation (`ProposePrice`, `RespondPrice`).
+  * `jobs_settlement_handlers.go`: Completion and escrow settlement (`CompleteJob`).
+  * `jobs_cancellation_handlers.go`: Cancellation and courier cancellation requests (`CancelJob`, `RequestCancellation`, `RespondCancellation`).
+  * `jobs_notifications.go`: Job notifications sent to notification-service.
   * `wallet_handlers.go`: Tenant balance, ledger audit trails, deposit bypass, and payout requests (`GetWallet`, `WalletDeposit`, `GetLedger`, `RequestPayout`, `GetPayoutRequests`).
   * `subscription_handlers.go`: Tenant subscription tier status and upgrade requests (`Subscription`).
   * `admin_subscription_handlers.go`: Reviewer subscription oversight, manual activation, and revocation (`AdminListSubscriptions`, `AdminActivateSubscription`, `AdminRevokeSubscription` per ADR-0023 Module A).
