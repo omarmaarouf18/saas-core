@@ -2,7 +2,7 @@
 
 ## Overview & Product Decision
 
-In accordance with the zero-commission, subscription-only revenue model ([ADR-0017](../adr/0017-zero-commission-subscription-only-revenue-model.md)) and Product Decision Part A (#3):
+In accordance with the subscription-only revenue model ([ADR-0017](../adr/0017-zero-commission-subscription-only-revenue-model.md)) and Product Decision Part A (#3):
 - **Free-Tier Owner Accounts**: A Free-tier business owner account can register, log in, view the services catalog (read-only), inspect their own profile, and view ratings. **No functional or mutating operations are permitted on the Free tier.**
 - **Paid-Tier Owner Accounts (`models.PlanPaid`)**: Full operational access across the SaaS platform (service creation and editing, driver location updates, wallet deposits and payouts, escrow dispute resolutions, job tracking/dispatching, rating submissions, and staff member management).
 - **HTTP 402 Payment Required**: Any attempt by a Free-tier owner to invoke a mutating or operational endpoint returns HTTP 402 with structured body `{"error": "upgrade_required", "message": "<Feature> requires a paid subscription."}` and triggers an `UPGRADE_REQUIRED` security event audit log.
@@ -38,7 +38,7 @@ Free-tier owner accounts retain read-only access to browse the platform, inspect
 | `/users/ratings` | `GET` | View user / employee ratings | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
 | `/users/ledger` | `GET` | View transaction history | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
 | `/users/subscription` | `GET` | Inspect current tier and expiration | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
-| `/users/platform/config` | `GET` | Read platform fees and operational config | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
+| `/users/platform/config` | `GET` | Read the client config (digital payments flag) | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
 
 ---
 

@@ -82,9 +82,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enumTxnEscrowRelease => 'صرف ضمان';
 
   @override
-  String get enumTxnPlatformFee => 'رسوم المنصة';
-
-  @override
   String get enumTxnPayout => 'سحب أرباح';
 
   @override
@@ -3234,9 +3231,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ownPlanFeatureTracking => 'مكان المندوب مباشر على طلباتك';
-
-  @override
-  String get ownPlanFeatureNoCommission => 'من غير عمولة على طلباتك';
 
   @override
   String get ownPlanChangeTitle => 'تغيير الباقة';

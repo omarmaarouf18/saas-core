@@ -596,8 +596,8 @@ var KnownEndpoints = map[string]struct {
 	},
 	"GET /users/platform/config": {
 		Permissions: "Public",
-		Function:    "Fetches global fees configuration.",
-		Targets:     "Reads `platform_config` collection.",
+		Function:    "Returns the client configuration (`digital_payments_enabled`).",
+		Targets:     "None (server configuration).",
 	},
 	"POST /users/subscription": {
 		Permissions: "Owner JWT (KYC Approved)",

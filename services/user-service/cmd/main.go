@@ -9,7 +9,7 @@
 //	GET  /users/wallet             — Get tenant wallet
 //	POST /users/wallet/deposit     — Deposit funds
 //	GET  /users/ledger             — Transaction ledger
-//	GET  /users/platform/config    — Platform fee config
+//	GET  /users/platform/config    — Client config (digital payments flag)
 //	GET  /health                   — Health check
 package main
 
