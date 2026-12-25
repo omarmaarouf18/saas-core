@@ -127,6 +127,10 @@ func Load() (*Config, error) {
 	}{
 		{"/api/v1/auth/", "AUTH_SERVICE_URL", "https://auth-service:3002"},
 		{"/api/v1/users/", "USER_SERVICE_URL", "https://user-service:3003"},
+		// Address lookups answer 503 while Google Maps is down or has no key.
+		// Their own route gives them their own circuit breaker, so those
+		// failures cannot stop booking on the rest of user-service.
+		{"/api/v1/users/geo/", "USER_SERVICE_URL", "https://user-service:3003"},
 		{"/api/v1/chat/", "CHAT_SERVICE_URL", "https://chat-service:3001"},
 		{"/api/v1/notifications/", "NOTIFICATION_SERVICE_URL", "https://notification-service:3004"},
 	}
