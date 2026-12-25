@@ -2,6 +2,70 @@
 
 This file tracks historical entries for the primary category: **Security Fixes Changelog**.
 
+## Refused Chat Tokens No Longer Lock Reviewers Out (REVIEWER-LOCKOUT)
+
+- **Implementation Detail**: chat-service tried every customer JWT as a reviewer token, and auth-service locks an address after three refusals. A token shaped like a JWT is now refused before that call, and auth-service counts failures relayed under the `chat-service` certificate per end client, outside the global ceiling. The weft port still sends no client address, so made-up tokens there can lock reviewers out of the chat, but not out of the console.
+- **Commit SHA**: ``2385b6867532d55b730ca2907225aa2a543eeadb``
+- **Verification**: per worklog (`TestUserJWTNeverReachesReviewerVerify`, `TestRelayedReviewerFailuresStayWithTheirClient` fail on the old code and pass with the fix).
+- **Worklog**: [docs/worklog/REVIEWER-LOCKOUT.md](../worklog/REVIEWER-LOCKOUT.md)
+
+## Internal Error Text Stays Out of Client Responses (USER-ERRLEAK, #10)
+
+- **Implementation Detail**: user-service bodies that carried `err.Error()` now have a fixed message, a stable `code` and a `request_id`; the full error is only logged. `role mismatch` gains the code `role_mismatch`, a payout above the balance answers `insufficient_balance` without amounts, and rejecting a payout whose wallet is missing answers 500 instead of 409.
+- **Commit SHA**: ``1b216fc63124b947eacf0465188b69e7fc1c559b``
+- **Verification**: per worklog (a test scans the user-service handlers). The reviewer console was not checked for code that matches the old texts.
+- **Worklog**: [docs/worklog/USER-ERRLEAK.md](../worklog/USER-ERRLEAK.md)
+
+## Inter-Service Query Strings Built with url.Values (URL-VALUES, #31)
+
+- **Implementation Detail**: All 17 inter-service calls that carry a query value now use `url.Values`; nine of them put the raw value in the URL before. One value came from the client: a job participant could open made-up chat channels such as `job:<id>&x=1`. Those names are now refused.
+- **Commit SHA**: ``44545c4e4bedbb428db7bcc8d7bdc22a2ef6cb75``
+- **Verification**: per worklog (new tests with reserved characters fail on the base commit and pass with the change).
+- **Worklog**: [docs/worklog/URL-VALUES.md](../worklog/URL-VALUES.md)
+
+## App Rejects Dot-Segment Deep Links and Sends Token Field Names (FE-DEEPLINK-IDS, #33, #35)
+
+- **Implementation Detail**: An announcement link whose id is `.` or contains `..` opens nothing, the same rule as the server. Request fields that carry a session token are now sent as `*_token` (`tenant_token`, `requester_token`, `user_token`, `rated_by_token`). The server must keep the old names until apps older than this change are no longer supported.
+- **Commit SHA**: ``701c350ca4f06b654f55befd1c5eb6bc475f4b16``
+- **Verification**: per worklog (`frontend/test/providers/token_field_names_test.dart`). Not run on a device.
+- **Worklog**: [docs/worklog/FE-DEEPLINK-IDS.md](../worklog/FE-DEEPLINK-IDS.md)
+
+## Encrypted Documents Name Their Key (DOC-ENCRYPT-MARKER, #20)
+
+- **Implementation Detail**: New encrypted files start with a 16-byte authenticated header (magic, version, key id), so `encrypt-documents` no longer encrypts twice after a key change. The tool takes the previous key from `DOCUMENT_ENCRYPTION_KEY_OLD`, refuses files it cannot identify before any write, and replaces files atomically. Old files stay readable. Procedure: `docs/runbooks/BACKUP-RESTORE.md`. The weft chat stores attachments in its own format, so a key change needs a separate step there.
+- **Commit SHA**: ``a8a3565bb6af77b5aacba131606fbf81db458ad6``
+- **Verification**: see [PR 72](https://github.com/omarmaarouf18/saas-core/pull/72); the runbook commands were not run on the production VM.
+- **Worklog**: [docs/worklog/DOC-ENCRYPT-MARKER.md](../worklog/DOC-ENCRYPT-MARKER.md)
+
+## Test Payment Bypass Only in Local and Test (PAY-BYPASS-ENV, #53)
+
+- **Implementation Detail**: user-service refuses to start with `ALLOW_TEST_PAYMENT_BYPASS=true` unless `APP_ENV` is `local` or `test` (`services/user-service/internal/config/config.go`). Before, only an exact `production` was refused.
+- **Commit SHA**: ``4cac7e5963aca9401253fd6996b0e80ff76c7671``
+- **Verification**: per worklog (`TestLoad_AllowTestPaymentBypass` fails on the old code for `Production`, `prod` and `staging`, and passes with the fix).
+- **Worklog**: [docs/worklog/PAY-BYPASS-ENV.md](../worklog/PAY-BYPASS-ENV.md)
+
+## Negative Prices, One-Time Codes, Email Change and Courier Positions (SEC-WEFT-BACKPORT)
+
+- **Implementation Detail**: Four findings from the weft ports. A proposed price must be positive, and wallet amounts must not be negative. `POST /auth/email-change/request` needs the current password and the old address gets a notice. A correct password no longer clears the count of wrong one-time codes, and a client IP address is locked for 15 minutes after 50 failures in 15 minutes. `GET /users/employees/available` gives customers approximate positions without courier ids. Apps older than this change cannot change the email until they update.
+- **Commit SHA**: ``c668033d9c04cd370973ffbc9ef7f55c14a6eb90``
+- **Verification**: per worklog (new handler tests fail on the base commit and pass with the fix; Flutter suite of 1523 tests). `tests/e2e` was not run locally.
+- **Worklog**: [docs/worklog/SEC-WEFT-BACKPORT.md](../worklog/SEC-WEFT-BACKPORT.md)
+
+## Chat Service Hardening (CHAT-HARDEN, #10, #22, #26, #32, #38)
+
+- **Implementation Detail**: The token cache is capped at 10,000 entries with eviction. `BroadcastLocation` accepts only `job:<id>` and `fleet:<id>` channels and valid coordinates. Ticket and attachment errors have stable bodies with a `code`. `TestComplaintRoutingConcurrency` lost its retry loop, and the unused `onboard-agent` tool was deleted.
+- **Commit SHA**: ``30e4762e3a0877ed683f4bbf494582aea79ed858``
+- **Verification**: per worklog (chat-service tests, the concurrency test 20 times with `-race`, `make check`).
+- **Worklog**: [docs/worklog/CHAT-HARDEN.md](../worklog/CHAT-HARDEN.md)
+
+## Backend Hardening Follow-Ups (BE-HARDEN items 1-7)
+
+- **Implementation Detail**: (1) The gateway passes upstream 5xx answers through unchanged. (2) notification-service keeps working without Redis or Mongo instead of panicking. (3) New internal route `POST /auth/internal/device-token/unregister` for stale push tokens; the old call always got 401. (4) The admin job list masks recipient phones; the audited job detail does not. (5) Admin 500 answers no longer carry store errors. (6) `scripts/staging_up.sh` registers its secrets as GitHub Actions log masks. (7) auth-service and user-service refuse the published dev `DOCUMENT_ENCRYPTION_KEY` outside local/test.
+- **Commit SHA**: ``de93dd1c5f066836a48de0178ca6bcd0293b5fe4``
+- **Related Commit SHAs**: ``c998332e90f9fcf1e23d4d7fe25d31d6e6de8681`` (item 1), ``2b309cc59dc20cfebe46b4c888c5ec22e3b16214`` (item 2), ``91fbd5a15aa07b1b0769eef61b645f9ab3e37c8a`` (item 3), ``9ed7f8cfa8cccf88f2e324cdf3fda18c50ec4340`` (item 4), ``7ae1012dee1f1b70d8fb91315b71827bd3967173`` (item 5), ``eb3e83dfd0dde1ffcc94c529da3c4edcbd847562`` (item 6), ``2ae0287b178d2e66f08c9fd4bd7e447ead751037`` (item 7)
+- **Verification**: per worklog (each item has a test that fails before the change and passes after it).
+- **Worklog**: [docs/worklog/BE-HARDEN.md](../worklog/BE-HARDEN.md)
+
 ## Chat and User Services Refuse a Bad Document Key Outside Local/Test (KEY-FAILFAST)
 
 - **Implementation Detail**: Follow-up to SEC-QUICK so auth, chat and user apply one rule: an unusable encryption key is a startup failure whenever `APP_ENV` is not `local`/`test` (trimmed, case-insensitive; unset defaults to `production`).

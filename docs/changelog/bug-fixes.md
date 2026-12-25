@@ -4,6 +4,71 @@ This file tracks historical entries for the primary category: **Bug Fixes Change
 
 ---
 
+## A New Offer Opens by Itself on the Courier's Phone (COURIER-OFFER-REFRESH)
+
+- **Implementation Detail**: The courier shell refreshed only on `job_alert`, so an offer (`job_offer`, valid for 60 seconds) stayed hidden until the courier pressed Refresh. `frontend/lib/features/courier/courier_shell.dart` now refreshes on both types, and shows the new-offer notice only when the offer is not already on screen, so the notice no longer covers Accept and Decline.
+- **Commit SHA**: ``f89262d478d0d33281e1762a67b499ca0042812d``
+- **Verification**: per worklog (three new cases in `frontend/test/features/courier/courier_shell_test.dart`; Employees app run against the staging stack from sign in to a delivered cash order).
+- **Worklog**: [docs/worklog/COURIER-OFFER-REFRESH.md](../worklog/COURIER-OFFER-REFRESH.md)
+
+## Address Lookup Failures No Longer Block Booking (GEO-BREAKER)
+
+- **Implementation Detail**: The gateway counted the 503 answers of the geo endpoints against the one circuit breaker of `/api/v1/users/`, so a missing Google key made quote and booking answer 502. `/api/v1/users/geo/` is now its own route with its own breaker (`services/api-gateway/internal/config/config.go`). The 503 `geo_unavailable` contract is unchanged.
+- **Commit SHA**: ``396956b869ba7bc4390a4b44884f7471ac194474``
+- **Verification**: per worklog (`TestGeoFailuresDoNotBlockBooking` fails without the new route and passes with it).
+- **Worklog**: [docs/worklog/GEO-BREAKER.md](../worklog/GEO-BREAKER.md)
+
+## Courier Fare, Customer Contact and Sign-Out Error (COURIER-RETRIAGE, #34, #36)
+
+- **Implementation Detail**: Server: jobs carry `trip_price` for every category, offers also carry distance and duration, and the assigned courier gets the customer's name and phone while the job is active when the booking names no recipient. App: the courier, customer and owner pages show the agreed, else suggested, else trip fare; the offer page shows order number, recipient and the customer's own price; "Delivered, collected X" sends X as `actual_cash_amount`; cancellation banners show the courier's reason. After the server refuses a stored session, the sign-in page no longer opens with "Incorrect login details". The worklog lists each 2026-09 courier finding with its state; what is still open is in `AI_CONTEXT.md`.
+- **Commit SHA**: ``b080e3630898861b74503be27478a85a8cbd345e``
+- **Related Commit SHAs**: ``19edba4ec1fbac3db0b086f4f32d21a54ce9cba3`` (app part)
+- **Verification**: per worklog (`services/user-service/internal/handlers/courier_price_contact_test.go`, new app tests and goldens, `make check`). `tests/e2e` was not run locally.
+- **Worklog**: [docs/worklog/COURIER-RETRIAGE.md](../worklog/COURIER-RETRIAGE.md)
+
+## Live Notifications Reconnect However the Stream Ends (SSE-RECONNECT)
+
+- **Implementation Detail**: `flutter_client_sse` never reconnected after a normal end of the stream or a 502, and reconnected with the old session after sign-out. `frontend/lib/core/sse_stream.dart` replaces its connection code: it retries after 5 s, doubling up to 60 s, and stops when the subscription is cancelled. A 401 or 403 loads the history, which refreshes the token or signs out; an unchanged token is offered again every 60 s.
+- **Commit SHA**: ``32c5acc0612a7da3601f9713946ffbe6442f3f50``
+- **Verification**: per worklog (`frontend/test/core/sse_stream_test.dart` over real local HTTP connections). Not tried on a device.
+- **Worklog**: [docs/worklog/SSE-RECONNECT.md](../worklog/SSE-RECONNECT.md)
+
+## Pagination for the Tenant Audit Log (AUDIT-LOG-PAGES, AUDIT-LOG-PAGES-APP, #21)
+
+- **Implementation Detail**: `GET /auth/audit-log` takes `limit` (default 50, maximum 200) and an opaque `cursor`, and adds `has_more` and `next_cursor`. A request with neither gets the newest 1000 entries, for installed apps. A cursor the server did not issue answers 400, and a database failure answers 500 instead of an empty list. The owner activity log loads 50 entries and offers "Show older".
+- **Commit SHA**: ``ab3ba98d7c774e91bcd4ebdda597f75e2916dc94``
+- **Related Commit SHAs**: ``0d182b20655fa903734d6c6b0ab3aa53134978d4`` (app part)
+- **Verification**: per worklog (`TestGetAuditLog_Pagination`, `TestAuditLogLimit`, Flutter suite). Not run on a device.
+- **Worklog**: [docs/worklog/AUDIT-LOG-PAGES.md](../worklog/AUDIT-LOG-PAGES.md), [docs/worklog/AUDIT-LOG-PAGES-APP.md](../worklog/AUDIT-LOG-PAGES-APP.md)
+
+## Context and Stop Path for the Chat Hub (HUB-STOP, #24)
+
+- **Implementation Detail**: The hub loop in `services/chat-service/internal/chat/hub.go` now takes a context and can be stopped, and `main` waits for its shutdown steps. `Client.TrySend` replaces plain sends, so a send to a client the hub just closed no longer panics the process. Design: the ADR-0005 addendum of 2026-12-25. This is saas-core's own chat-service; production runs the weft port.
+- **Commit SHA**: ``ff9770b0bb4b14aee7dca3630fdd6a372e21b296``
+- **Verification**: per worklog (chat-service tests with `-race`; SIGTERM on the built service exits 0). `docker stop` was not tried.
+- **Worklog**: [docs/worklog/HUB-STOP.md](../worklog/HUB-STOP.md)
+
+## Prices Stay the Same Without a Google Maps Key (MAPS-NOKEY)
+
+- **Implementation Detail**: Without `GOOGLE_MAPS_SERVER_KEY`, `priceTrip` (`services/user-service/internal/handlers/trip_pricing.go`) uses the plain straight-line price from before ROAD-DISTANCE. The 1.3 factor applies only when a key is set and Google Routes fails. The three compose files pass the optional key.
+- **Commit SHA**: ``b6fd2b1381eb7cfd4e28cff81426cb13ba782bed``
+- **Verification**: per worklog (no-key case in `TestPriceTrip_RoadAndFallback` compares with the old formula).
+- **Worklog**: [docs/worklog/MAPS-NOKEY.md](../worklog/MAPS-NOKEY.md)
+
+## User-Targeted Notifications Reach Their User (NOTIF-CUSTOMER, #8, #9)
+
+- **Implementation Detail**: Job notifications carry the owner's tenant, so the tenant filter hid them from customers. Live delivery and history now match on the recipient first (`hub.MatchesClient`, `store.UserNotificationFilter`), with indexes on `user_id` and `user_ids`. Old stored notifications became visible without a migration. The FCM data payload gained `variant`, `ticket_id` and `deep_link` (allow-list), and the server refuses `.` and `..` in deep-link ids.
+- **Commit SHA**: ``076d1eb963134538adc44aa729eeb94b79e9d553``
+- **Verification**: per worklog (hub, store and handler tests, push e2e tests against local databases). The full staging suite was not run.
+- **Worklog**: [docs/worklog/NOTIF-CUSTOMER.md](../worklog/NOTIF-CUSTOMER.md)
+
+## E2E Fake Serves the Internal Unregister Route (FIX-E2E-UNREG)
+
+- **Implementation Detail**: The fake auth-service in `tests/e2e/push_fcm_oauth_test.go` still served the removed cleanup route, which failed the Release Gate after BE-HARDEN. It now serves `POST /auth/internal/device-token/unregister`, and answers 410 and fails the test when the old route is called.
+- **Commit SHA**: ``a9e8e53b680a9f094aa94ab4b4491fc831a7dce1``
+- **Verification**: per worklog (full `tests/e2e` suite against the local staging stack: 29 tests, 0 failures).
+- **Worklog**: [docs/worklog/FIX-E2E-UNREG.md](../worklog/FIX-E2E-UNREG.md)
+
 ## Staging Encryption Key Alignment & 502 Bad Gateway Fix in Release Gate E2E (FIX-E2E-PHOTO)
 
 - **Implementation Detail**: Resolved Release Gate E2E failures on staging: updated `scripts/staging_up.sh` to generate 64-hex random keys for `DOCUMENT_ENCRYPTION_KEY`, updated `services/api-gateway/internal/proxy/proxy.go` to preserve 503 status and `photo_storage_unavailable` error code across the proxy rather than falling back to 502 Bad Gateway, and updated `services/user-service/internal/handlers/services_handlers.go` to drain the request body before returning 503 when photo storage is disabled. Documented release gate behavior in `docs/RELEASE.md`.

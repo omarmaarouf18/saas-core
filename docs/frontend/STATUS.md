@@ -213,6 +213,7 @@
   * **Core**:
    * `api_client.dart`
    * `api_error_codes.dart` (FE-BE-GAPS: stable error `code` and server text of an API error)
+   * `app_client.dart` (SPLIT-APPS: which of the three apps this build is)
    * `app_version.dart` (`X-App-Version` value: `APP_VERSION` dart-define, default the pubspec semver)
    * `audit_labels.dart`
    * `constants.dart`
@@ -222,7 +223,9 @@
    * `location_permission.dart`
    * `password_policy.dart`
    * `provider_connection_cleanup.dart`
+   * `sse_stream.dart` (SSE-RECONNECT: notification stream that reconnects however it ends and resumes with `Last-Event-ID`)
    * `text_limits.dart` (FE-BE-GAPS: server text limits in runes, rune-limiting input formatter)
+   * `maps/`, `geo/`, `pricing/` (map wrapper, address search, server trip quote; ADR-0032)
  * **Models**:
    * `user_profile.dart`
    * `job.dart`
@@ -233,7 +236,7 @@
    * `reconciliation_job.dart`
    * `payout_request.dart`
    * `support_ticket.dart`
-   * `saved_address.dart` (FE-BE-GAPS: `saved_addresses` entry with label, address, note and coordinates; ADR-0028 §2.8)
+   * `saved_address.dart` (FE-BE-GAPS: `saved_addresses` entry with label, address, note and coordinates; ADR-0028 §2.8; building, floor and apartment since ADDR-REQUIRED)
  * **Theme / design system** (`frontend/lib/ui/`, redesign A): `tokens.dart`, `qd_theme.dart` (`qdLightTheme` / `qdDarkTheme`, the app theme in `main.dart`), `qd_ui.dart` (barrel), `qd_launch.dart`, `qd_licenses.dart`, `components/qd_*.dart`, debug gallery `gallery/qd_gallery_screen.dart` (`/qd-gallery`, debug builds only).
  * **L10n** (`frontend/lib/l10n/`):
    * `l10n.dart` (null-safe `context.l10n` extension + `appL10n` helper)
@@ -264,19 +267,19 @@
    | Area | Status | What it holds | Worklogs |
    | :--- | :--- | :--- | :--- |
    | `features/auth/` | Shipped (2.0.0) | Launch gate + splash (`auth_gate.dart`, `launch_splash.dart`), role routing (`role_home.dart`: customer / owner / courier shell, `unsupported_role_page.dart` for staff roles), sign in, sign up, code entry, password reset, forced update (`update_gate.dart`, `update_required_page.dart`: opens the download link, copies it as fallback) | FE-AUTH-ACCOUNT, HOTFIX-LOGIN, FE-CLEANUP |
-   | `features/customer/` | Shipped (2.0.0) | Customer shell, home, market (company photo), booking (`frontend/lib/features/customer/booking_rules.dart`, server error codes on their field, character counters), place picker (saved places first), orders, order detail (`frontend/lib/features/customer/order/job_timeline.dart`, `frontend/lib/features/customer/order/job_v2_sections.dart`, searching / proposal / active / completed / closed), chat, rating | FE-CUST-1, FE-CUST-2, FE-V2-CONSUME, FE-BE-GAPS |
-   | `features/account/` | Shipped (2.0.0) | Account page (every role), my details, saved addresses (customer only; label, address, note and map pin, `saved_addresses`), security / 2FA, email change, support tickets, notifications (one page for every role, role-checked links: a `job_id` opens that job — customer → its order, owner → its order detail, courier → offer / current job / My jobs; otherwise customer → My orders / tickets; owner → order detail / Orders / Team / plan / verification; courier → offer or current job / My jobs / verification; push taps follow the same links; `frontend/lib/features/account/notifications/push_permission_prompt.dart`, `frontend/lib/features/account/notifications/announcement_detail_sheet.dart`; tests: `frontend/test/features/account/notification_structured_links_test.dart`, `frontend/test/features/account/announcement_deep_link_test.dart`) | FE-AUTH-ACCOUNT, FE-OWNER-1, FE-CLEANUP, FE-BE-GAPS, PUSH-FCM, PUSH-L10N, FE-NOTIF-RENDER |
-   | `features/owner/` | Shipped (2.0.0) | Owner shell, Today, orders (customer name), order detail (customer name), payment review, team (courier ID check chip), courier page, service setup (photo upload, one-request create), fleet map, activity log, wallet, plan | FE-OWNER-1, FE-OWNER-2b, FE-V2-CONSUME, FE-BE-GAPS |
-   | `features/courier/` | Shipped (2.0.0) | Courier shell, offer, current job (pickup errors by code), negotiation, my jobs, blocked (suspended / paused) page | FE-COURIER, FE-V2-CONSUME, FE-BE-GAPS |
+   | `features/customer/` | Shipped (2.0.0) | Customer shell, home, market (company photo), booking (`frontend/lib/features/customer/booking_rules.dart`, server error codes on their field, character counters), place picker (saved places first, address search, typed address required), server price quote before booking, orders, order detail (`frontend/lib/features/customer/order/job_timeline.dart`, `frontend/lib/features/customer/order/job_v2_sections.dart`, searching / proposal / active / completed / closed), chat, rating | FE-CUST-1, FE-CUST-2, FE-V2-CONSUME, FE-BE-GAPS, ADDR-REQUIRED, ADDR-GEO, ROAD-DISTANCE |
+   | `features/account/` | Shipped (2.0.0) | Account page (every role), my details, saved addresses (customer only; label, address, note and map pin, `saved_addresses`), security / 2FA, email change (asks for the current password), account deletion (`delete_account_page.dart`, every role), support tickets, notifications (one page for every role, role-checked links: a `job_id` opens that job — customer → its order, owner → its order detail, courier → offer / current job / My jobs; otherwise customer → My orders / tickets; owner → order detail / Orders / Team / plan / verification; courier → offer or current job / My jobs / verification; push taps follow the same links; `frontend/lib/features/account/notifications/push_permission_prompt.dart`, `frontend/lib/features/account/notifications/announcement_detail_sheet.dart`; tests: `frontend/test/features/account/notification_structured_links_test.dart`, `frontend/test/features/account/announcement_deep_link_test.dart`) | FE-AUTH-ACCOUNT, FE-OWNER-1, FE-CLEANUP, FE-BE-GAPS, PUSH-FCM, PUSH-L10N, FE-NOTIF-RENDER, SEC-WEFT-BACKPORT, ACCOUNT-DELETE |
+   | `features/owner/` | Shipped (2.0.0) | Owner shell, Today, orders (customer name), order detail (customer name), payment review, team (courier ID check chip), courier page, service setup (photo upload, one-request create), fleet map, activity log (50 entries at a time, "Show older"), wallet, plan | FE-OWNER-1, FE-OWNER-2b, FE-V2-CONSUME, FE-BE-GAPS, AUDIT-LOG-PAGES-APP |
+   | `features/courier/` | Shipped (2.0.0) | Courier shell (a new offer opens by itself), offer (fare, distance, order number, recipient), current job (pickup errors by code), negotiation, my jobs, blocked (suspended / paused) page | FE-COURIER, FE-V2-CONSUME, FE-BE-GAPS, COURIER-RETRIAGE, COURIER-OFFER-REFRESH |
    | `features/verification/` | Shipped (2.0.0) | KYB / KYE verification page (owner and courier), document picker, verification-rejected dialog host (`rejection_dialog_host.dart`, live `kyc_rejected` notification) | FE-OWNER-2b, FE-CLEANUP |
 
-   Release: pubspec `2.0.0`; CI builds one APK per ABI (armeabi-v7a, arm64-v8a, x86_64) plus a universal `app-release.apk` with Flutter pinned to 3.44.6 (see [frontend/docs/CI_CD.md](../../frontend/docs/CI_CD.md)).
+   Release: pubspec `3.0.0+1`; for each of the three apps CI builds one APK per ABI (armeabi-v7a, arm64-v8a, x86_64) plus a universal `app-release.apk` with Flutter pinned to 3.44.9 (see [frontend/docs/CI_CD.md](../../frontend/docs/CI_CD.md)).
 
 ---
 
 ## Known Gaps & Limitations
 
-*   **Three client apps (SPLIT-APPS, ADR-0030)**: one codebase builds Waddify (customers, `app.waddify`), Waddify Console (owners, `app.waddify.console`) and Waddify Employees (staff, `app.waddify.employees`) as Android flavors. Every build needs `--flavor X --dart-define=APP_CLIENT=X` (see `frontend/README.md`). Each app signs in only its role and shows a wrong-app page otherwise; signup exists in Waddify (customer) and Waddify Console (owner) only. Open: iOS schemes, per-client version gate and download link, not checked on a device yet, six unused role-picker strings in the ARB files.
+*   **Three client apps (SPLIT-APPS, ADR-0030)**: one codebase builds Waddify (customers, `app.waddify`), Waddify Console (owners, `app.waddify.console`) and Waddify Employees (staff, `app.waddify.employees`) as Android flavors. Every build needs `--flavor X --dart-define=APP_CLIENT=X` (see `frontend/README.md`). Each app signs in only its role and shows a wrong-app page otherwise; signup exists in Waddify (customer) and Waddify Console (owner) only. Open: per-client version gate and download link, not checked on a device yet, six unused role-picker strings in the ARB files.
 *   **Waddify rebrand (REBRAND-NAME, REBRAND-ICON, REBRAND-THEME, ADR-0029)**: app 2.2.0+1 says Waddify / ودّيفاي, uses the Waddify palette (Nile actions, Ink surfaces and text, Sand subtle fill; rating stars stay gold through the `rating` token; status colours unchanged), the Readex Pro font, and the Waddify mark on the launcher icons, notification icon, native splash and the in-app splash/login tiles (`QdBrandMark`). Open: the icons are concept vectors until a designer delivers the final master; not checked on a physical device yet; token field names (`gold`, `navy`, ...) are historical (rename is a later tech-debt task).
 *   **2.0.0 (FE-CLEANUP, PUSH-FCM, FE-NOTIF-RENDER)**: the old-screen entries further down (audits, golden coverage of the 30 old screens, the old notifications screen's mock reply and job-status deep-link stub) describe deleted code and are kept as history. Open for the redesign: owner and courier notification bodies are the services' English text (titles are localized); team / plan links wait for `employee_*` / `subscription_*` notification types no service sends yet; no device run against a backend. **FE-BE-GAPS** closed the job-id part (`job_id` links open the exact job, list and push taps). **PUSH-FCM**, **PUSH-L10N**, and **FE-NOTIF-RENDER** completed the Firebase and local notifications wiring, localized templates/texts, announcement detail sheet, and structured deep link routing; physical on-device push delivery remains unverified.
 

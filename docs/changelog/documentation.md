@@ -4,6 +4,20 @@ This file tracks historical entries for the primary category: **Documentation Ch
 
 ---
 
+## Every Endpoint Described in the Application Map (DOCGEN-KNOWN, #11)
+
+- **Implementation Detail**: 15 endpoints had TODO cells in `docs/APPLICATION_MAP.md`; all are described, and `TestNoTODOCells` fails when a new route has no description. The generator follows a method check into a helper of the same package. The stale unregister flow and the website repository name in `docs/REPOSITORY_MAP.md` were fixed.
+- **Commit SHA**: ``fb03bbed535fc80736a9ddcc281b3e2c1e774c06``
+- **Verification**: per worklog (`TestNoTODOCells` fails on the old generator).
+- **Worklog**: [docs/worklog/DOCGEN-KNOWN.md](../worklog/DOCGEN-KNOWN.md)
+
+## Shared Docs Catch-Up to November 2026 (DOCS-FOLD)
+
+- **Implementation Detail**: Folded the worklogs merged up to FE-NOTIF-RENDER into the changelog, rewrote the stale parts of `AI_CONTEXT.md`, updated `docs/frontend/STATUS.md`, `docs/README.md` and `docs/REPOSITORY_MAP.md`, and corrected invented details found in review.
+- **Commit SHA**: ``4bba40098e2a4b44f323956a2af1c4f8a9826b5a``
+- **Verification**: per worklog (`make docs-check`, all cited commits checked).
+- **Worklog**: [docs/worklog/DOCS-FOLD.md](../worklog/DOCS-FOLD.md)
+
 ## Waddify Rebrand Decision Record, Brand Spec and Mark Assets (REBRAND-DOCS, ADR-0029)
 
 - **Implementation Detail**: Authored [ADR-0029](../adr/0029-rebrand-to-waddify.md) recording the rebrand from Quick Delivery to Waddify / ودّيفاي (neutral-platform positioning, brand architecture, taglines, 55° pigeon mark, palette, Readex Pro, in/out of scope), the brand spec [docs/design/WADDIFY_BRAND.md](../design/WADDIFY_BRAND.md) and the mark assets in `docs/design/waddify/`. Marked `docs/frontend/BRAND_IDENTITY.md` superseded. Priority P0 (tracker #54).

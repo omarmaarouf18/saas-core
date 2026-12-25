@@ -2,6 +2,64 @@
 
 This file tracks historical entries for the primary category: **New Features Changelog**.
 
+## Sign-In Restored on a New Android Phone, Server Part (RESTORE-SIGN-IN, #63)
+
+- **Implementation Detail**: auth-service can sign a user in with an Android restore key (WebAuthn) under `/api/v1/auth/restore-key/`. The server keeps only the public key, and whatever ends all sessions of a user also deletes the user's keys. The feature is off, and answers 503, until `RESTORE_KEY_RP_ID` and `RESTORE_KEY_ORIGINS` are set. The app part is not built.
+- **Commit SHA**: ``853bb1e2ddc73b52edd749098396db824c856c1c``
+- **Verification**: per worklog (auth-service tests with a real MongoDB, 15 s fuzzing of the key parser). No real device has produced a key for this server yet.
+- **Worklog**: [docs/worklog/RESTORE-SIGN-IN.md](../worklog/RESTORE-SIGN-IN.md)
+
+## In-App Account Deletion (ACCOUNT-DELETE, #61)
+
+- **Implementation Detail**: `DELETE /auth/user` with the password closes the account at once and erases it after 30 days; signing in before that brings it back. It answers 409 `account_deletion_blocked` while there are open jobs, wallet money or an unsettled payout. Jobs and money records are kept without personal fields, and an owner's staff accounts go with the owner. The app has the page under Account > Security for all three roles. The public deletion page is still missing.
+- **Commit SHA**: ``2ab94ad9cd742c247eb576f373597fd035e1e3ab``
+- **Related Commit SHAs**: ``c04195333fe1fcb79cc5e31876af0eacad370edc`` (app part)
+- **Verification**: per worklog (`TestE2E_AccountDelete` against the five services run locally, Flutter suite). The Docker staging stack and a real phone were not tried.
+- **Worklog**: [docs/worklog/ACCOUNT-DELETE.md](../worklog/ACCOUNT-DELETE.md)
+
+## Missed Notifications Replayed on Reconnect (SSE-REPLAY, #25)
+
+- **Implementation Detail**: Every `notification` event on the SSE stream has an `id:`. A client that reconnects with `Last-Event-ID` first gets the unread notifications it missed (at most the newest 100), then the live ones. The app remembers the last id and sends it; signing out forgets it.
+- **Commit SHA**: ``fd9dda8678f80f05d710f67891902a9ffc311c8b``
+- **Related Commit SHAs**: ``38650a2dc9bbcc727d5f0e9828f0960967147313`` (app part)
+- **Verification**: per worklog (`services/notification-service/internal/handlers/stream_replay_test.go`, `frontend/test/providers/sse_resume_test.dart`). `tests/e2e` was not run locally.
+- **Worklog**: [docs/worklog/SSE-REPLAY.md](../worklog/SSE-REPLAY.md)
+
+## Maps and Address Verification Pass (MAPS-QA)
+
+- **Implementation Detail**: Marker labels reach screen readers, a failed marker image is logged and retried once, and the place picker no longer overflows on a 320x640 screen. Adds contract tests for the geo and quote endpoints and booking flows against a fake Google server.
+- **Commit SHA**: ``7d158f3d1ad9565856892d8c7d809b234f4926ae``
+- **Verification**: per worklog (`make check`). Not checked on a device or against the live Google APIs.
+- **Worklog**: [docs/worklog/MAPS-QA.md](../worklog/MAPS-QA.md)
+
+## Road-Distance Pricing and Server Quote (ROAD-DISTANCE, #49)
+
+- **Implementation Detail**: Trips are priced on the driving distance from Google Routes, with straight-line distance x 1.3 as the fallback. `POST /users/jobs/quote` gives the price before booking from the same function (`services/user-service/internal/handlers/trip_pricing.go`). Jobs store `distance_km`, `duration_min` and `distance_source`. MAPS-NOKEY later changed the case without a key.
+- **Commit SHA**: ``2a5b74442ea343604239c890ec1b708540678527``
+- **Verification**: per worklog (backend, contract and Flutter tests against fake servers). The live Routes API was not called.
+- **Worklog**: [docs/worklog/ROAD-DISTANCE.md](../worklog/ROAD-DISTANCE.md)
+
+## Address Search and Pin-to-Address (ADDR-GEO, #49)
+
+- **Implementation Detail**: user-service proxies Google Places and Geocoding under `/users/geo/autocomplete`, `/users/geo/place` and `/users/geo/reverse`, with per-user rate limits and no server cache. The booking form suggests addresses and fills the address from the pin. Without `GOOGLE_MAPS_SERVER_KEY` the endpoints answer 503 `geo_unavailable` and the customer types the address.
+- **Commit SHA**: ``d3440259eac8655aab7fd1739deee942aefceed8``
+- **Verification**: per worklog (backend and Flutter tests against a fake Google server). The live APIs were not called.
+- **Worklog**: [docs/worklog/ADDR-GEO.md](../worklog/ADDR-GEO.md)
+
+## Google Maps SDK on the Four Map Screens (MAPS-SDK, ADR-0032, #49)
+
+- **Implementation Detail**: `flutter_map` and the OpenStreetMap tiles were replaced by `google_maps_flutter` behind the `AppMap` wrapper in `frontend/lib/core/maps/app_map.dart`. Without a `MAPS_API_KEY` at build time the screens show "Map unavailable".
+- **Commit SHA**: ``12111e7c7108291927509ab90c7d22ea60c7dd24``
+- **Verification**: per worklog (Flutter suite with a fake map). No native build or device run in the task.
+- **Worklog**: [docs/worklog/MAPS-SDK.md](../worklog/MAPS-SDK.md)
+
+## Typed Address Required at Booking, with Building, Floor and Apartment (ADDR-REQUIRED, #6)
+
+- **Implementation Detail**: For apps that send version 2.1.0 or newer, booking without a typed address answers `address_required` or `address_too_short`. Job locations and saved addresses gained optional `building`, `floor` and `apartment`, shown to courier, owner and customer. Older apps are not affected.
+- **Commit SHA**: ``d3cf7f5dd9d9e93a5e793c8695705a1ef510cd8b``
+- **Verification**: per worklog (backend tests, Flutter suite of 1445 tests, `make check`).
+- **Worklog**: [docs/worklog/ADDR-REQUIRED.md](../worklog/ADDR-REQUIRED.md)
+
 ## Three Client Apps from One Flutter Codebase (SPLIT-APPS, ADR-0030)
 
 - **Implementation Detail**: Authored [ADR-0030](../adr/0030-three-client-apps-from-one-codebase.md). Added Android product flavors `customer`, `console` and `employees` (application IDs `app.waddify`, `app.waddify.console`, `app.waddify.employees`; names Waddify, Waddify Console, Waddify Employees; per-flavor launcher tiles Ink / Nile / Sun). `AppClient` resolves the app from the `APP_CLIENT` define or the build flavor and stops a mismatched build at start-up; every request sends `X-App-Client`. Sign-in is gated per app with a wrong-app page naming the right app; signup creates a customer in Waddify and an owner in Waddify Console, and Waddify Employees has no signup. Version 3.0.0+1. Nine commits from the ADR (`1d30b70a...`) to the worklog; the flavors commit is cited below. Owner follow-up `a9de01ba...`: app title and notification stream follow `AppClient`.

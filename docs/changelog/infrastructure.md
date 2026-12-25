@@ -2,6 +2,90 @@
 
 This file tracks historical entries for the primary category: **Infrastructure & Tooling Changelog**.
 
+## Production Release and Deploy Without GitHub (CONTINUITY)
+
+- **Implementation Detail**: `make release` pushes to GitLab and GitHub, and `.github/workflows/mirror-gitlab.yml` is the safety net. When GitHub is down, `scripts/continuity/deploy-direct.sh` deploys from the laptop by running the steps of `infrastructure/deploy/deploy.yml`, and `scripts/continuity/snapshot.sh` keeps encrypted copies of the repositories. Runbook: `docs/runbooks/GITHUB-DOWN.md`.
+- **Commit SHA**: ``4e3d1a40978fc9824b7ff1ac450cd06e0dfe491f``
+- **Verification**: per worklog (drill on a throwaway VM container: first deploy, upgrade, rollback). `.gitlab-ci.yml` has not run on GitLab, and the worklog lists the parts not run end to end.
+- **Worklog**: [docs/worklog/CONTINUITY.md](../worklog/CONTINUITY.md)
+
+## Store Rules for 2027: Foldables, Xcode 27, Privacy Manifest (STORE-2027, #64)
+
+- **Implementation Detail**: The three apps stay usable on foldables, tablets and split screen. Flutter moves from 3.44.6 to 3.44.9 everywhere, because the iOS build needs it for Xcode 27, and the iOS job uses the `xcode-27` runner. Adds `frontend/ios/Runner/PrivacyInfo.xcprivacy`. The dated table of rules is in `frontend/docs/STORE_TESTING.md`.
+- **Commit SHA**: ``5479c8b82eaafe93844789742a113cf98f8b7c76``
+- **Verification**: per worklog (1544 Flutter tests, a release Android bundle of the customer app). The iOS build was not run: no Mac.
+- **Worklog**: [docs/worklog/STORE-2027.md](../worklog/STORE-2027.md)
+
+## Hermetic E2E in the Gate, govulncheck in Module Mode (CI-GATES, #37, #40)
+
+- **Implementation Detail**: `scripts/e2e-hermetic.sh` runs every e2e test that builds its own service binary, in the local gate and in a new CI job `Hermetic E2E`, so an outdated fake fails before the Release Gate. govulncheck runs with `GOWORK=off`.
+- **Commit SHA**: ``ccb85908c7098e6ae5fcf9a766602c98fb7869c6``
+- **Verification**: per worklog (the BE-HARDEN route drift, repeated on purpose, fails the new check).
+- **Worklog**: [docs/worklog/CI-GATES.md](../worklog/CI-GATES.md)
+
+## One MongoDB Rule for the Auth-Service Tests (AUTH-TEST-MONGO, #39)
+
+- **Implementation Detail**: `services/auth-service/internal/testmongo` picks the test database address. With `MONGO_URI` set it must work or the test fails; without it the tests try local MongoDB and skip only when none answers.
+- **Commit SHA**: ``a7ba6fb5485735b1efb066fb90024d50633a4370``
+- **Verification**: per worklog (19 skipped tests before, 0 after, on an authenticated local MongoDB).
+- **Worklog**: [docs/worklog/AUTH-TEST-MONGO.md](../worklog/AUTH-TEST-MONGO.md)
+
+## Go Toolchain 1.26.12 (GO-1-26-12)
+
+- **Implementation Detail**: Moves `GO_VERSION` in `tools/versions.env` and every pin from 1.26.11 to 1.26.12, for GO-2026-7037, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in the standard library.
+- **Commit SHA**: ``40ba995e165dcbde883386ef262d6ace32a88c8e``
+- **Verification**: per worklog (govulncheck exits 0 in the five services and `shared/infra`).
+- **Worklog**: [docs/worklog/GO-1-26-12.md](../worklog/GO-1-26-12.md)
+
+## Weft Chat Image That Accepts the App's Ticket Text (CHAT-WEFT3)
+
+- **Implementation Detail**: Opening a support ticket answered 400 `invalid_context_id`, because the app sends free text in `context_id`. `infrastructure/deploy/docker-compose.prod.yml` now pins the weft image built from weft commit c01e05a, which accepts up to 1000 characters. saas-core's own chat-service keeps the old rule.
+- **Commit SHA**: ``f001c4d29bba2bd6fd53ca3be521eab611888e02``
+- **Verification**: per worklog (the pinned image can be pulled). The ticket flow in production was left to the owner's smoke test.
+- **Worklog**: [docs/worklog/CHAT-WEFT3.md](../worklog/CHAT-WEFT3.md)
+
+## Preflight Gives the Signing Key to auth-service Only (DEPLOY-SIGNKEY)
+
+- **Implementation Detail**: The production preflight passed the whole `.env` to each image, and the services that only verify tokens refuse `JWT_SIGNING_KEYS`, so the deploy stopped before changing anything. `infrastructure/deploy/deploy.yml` now blanks the variable for every service except auth-service, as compose does.
+- **Commit SHA**: ``eaa97e093b31d577ea53b722c3c8b416ecdb4aa1``
+- **Verification**: per worklog (the block was run per service in bash, `make check`).
+- **Worklog**: [docs/worklog/DEPLOY-SIGNKEY.md](../worklog/DEPLOY-SIGNKEY.md)
+
+## Production Chat Runs the Weft Port (CHAT-WEFT2)
+
+- **Implementation Detail**: `chat-service` in `infrastructure/deploy/docker-compose.prod.yml` runs `ghcr.io/omarmaarouf18/weft-saas-chat`, pinned by tag and digest, with attachments on the new volume `weft_chat_data`. `JWT_PUBLIC_KEYS` and `CHAT_ALLOWED_ORIGINS` are required. The preflight and health checks handle an image without a shell or curl.
+- **Commit SHA**: ``4df5da9ee67e4c96a7d60e9170b6b4d0a33648dc``
+- **Verification**: per worklog (local checks of the workflow and of the image's `--check-env`; not deployed in the task).
+- **Worklog**: [docs/worklog/CHAT-WEFT2.md](../worklog/CHAT-WEFT2.md)
+
+## Ed25519 Tokens and Certificate Callers for the Weft Chat (CHAT-WEFT)
+
+- **Implementation Detail**: `shared/infra/jwtutil` can sign with Ed25519 keys (`JWT_SIGNING_KEYS`, auth-service only) and verify with `JWT_PUBLIC_KEYS`. HS256 is accepted only while `JWT_ACCEPT_HS256=true`; with no keys set nothing changes. A verified `chat-service` certificate replaces `X-Internal-Token` on the four routes the port calls. Setup and key rotation: `docs/DEPLOYMENT.md`.
+- **Commit SHA**: ``58e7a84e49c59e9418e3e31e52dbff8577c500b2``
+- **Verification**: see the worklog; the staging stack with the port swapped in was not run in the task.
+- **Worklog**: [docs/worklog/CHAT-WEFT.md](../worklog/CHAT-WEFT.md)
+
+## Maps Key in Every Mobile Release Build (MAPS-CI)
+
+- **Implementation Detail**: `frontend/.github/workflows/build-apk.yml`, `frontend/.github/workflows/store-testing.yml` and `frontend/fastlane/Fastfile` pass `MAPS_API_KEY` to the Android, iOS and Dart builds, and stop when the secret is missing.
+- **Commit SHA**: ``ba018a39b9eaa3c6f74279c722b92e4beed55b72``
+- **Verification**: per worklog (`scripts/test_maps_api_key_release.sh`, actionlint). No release ran with the real secret.
+- **Worklog**: [docs/worklog/MAPS-CI.md](../worklog/MAPS-CI.md)
+
+## Go Toolchain 1.26.11 (GO-1-26-11)
+
+- **Implementation Detail**: Moves `GO_VERSION` in `tools/versions.env` and every pin from 1.26.10 to 1.26.11, for GO-2026-6859 in `net/http`.
+- **Commit SHA**: ``ac8a79a342c46c435aca47aa9f67dfb6f059cf04``
+- **Verification**: per worklog (`scripts/check-go-version.sh`, govulncheck in every module).
+- **Worklog**: [docs/worklog/GO-1-26-11.md](../worklog/GO-1-26-11.md)
+
+## klauspost/compress 1.20.2 (DEPS-COMPRESS)
+
+- **Implementation Detail**: Bumps the indirect dependency from 1.18.7 to 1.20.2 in the five services and `tests/e2e`, for GO-2026-6865.
+- **Commit SHA**: ``ec32f2499d0bd24eae6d65933c1f3b0c4a599934``
+- **Verification**: per worklog (govulncheck passes in all six modules, `make check`).
+- **Worklog**: [docs/worklog/DEPS-COMPRESS.md](../worklog/DEPS-COMPRESS.md)
+
 ## Store Testing Pipeline: Google Play Internal/Closed + TestFlight (STORE-PIPELINE)
 
 - **Implementation Detail**: Android release builds sign with the Play upload key when configured (`key.properties` or `ANDROID_*` env) and keep the debug key otherwise, so the APK channel is unchanged; store builds fail without the key (`WADDIFY_REQUIRE_UPLOAD_KEY`). iOS gets the ADR-0030 flavors (configurations `Debug-/Release-/Profile-<flavor>`, schemes `customer`/`console`/`employees`, bundle IDs `app.waddify`/`.console`/`.employees`, display name per flavor, iOS 15 minimum, purpose strings, export compliance). Fastlane lanes (`frontend/fastlane/Fastfile`) and mobile-repo workflows `store-testing.yml` (push to `main` → Play internal + TestFlight internal), `store-promote.yml` (manual → Play closed track / TestFlight external groups) and `store-ios-signing.yml` (fastlane match setup without a Mac). Runbook `frontend/docs/STORE_TESTING.md`.
