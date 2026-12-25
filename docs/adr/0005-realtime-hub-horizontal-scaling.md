@@ -59,3 +59,29 @@ We decided to implement horizontal scale safety for both real-time hubs using **
 ## Alternatives Considered
 - **NATS / Kafka / RabbitMQ**: Rejected to avoid introducing a new infrastructure dependency; Redis is already established in the codebase and infrastructure for rate-limiting and idempotency (`shared/infra/ratelimit`).
 - **Global Pub/Sub Channel for Chat**: Having every instance subscribe to a single `chat:pubsub:all` channel was considered but rejected in favor of dynamic per-channel subscription (`chat:channel:<name>`), preventing instances from receiving message traffic for channels with zero local subscribers.
+
+## Addendum: Stopping the chat hub (2026-12-25)
+
+- **Date**: 2026-12-25
+- **Related Task**: HUB-STOP, issue #24 (`docs/worklog/HUB-STOP.md`)
+
+### Problem Addressed
+`Hub.Run()` in `chat-service` had no context and no stop path. Three things followed:
+1. `Hub.Close()` closed the clients and the Redis subscription but left the event loop running, so nothing could wait for the hub, and tests leaked a goroutine per hub.
+2. `Register`, `Unregister` and `Broadcast` are unbuffered channels that only `Run` receives from. If `Run` simply returned, every connection still sending to them would block forever.
+3. `main` returned as soon as `http.Server.Shutdown` *started*, because `ListenAndServeTLS` returns at that moment. The process could exit before the hub was closed, and `Shutdown` does not track hijacked WebSocket connections at all.
+
+### Decision
+- **Lifecycle**: `Run(ctx)` returns when `ctx` is cancelled or `Close()` is called. `Close()` returns only after the hub has stopped, and is safe to repeat or to call on a hub that never ran. A stopped hub cannot be restarted.
+- **Drain**: before it returns, `Run` accepts the messages whose senders are already waiting, for at most 1 second. Each is delivered locally and then published to Redis, as in normal operation. After that, client `Send` channels are closed, which makes each write pump send what is queued and then a close frame.
+- **Callers**: handlers use `RegisterClient`, `UnregisterClient` and `Publish`, which also return when the hub has stopped, instead of sending to the raw channels.
+- **Process shutdown order**: HTTP requests (5 s at most), then the hub, then the WebSocket pumps, then MongoDB, within a 9 s budget because Docker kills the container after 10 s. `main` waits for all of it.
+
+### Effect on fan-out and local fallback
+- Normal delivery is unchanged: local first, then Redis, with de-duplication by origin instance ID, and local-only delivery when Redis is missing or failing.
+- A stopping replica unsubscribes from Redis by closing its Pub/Sub connection. Other replicas are not affected. Messages they publish after that moment do not reach clients of the stopping replica; those clients reconnect and read them from history.
+- If Redis is unreachable during the stop, local delivery still happens and the publish fails with the usual `[REDIS-PUBSUB-WARNING]`. The time limits above keep it from holding up the exit.
+
+### Limits
+- A chat message is stored in MongoDB before it reaches the hub. One that arrives after the drain is therefore in history but is not delivered live. A location update that arrives then is refused with 503; it is not stored.
+- `notification-service` is not changed by this addendum.
