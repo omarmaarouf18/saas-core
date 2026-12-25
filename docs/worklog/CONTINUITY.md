@@ -17,6 +17,7 @@
 1. `feat(CONTINUITY): deploy production without GitHub`
 2. `feat(CONTINUITY): release to GitHub and GitLab together`
 3. `fix(CONTINUITY): follow rebased branches and the Flutter version of ci.yml`
+4. `ci(CONTINUITY): let the GitLab pipeline be started through the API`
 
 ## Verification
 - Drill on a throwaway VM container (sshd, its own Docker, no internet): first deploy to an empty VM, upgrade to a newer commit, and a deploy with a broken user-service that rolled back. All 5 services answered the deploy.yml health checks after each.
