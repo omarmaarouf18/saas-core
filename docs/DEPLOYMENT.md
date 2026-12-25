@@ -22,7 +22,7 @@ The SaaS platform uses a decoupled four-repository architecture to isolate sourc
    - Standalone repository containing the extracted Flutter mobile codebase and APK release workflow (`build-apk.yml`).
    - Receives automatic subtree sync pushes from `saas-core`. Pushing to `main` triggers automated Flutter release APK builds and GitHub Release creation.
 
-4. **Marketing Web Site Repository (`omarmaarouf18/logiclinc`)**:
+4. **Marketing Web Site Repository (`omarmaarouf18/logiclink`)**:
    - Company website repository deployed on Vercel (`logiclinkeg.tech`).
    - Automatically receives release metadata updates (`app-release.json`) from `quick-delivery-mobile`'s APK release pipeline to present live download links to end users.
 
@@ -97,7 +97,7 @@ If package visibility remains Private, the production server must authenticate t
 
 1. **Create Host Read PAT**: In GitHub Settings -> Developer Settings -> Personal Access Tokens, generate a token with the `read:packages` scope (e.g. `GHCR_READ_TOKEN`).
    > [!NOTE]
-   > `DEPLOY_REPO_PAT` (used by GitHub Actions with `repo` scope to update `saas-core-deploy`) is distinct from `GHCR_READ_TOKEN`. While a single PAT with both `repo` and `read:packages` scopes *can* be reused, using a dedicated read-only PAT on the production host is best security practice.
+   > GitHub Actions updates `saas-core-deploy` with a short-lived GitHub App token, not with this one. Keep `GHCR_READ_TOKEN` read-only.
 2. **Authenticate on Host**:
    ```bash
    echo "<GHCR_READ_TOKEN>" | docker login ghcr.io -u <github-username> --password-stdin

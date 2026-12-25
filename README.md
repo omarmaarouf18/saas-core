@@ -145,11 +145,11 @@ To minimize the attack surface of the running services, onboarding a KYB/KYE rev
 
 ## Client Features & Capability Overview
 
-Following the completion of Phase 13 (Backend Endpoints Integration Sweep), the Flutter mobile client (`frontend/`) features 100% complete endpoint integration across all primary user roles:
+One Flutter codebase (`frontend/`) builds three apps ([ADR-0030](docs/adr/0030-three-client-apps-from-one-codebase.md)). Page-level status: [docs/frontend/STATUS.md](docs/frontend/STATUS.md).
 
-*   **Customer Role**: Service directory browsing and filtering (`CustomerMarketplaceScreen`), job booking and price counter-offer negotiation, order history (`CustomerJobsScreen` / "My Orders"), active job delivery live tracking map (`CustomerJobMapScreen`), real-time channel chat (`ChatScreen`), and complaint ticket submission (`CreateTicketDialog`).
-*   **Owner Role**: Business operational dashboard (`HomeScreen`), revenue and e-wallet ledger (`WalletScreen`), worker management and registered employee roster (`EmployeeScreen`), fleet tracking map (`OwnerFleetMapScreen`), COD cash reconciliation queue (`OwnerReconciliationQueueScreen`), business and service configuration (`OwnerConfigurationScreen`), subscription tier management (`SubscriptionScreen`), and job cancellation (`CancelJobDialog`).
-*   **Employee Role**: Direct authentication (bypassing 2FA), assigned job task roster (`EmployeeJobsScreen`), COD vs non-COD job completion with cash collection verification, and background/foreground live GPS location tracking with speed and rate-limit throttle handling (`EmployeeLocationProvider`).
+*   **Waddify (customers)**: service directory, booking with a typed address and a price quote, price negotiation for rides, live order tracking, chat, ratings, and support tickets.
+*   **Waddify Console (owners)**: today's overview, orders, payment review, team and fleet map, service setup, activity log, wallet, and plan.
+*   **Waddify Employees (couriers)**: job offers, the current job with live location, price negotiation, cash collection, and job history.
 *   **Reviewer / Admin Role**: *Excluded from consumer app per [ADR-0013](docs/adr/0013-support-agent-console-as-separate-client-application.md)*. Administrative review tools, KYB/KYE queues, and support ticket resolution are intentionally separated into a dedicated admin console application to prevent information leakage via mobile binary decompilation.
 
 ---

@@ -44,7 +44,7 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
 
 ### Mechanics
 1. **Subtree Extraction**: The workflow runs `git subtree split --prefix=frontend` to isolate commit history for the `frontend/` directory, rewriting commit paths so `frontend/` contents sit at the root of the resulting commit tree.
-2. **Force-Push Mirror**: The isolated commit tree is force-pushed to the `main` branch of `omarmaarouf18/quick-delivery-mobile` using the `MOBILE_REPO_PAT` secret (Personal Access Token with `repo` scope on `quick-delivery-mobile`).
+2. **Force-Push Mirror**: The isolated commit tree is force-pushed to the `main` branch of `omarmaarouf18/quick-delivery-mobile` with a short-lived GitHub App token (`APP_ID` and `APP_PRIVATE_KEY`). The `MOBILE_REPO_PAT` errors in the troubleshooting table are from before that change.
 3. **Failure Isolation**: If either subtree extraction or git push fails, the workflow fails loudly with a non-zero exit code and clear diagnostic log entries.
 
 > [!WARNING]

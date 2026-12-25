@@ -61,9 +61,9 @@ flowchart TD
     SC_FE -->|"Git Subtree Split"| WF_SYNC
 
     WF_BUILD -->|"Builds & Publishes"| GHCR
-    WF_BUILD -->|"Updates image tags via DEPLOY_REPO_PAT"| DeployRepo
+    WF_BUILD -->|"Updates image tags via GitHub App token"| DeployRepo
 
-    WF_SYNC -->|"Force-pushes subtree via MOBILE_REPO_PAT"| MobileRepo
+    WF_SYNC -->|"Force-pushes subtree via GitHub App token"| MobileRepo
     MobileRepo -->|"Compiles APK"| WF_APK
     WF_APK -->|"Publishes Release"| RELEASE_APK
     WF_APK -->|"Updates app-release.json via GitHub App token"| WebRepo

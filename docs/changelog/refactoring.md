@@ -2,6 +2,14 @@
 
 This file tracks historical entries for the primary category: **Refactoring Changelog**.
 
+## Shared Pagination Parser and Reviewer Verification (SHARED-INFRA, #41, #42)
+
+- **Implementation Detail**: `shared/infra/handlerutil/pagination.go` parses `page` and `limit` for the list handlers that share one rule, and `shared/infra/reviewerauth` holds the call to `GET /auth/reviewer/verify` for user, chat and notification. Limits and status codes are kept. A huge `page` on `GET /admin/audit` no longer panics, and chat and notification forward `X-Console-Client-IP`, so their reviewers no longer share one lockout.
+- **Commit SHA**: ``d8a3feba0ced4924178f0e2e013fa2aae055df18``
+- **Related Commit SHAs**: ``190d5cb495c51fa508839903b1e7f472b1493524`` (reviewer verification)
+- **Verification**: per worklog (`TestParsePaginationParams`, `TestAdminAudit_*`, `shared/infra/reviewerauth` tests).
+- **Worklog**: [docs/worklog/SHARED-INFRA.md](../worklog/SHARED-INFRA.md)
+
 ## Frontend Redesign A Promoted to Primary UI: Legacy Screens & Widgets Purge (FE-CLEANUP)
 
 - **Implementation Detail**: Promoted Redesign A to the sole application frontend (version 2.0.0). Removed all `QD_REDESIGN_*` feature flags. Completely purged legacy directories `frontend/lib/screens/` (33 files) and `frontend/lib/widgets/` (37 files), migrating all application roles exclusively to `frontend/lib/features/` and `frontend/lib/ui/`. Removed unused dependencies `google_fonts` and `flutter_svg`.

@@ -8,20 +8,20 @@ Current state of the repository for an agent starting work today. Keep it short:
 Quick Delivery is a multi-tenant SaaS marketplace: customers book delivery, ride (backend category
 `transport`) and shipping services offered by tenant owners, whose employees (couriers/drivers) carry out
 the jobs. It has real-time chat, live location tracking, escrow/wallet accounting, subscriptions, KYC and
-support tickets. The backend is Go microservices on Docker Compose with MongoDB and Redis. The client is
-one Flutter app. The repo is called `saas-core` internally.
+support tickets. Users see the brand name Waddify (ADR-0029). The backend is Go microservices on Docker
+Compose with MongoDB and Redis. The client is one Flutter codebase that builds three apps (ADR-0030). The repo is called `saas-core` internally.
 
 ## Repo layout
 
 | Path | What it is |
 | :--- | :--- |
 | `services/` | Five Go microservices (one module each): api-gateway, auth, chat, notification, user. |
-| `shared/infra/` | Shared Go library, compile-time only: resilience, ratelimit, tlsutil, jwtutil, redact, storage, handlerutil, docgen (docs drift tests). |
+| `shared/infra/` | Shared Go library, compile-time only: resilience, ratelimit, tlsutil, jwtutil, passwordpolicy, redact, reviewerauth, storage, handlerutil, docgen (docs drift tests). |
 | `frontend/` | Flutter client for all roles (customer, owner, employee). EN plus Egyptian Arabic (`ar_EG`). |
 | `infrastructure/` | Compose stacks: local `docker-compose.yml`, `staging/`, `deploy/` (prod), plus mTLS `certs/`. |
 | `tests/` | Cross-service Go suites: `contracts/` (inter-service contracts), `e2e/` (staging contract + journey tests). |
 | `tools/` | `docgen` (generates the APPLICATION_MAP endpoint table), `paritycheck`, and pinned CI tool versions (`versions.env`). |
-| `scripts/` | Staging up/down and frontend audit/gate scripts. |
+| `scripts/` | Staging up/down, release, gate and frontend audit scripts. `continuity/` deploys without GitHub. |
 | `docs/` | ADRs, changelogs, runbooks, frontend docs. Index: [docs/README.md](docs/README.md). |
 | `design/` | Google Stitch design exports, used only as reference for frontend work. |
 
@@ -41,22 +41,28 @@ defaults from `infrastructure/.env.example`.
 | Service | Port | Role | Data store |
 | :--- | :--- | :--- | :--- |
 | api-gateway | 8080 | Edge proxy, path rewrite, rate limiting, client version gate (ADR-0018) | MongoDB, Redis |
-| auth-service | 3002 | Signup/login, OTP and 2FA, password reset, KYC/KYB/KYE docs, reviewer and account endpoints | MongoDB, Redis |
+| auth-service | 3002 | Signup/login, OTP and 2FA, password reset, account deletion, KYC/KYB/KYE docs, reviewer and account endpoints | MongoDB, Redis |
 | chat-service | 3001 | WebSocket hub for job and ticket chat, live location fan-out, support tickets and attachments | MongoDB, Redis |
-| notification-service | 3004 | SSE stream, durable notification history, FCM push | MongoDB, Redis |
+| notification-service | 3004 | SSE stream with replay, durable notification history, FCM push | MongoDB, Redis |
 | user-service | 3003 | Services directory (2dsphere), jobs and dispatch, pricing, escrow, wallet, ledger, payouts, subscriptions, ratings | MongoDB, Redis |
 
+- **Production chat is not `services/chat-service`.** `infrastructure/deploy/docker-compose.prod.yml` runs the weft port
+  (`ghcr.io/omarmaarouf18/weft-saas-chat`, repo `omarmaarouf18/weft`) under the same service name (CHAT-WEFT2). A chat fix
+  for production goes to weft and then to the pinned image. The local and staging stacks run `services/chat-service`.
+- Tokens are signed with Ed25519 when `JWT_SIGNING_KEYS` is set (auth-service only) and verified with `JWT_PUBLIC_KEYS`.
+  HS256 is accepted only while `JWT_ACCEPT_HS256=true`, or when no keys are set (CHAT-WEFT, `docs/DEPLOYMENT.md`).
 - Real-time hubs fan out across replicas over Redis Pub/Sub and fall back to local-only delivery (ADR-0005).
 - Rate limiters are Redis-backed and fail closed when Redis is unreachable (`shared/infra/ratelimit`).
 - Edge Caddy blocks `/api/v1/admin/*` and `/admin/*` from external access (`infrastructure/deploy/Caddyfile`). The ops console domain (`kyc.logiclinkeg.tech`) is protected by Caddy `basic_auth`.
-- Internal calls use mTLS plus `X-Internal-Token`. The gateway listener verifies client certificates chaining to the internal CA (`servertls.Config`) when present, and strips `X-Internal-Token` from external client requests.
+- Internal calls use mTLS plus `X-Internal-Token`. On the four routes the weft chat calls, a verified `chat-service` certificate replaces the token. The gateway listener verifies client certificates chaining to the internal CA (`servertls.Config`) when present, and strips `X-Internal-Token` from external client requests.
 - Reviewer console requests on `saas-net` pass `X-Console-Client-IP`, trusted by the gateway only after `X-Internal-Token` check for auth-service rate limiting (`reviewerClientIP`).
 - Version config store is MongoDB-backed (`gateway_db.platform_versions`) and fails closed on connection error in production (`openGatewayStores`, ADMIN-API-FIX). `/api/v1/admin/version-config` uses its own `X-Admin-Token` (`ADMIN_API_TOKEN`), not the internal token (SEC-02).
 - HTTP endpoint table: [docs/APPLICATION_MAP.md](docs/APPLICATION_MAP.md), generated by `make docs`.
   Never hand-edit between the GENERATED markers.
-- Decisions: [docs/adr/README.md](docs/adr/README.md) is the source of truth (ADR-0001 to ADR-0030).
+- Decisions: [docs/adr/README.md](docs/adr/README.md) is the source of truth (ADR-0001 to ADR-0032; 0031 is reserved).
 - Deploy: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/RUNBOOK.md](docs/RUNBOOK.md),
-  [docs/STAGING.md](docs/STAGING.md), [docs/CI_CD_AND_HOOKS.md](docs/CI_CD_AND_HOOKS.md).
+  [docs/STAGING.md](docs/STAGING.md), [docs/CI_CD_AND_HOOKS.md](docs/CI_CD_AND_HOOKS.md). When GitHub is down:
+  [docs/runbooks/GITHUB-DOWN.md](docs/runbooks/GITHUB-DOWN.md).
 
 ## Feature status
 
@@ -65,6 +71,8 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Area | Status | Detail |
 | :--- | :--- | :--- |
 | Auth: signup, login, OTP via Resend, 2FA, email change | Done | `services/auth-service`, changelog new-features |
+| Account deletion: closed at once, erased after 30 days, sign-in brings it back | Partial (public deletion page missing, #61) | ACCOUNT-DELETE |
+| Sign-in restored on a new Android phone | Partial (server only, off until `RESTORE_KEY_*` is set, #63) | RESTORE-SIGN-IN |
 | Two-phase password reset with reset token | Done | ADR-0026 |
 | Account suspension and reviewer account directory | Done | ADR-0022 |
 | KYC/KYB/KYE upload and review, reviewer console | Done | ADR-0021, ADR-0013, FE-OWNER-2b |
@@ -74,6 +82,8 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Service photos: encrypted volume on host + daily backup, multipart upload (cap 5 MB), JPEG/PNG magic bytes check ≤ 5 MB | Done | PROD-PHOTO-STORAGE, PUSH-BE, FE-BE-GAPS |
 | Job model v2: recipient, address text, status history, pickup phase, ETA, saved addresses | Done | ADR-0028, JOB-MODEL-V2-ADR, JOB-V2-BE, FE-V2-CONSUME, FE-BE-GAPS |
 | Saved addresses: customer profile (up to 10), label, address, note, coordinates | Done | FE-BE-GAPS, ADR-0028 §2.8 |
+| Typed address required at booking (apps 2.1.0 and newer), building / floor / apartment | Done | ADDR-REQUIRED |
+| Maps, address search, road-distance price and quote | Done in code (no device check, #49) | ADR-0032, ADR-0006, [docs/api/GEO_API.md](docs/api/GEO_API.md), [docs/api/QUOTE_API.md](docs/api/QUOTE_API.md). Without a server key: typed addresses and straight-line prices |
 | Expired-subscription closed status | Done | ADR-0024 |
 | Working-hours out-of-service badge and booking gate | Done | ADR-0025 |
 | Booking with sequential accept/decline cascade dispatch | Done | changelog new-features |
@@ -84,12 +94,13 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Escrow per job, wallet, ledger, owner payouts, 0% commission | Done | ADR-0002, ADR-0017 |
 | Payments other than cash on delivery | Deferred | See "Deferred by decision" below |
 | Job and support-ticket chat, ticket attachments | Done | ADR-0005, ADR-0023 |
-| Notifications: SSE, history, read state | Done | `services/notification-service` |
+| Notifications: SSE with replay of missed events, app reconnects, history, read state | Done | `services/notification-service`, SSE-REPLAY, SSE-RECONNECT, NOTIF-CUSTOMER |
 | Android push (FCM, per-device AR/EN): HTTP v1 dispatch, `qd_default` channel, permission prompt, structured deep link routing | Done (on-device delivery unverified) | PUSH-BE, PUSH-FCM, PUSH-L10N, FE-NOTIF-RENDER, [frontend/docs/PUSH.md](frontend/docs/PUSH.md) |
 | App 2.0.0 redesign A only: all roles on redesign A, legacy screens/widgets removed | Done | FE-CLEANUP |
 | Client app version gate: persistent Mongo-backed store, fail-closed, admin API | Done | ADR-0018, ADMIN-API, ADMIN-API-FIX |
-| Release tooling: `make release`, deploy verification | Done | WF-RELEASE, [docs/RELEASE.md](docs/RELEASE.md) |
+| Release tooling: `make release` (GitHub and GitLab), deploy verification | Done | WF-RELEASE, CONTINUITY, [docs/RELEASE.md](docs/RELEASE.md) |
 | Off-host backups: encrypted daily off-host backup, systemd timer, verify, restore runbook | Done | OPS-BACKUP, OPS-BACKUP2, [docs/runbooks/BACKUP-RESTORE.md](docs/runbooks/BACKUP-RESTORE.md) |
+| Release and deploy without GitHub | Partial (`.gitlab-ci.yml` never run on GitLab) | CONTINUITY, [docs/runbooks/GITHUB-DOWN.md](docs/runbooks/GITHUB-DOWN.md) |
 | Monitoring: host health check, systemd timer, dead-man ping, disk/container alerts | Partial (external uptime monitors pending owner portal setup) | OBS-MIN, [docs/runbooks/MONITORING.md](docs/runbooks/MONITORING.md) |
 | Localization EN and Egyptian Arabic, RTL | Done | `frontend/lib/l10n/`, changelog localization-infrastructure |
 | Frontend UX behaviour audit 2026-09 (62 findings) | Done | [docs/frontend/UI_UX_AUDIT_2026-09.md](docs/frontend/UI_UX_AUDIT_2026-09.md) |
@@ -108,7 +119,7 @@ Frontend screen-level status: [docs/frontend/STATUS.md](docs/frontend/STATUS.md)
 ## Deferred by decision
 
 - **Payments**: only `cod` in production. `wallet` is accepted only in local/test with `ALLOW_TEST_PAYMENT_BYPASS=true`.
-  Config refuses that flag when `APP_ENV=production`. Card/e-wallet gateways are placeholders. See ADR-0002.
+  Config refuses that flag for any `APP_ENV` other than `local` or `test`. Card/e-wallet gateways are placeholders. See ADR-0002.
 - **Subscriptions**: subscription upgrade sets status to `pending_payment`; activation is executed by an admin via the ops console subscriptions queue upon payment verification.
 - **Tokens in query strings**: kept for WebSocket, SSE and signed document/attachment URLs (browser API limits).
   Session-JWT endpoints accept `Authorization: Bearer` first.
@@ -123,55 +134,47 @@ Frontend screen-level status: [docs/frontend/STATUS.md](docs/frontend/STATUS.md)
 
 ## Known open items
 
-Each item was re-checked against `logic-exploitation` at base `a120d845`. Evidence is in
-`docs/worklog/DOCS-FOLD.md`.
+Re-checked against `logic-exploitation` at `f89262d4` (2026-12-25), except items marked unverified. A number such as #17 is
+a GitHub issue. Evidence is in the named worklogs.
 
 Backend:
-- Audit-log pagination: `GetAuditLog` in `services/auth-service/internal/store/mongodb.go` sorts but sets no limit.
-- Chat token cache has no bound or eviction: `tokenCache` map in `services/chat-service/internal/handlers/chat.go`.
-- `TestComplaintRoutingConcurrency` still wraps `CreateTicketAndAssign` in a 3-attempt retry loop (`chat_test.go`).
-- SSE `Last-Event-ID` replay is not implemented. The 15 s heartbeat exists.
-- Chat `Hub.Run()` (`services/chat-service/internal/chat/hub.go`) loops forever with no context or stop path.
-  This interacts with ADR-0005 and needs an ADR addendum.
-- `BroadcastLocation` does not validate the `job:`/`fleet:` channel format. Only `X-Internal-Token` gates it.
-- XFF parsing takes the first entry: `ResolveClientIP` in `services/api-gateway/internal/iputil/iputil.go` splits on comma and returns `parts[0]`. Production is mitigated because Caddy's `reverse_proxy` overwrites incoming `X-Forwarded-For` with the remote client IP (`infrastructure/deploy/Caddyfile`, lines 21–34); the trusted-proxy-count decision remains open (ADR-level).
-- Stale push-token cleanup gets 401: `UnregisterStaleToken` in `notification-service` calls `POST /auth/device-token` with `X-Internal-Token` instead of user JWT or internal route (in progress, BE-HARDEN).
-- Tenant filter in `notification-service` hides customer job notifications in SSE stream and history (sent with owner's tenant ID).
-- FCM message payload `data` contains only `job_id`, `event_type`, and `deep_link`, omitting `variant`, `ticket_id`, and other params.
-- Notification service panics without Redis/Mongo on startup if handlers invoke nil store/client methods (in progress, BE-HARDEN).
-- `encrypt-documents` finds already-encrypted files by trial decryption with the current key only.
-  After key rotation it would double-encrypt. It has no format marker.
-- Inter-service URLs build query strings without `url.Values` in most places. All values come from the server (unverified sweep).
-- Orphan scaffolding: `services/chat-service/cmd/onboard-agent` is still present, although the ops console replaced it (ADR-0023).
-- Dev-grade mTLS CA (`infrastructure/certs/generate-certs.sh`). Production needs a real internal CA.
-- Pricing uses booking coordinates sent by the client. Speed plausibility caps at `MaxReasonableSpeedKmh = 150`.
-- Proposals from A6, not decided: masking payout `account_details` for reviewers, and the `GetUser` document-key gap
+- XFF parsing takes the first entry: `ResolveClientIP` in `services/api-gateway/internal/iputil/iputil.go` splits on comma and returns `parts[0]`. Production is mitigated because Caddy's `reverse_proxy` overwrites incoming `X-Forwarded-For` with the remote client IP (`infrastructure/deploy/Caddyfile`, lines 21–34); the trusted-proxy-count decision remains open (ADR-level, #17).
+- Dev-grade mTLS CA (`infrastructure/certs/generate-certs.sh`). Production needs a real internal CA (#23).
+- Pricing uses booking coordinates sent by the client. Speed plausibility caps at `MaxReasonableSpeedKmh = 150` (#28).
+- Proposals from A6, not decided (#16): masking payout `account_details` for reviewers, and the `GetUser` document-key gap
   against the profile parser.
-- BE-09 was stopped, not implemented: `POST /auth/employee/action` (`SimulateEmployeeAction`) validates the
+- BE-09 was stopped, not implemented (#15): `POST /auth/employee/action` (`SimulateEmployeeAction`) validates the
   caller (JWT email == body email, active employee, approved owner) and appends a free-text `action`
   (≤255 chars) to the audit log — an employee can write arbitrary audit entries. Owner decision needed:
-  remove it together with the frontend button, or replace the free text with a fixed action enum.
-- `ALLOW_TEST_PAYMENT_BYPASS` (`services/user-service/internal/config/config.go`) is refused only for an exact
-  `APP_ENV=production`; `staging`, `prod` or `Production` accept it. Fix: use the existing `isDevOnlyAppEnv`
-  helper (KEY-FAILFAST follow-up, see `docs/worklog/KEY-FAILFAST.md`).
-- Auth `setupTestStore` skips without Mongo credentials while `setupTestAuth` falls back to the local dev URI;
-  aligning them would stop the store tests silently skipping under a plain local `go test`.
+  remove it together with `simulateAction` in `employee_jobs_provider.dart`, which no screen calls, or replace the free text with a fixed action enum.
+- `api-gateway`, `auth-service`, `user-service` and `notification-service` exit as soon as `Shutdown` starts, because
+  `ListenAndServeTLS` returns then, so requests in flight can be cut off. chat-service waits (HUB-STOP).
+- A service hidden by moderation can still be booked by its ID: booking does not check `is_hidden` (ACCOUNT-DELETE).
+- An idle SSE stream carries no traffic: the 15 s ticker in `Stream` only checks for a revoked user. A connection that dies
+  silently is noticed only when the operating system reports it (SSE-RECONNECT).
+- The weft chat sends unknown tokens to auth-service without the client address, so made-up tokens can lock reviewers out of
+  the chat. The fix belongs in weft (REVIEWER-LOCKOUT).
+- Changing `DOCUMENT_ENCRYPTION_KEY` does not re-encrypt the weft chat's attachments (`docs/runbooks/BACKUP-RESTORE.md`).
+- chat-service reads `MONGO_INITDB_DATABASE`, not `CHAT_MONGO_DATABASE`, so the e2e cleanup never removes chat data (ACCOUNT-DELETE).
+- The local gate only warns about called Go standard-library vulnerabilities; CI blocks on them (GO-1-26-11).
+- On a VM without certificates, `deploy.yml` creates mTLS keys the containers cannot read (CONTINUITY).
 
 Frontend:
-- Request fields: the backend accepts `_token` aliases, but the Flutter client mostly still sends legacy `_id` names.
-- Deep-link ID regex: `parseAnnouncementDeepLink` accepts `([A-Za-z0-9_\-.:]{1,64})` which allows `..` path segments.
-- Typed address not required: job model v2 booking form fields are all optional; booking proceeds with coordinate pins even if no street address is typed.
-- Sentence-case migration of Title-Case EN strings: a proposal awaiting go (large golden churn).
-- Employee functional findings still open: [docs/frontend/EMPLOYEE_FUNCTIONAL_FINDINGS_2026-09.md](docs/frontend/EMPLOYEE_FUNCTIONAL_FINDINGS_2026-09.md).
-- UX audit 2026-09 §5 open questions Q1–Q11 were left untouched on purpose (unverified whether answered since).
-- Backend changes the client has not been checked against: employee toggle can now return 503 (was 500) and the staff list 500; and a login in the same second as a password reset is rejected by design (SEC-07 same-second rule — the user just logs in again).
+- Session tokens are sent as `*_token` fields (FE-DEEPLINK-IDS). The server must keep the old `_id` names until older apps are
+  blocked by the version gate.
+- Installed apps older than SEC-WEFT-BACKPORT cannot change the email address: they do not send the password.
+- Side-loaded APKs of two releases are signed with different debug keys, so one cannot be installed over the other (CONTINUITY).
+- Sentence-case migration of Title-Case EN strings: a proposal awaiting go (large golden churn, #18).
+- Courier findings still open after the 2026-12 re-check (COURIER-RETRIAGE): rating the customer and chat from job history,
+  the courier's own rating and net earnings (needs an owner decision), and withdrawing a cancellation request (needs a server route).
+- UX audit 2026-09 §5 open questions Q1–Q11 were left untouched on purpose (unverified whether answered since, #19).
+- A login in the same second as a password reset is rejected by design (SEC-07 same-second rule). The user logs in again.
 
-Refactor backlog (no work started):
-1. Reviewer auth is duplicated as `authenticateReviewer` in auth, chat and user services. Unify it in `shared/infra`.
-2. Pagination parsing is repeated in admin list handlers. There is no shared `ParsePaginationParams` yet.
-3. `services/user-service/internal/handlers/jobs_handlers.go` is about 3,950 lines. Split it by domain.
-4. `CompleteJob` legacy fallback to `AssignedEmployeeLocation` for jobs with no `Destination` (pre-2026-09-17) in
-   `jobs_handlers.go`. Its code comment points here. Remove it once the comment's one-off `db.jobs.count` query returns 0.
+Refactor backlog:
+1. Split the user-service `jobs_handlers.go` by domain (#43).
+2. `CompleteJob` legacy fallback to `AssignedEmployeeLocation` for jobs with no `Destination` (pre-2026-09-17). Its code
+   comment points here. Remove it once the comment's one-off `db.jobs.count` query returns 0 (#44).
+3. api-gateway's `/admin/version` handler still has its own copy of the reviewer verification call (SHARED-INFRA).
 
 ## Standing working rules
 
