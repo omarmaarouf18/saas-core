@@ -139,10 +139,27 @@ jobs:
             # file existence — actual file reads happen later in main() via tlsutil.
             # The weft chat port (CHAT-WEFT2) refuses to start while the
             # removed shared secrets are set; compose blanks them for it, so
-            # the preflight does too.
+            # the preflight does too. Compose also accepts mongo and redis
+            # without TLS on the private network for it. Its --check-env also
+            # reads the certificate files, so it gets the real ones, mounted
+            # like compose mounts them, in place of the dummy paths.
             EXTRA_ENV=()
+            TLS_ARGS=(
+              -e TLS_CERT_PATH=/preflight-dummy
+              -e TLS_KEY_PATH=/preflight-dummy
+              -e TLS_CA_PATH=/preflight-dummy
+            )
             case "$IMAGE" in
-              */weft-saas-chat:*) EXTRA_ENV=(-e JWT_SECRET= -e INTERNAL_SERVICE_TOKEN= -e GATEWAY_SECRET=) ;;
+              */weft-saas-chat:*) EXTRA_ENV=(-e JWT_SECRET= -e INTERNAL_SERVICE_TOKEN= -e GATEWAY_SECRET= -e MONGO_ALLOW_PLAINTEXT=true -e REDIS_ALLOW_PLAINTEXT=true)
+                TLS_ARGS=(
+                  -v "$(pwd)/certs/ca.crt:/certs/ca.crt:ro"
+                  -v "$(pwd)/certs/chat-service.crt:/certs/chat-service.crt:ro"
+                  -v "$(pwd)/certs/chat-service.key:/certs/chat-service.key:ro"
+                  -e TLS_CERT_PATH=/certs/chat-service.crt
+                  -e TLS_KEY_PATH=/certs/chat-service.key
+                  -e TLS_CA_PATH=/certs/ca.crt
+                )
+                ;;
             esac
             # JWT_SIGNING_KEYS (the Ed25519 seed) reaches only the auth-service in
             # compose; every verifier refuses it, so the preflight blanks it for
@@ -151,9 +168,7 @@ jobs:
               EXTRA_ENV+=(-e JWT_SIGNING_KEYS=)
             fi
             docker run --rm --env-file .env "${EXTRA_ENV[@]}" \
-              -e TLS_CERT_PATH=/preflight-dummy \
-              -e TLS_KEY_PATH=/preflight-dummy \
-              -e TLS_CA_PATH=/preflight-dummy \
+              "${TLS_ARGS[@]}" \
               -e EXTERNAL_TLS_CERT_PATH=/preflight-dummy \
               -e EXTERNAL_TLS_KEY_PATH=/preflight-dummy \
               "$IMAGE" --check-env 2>&1

@@ -177,6 +177,11 @@ services:
       # and history carry over.
       MONGO_DATABASE: ${MONGO_INITDB_DATABASE}
       REDIS_URI: ${REDIS_URI}
+      # mongo and redis run without TLS on saas-net, the private network of
+      # this file, for every service. The port refuses that in production
+      # unless it is accepted by name; deploy.yml's preflight sets both too.
+      MONGO_ALLOW_PLAINTEXT: "true"
+      REDIS_ALLOW_PLAINTEXT: "true"
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
       USER_SERVICE_URL: ${USER_SERVICE_URL}
       NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}
