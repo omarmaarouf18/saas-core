@@ -418,6 +418,11 @@ type Job struct {
 	EstimatedDurationMinutes *int `json:"estimated_duration_minutes,omitempty" bson:"estimated_duration_minutes,omitempty"`
 	// CustomerName snapshots the booking customer's display name for owners.
 	CustomerName string `json:"customer_name,omitempty" bson:"customer_name,omitempty"`
+	// TripPrice is the server fare of the trip for every category, shown to
+	// the courier from the offer on: set at booking, recomputed at
+	// acceptance. Informational: it is not the negotiable SuggestedPrice
+	// (transport only) and never feeds escrow or settlement.
+	TripPrice float64 `json:"trip_price,omitempty" bson:"trip_price,omitempty"`
 }
 
 // DistanceReview is an owner-facing review flag for a cash-on-delivery job
@@ -486,6 +491,7 @@ type OwnerJobResponse struct {
 	DistanceKM               *float64                `json:"distance_km,omitempty"`
 	DurationMin              *int                    `json:"duration_min,omitempty"`
 	DistanceSource           string                  `json:"distance_source,omitempty"`
+	TripPrice                float64                 `json:"trip_price,omitempty"`
 	CourierPhone             string                  `json:"courier_phone,omitempty"`
 	CustomerName             string                  `json:"customer_name,omitempty"`
 }
@@ -534,6 +540,7 @@ func NewOwnerJobResponse(j *Job) OwnerJobResponse {
 		DistanceKM:                j.DistanceKM,
 		DurationMin:               j.DurationMin,
 		DistanceSource:            j.DistanceSource,
+		TripPrice:                 j.TripPrice,
 	}
 }
 
@@ -567,6 +574,7 @@ type CustomerJobResponse struct {
 	DistanceKM               *float64                `json:"distance_km,omitempty"`
 	DurationMin              *int                    `json:"duration_min,omitempty"`
 	DistanceSource           string                  `json:"distance_source,omitempty"`
+	TripPrice                float64                 `json:"trip_price,omitempty"`
 	CourierPhone             string                  `json:"courier_phone,omitempty"`
 }
 
@@ -600,6 +608,7 @@ func NewCustomerJobResponse(j *Job) CustomerJobResponse {
 		DistanceKM:               j.DistanceKM,
 		DurationMin:              j.DurationMin,
 		DistanceSource:           j.DistanceSource,
+		TripPrice:                j.TripPrice,
 	}
 }
 
@@ -643,6 +652,7 @@ type EmployeeJobResponse struct {
 	DistanceKM               *float64                `json:"distance_km,omitempty"`
 	DurationMin              *int                    `json:"duration_min,omitempty"`
 	DistanceSource           string                  `json:"distance_source,omitempty"`
+	TripPrice                float64                 `json:"trip_price,omitempty"`
 }
 
 // NewEmployeeJobResponse maps a Job struct to an EmployeeJobResponse DTO,
@@ -686,6 +696,7 @@ func NewEmployeeJobResponse(j *Job, requesterEmployeeID string) EmployeeJobRespo
 		DistanceKM:               j.DistanceKM,
 		DurationMin:              j.DurationMin,
 		DistanceSource:           j.DistanceSource,
+		TripPrice:                j.TripPrice,
 	}
 	if j.CurrentOfferedEmployeeID != "" && j.CurrentOfferedEmployeeID == requesterEmployeeID {
 		resp.CurrentOfferedEmployeeID = j.CurrentOfferedEmployeeID
