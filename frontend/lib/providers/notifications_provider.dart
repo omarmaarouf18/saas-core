@@ -24,6 +24,12 @@ class NotificationsProvider extends ChangeNotifier {
   String? _error;
   StreamSubscription<SSEModel>? _sseSubscription;
 
+  /// Id of the last event received on the live stream, sent back as
+  /// `Last-Event-ID` so the server replays what was missed while the
+  /// connection was down (issue #25). Opaque; belongs to one session, so
+  /// [unsubscribe] forgets it.
+  String? _lastEventId;
+
   bool _isLoadingHistory = false;
   bool _isLoadingMore = false;
   bool _hasMore = false;
@@ -89,17 +95,29 @@ class NotificationsProvider extends ChangeNotifier {
       // ever close. Any stale subscription is cancelled BEFORE a new one is
       // created, so at most one underlying connection is ever held.
       _sseSubscription?.cancel();
+
+      // `flutter_client_sse` reconnects by itself after a network error and
+      // reads this same map again, so the listener keeps the id up to date
+      // in it.
+      final headers = <String, String>{
+        "Accept": "text/event-stream",
+        "Cache-Control": "no-cache",
+        if (_lastEventId != null) "Last-Event-ID": _lastEventId!,
+      };
       _sseSubscription = _sseStreamSource(
         method: SSERequestType.GET,
         url: sseUrl,
-        header: {
-          "Accept": "text/event-stream",
-          "Cache-Control": "no-cache",
-        },
+        header: headers,
       ).listen(
         (event) {
           _isConnected = true;
           _error = null;
+
+          final eventId = event.id;
+          if (eventId != null && eventId.isNotEmpty) {
+            _lastEventId = eventId;
+            headers["Last-Event-ID"] = eventId;
+          }
 
           if (event.event == 'notification' && event.data != null) {
             try {
@@ -154,6 +172,7 @@ class NotificationsProvider extends ChangeNotifier {
     _sseSubscription?.cancel();
     _sseSubscription = null;
     _isConnected = false;
+    _lastEventId = null;
     try {
       SSEClient.unsubscribeFromSSE();
     } catch (e) {

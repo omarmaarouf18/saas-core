@@ -34,3 +34,13 @@
 
 ## Open questions
 - none
+
+## App part (second pull request)
+- Lane: `frontend/lib/providers/notifications_provider.dart`, `frontend/test/providers/sse_resume_test.dart`, this file. Branch: claude/sse-replay-app-25.
+- `NotificationsProvider` remembers the last non-empty SSE event id and sends it as `Last-Event-ID`: on its own re-init, and on the reconnect `flutter_client_sse` does by itself after a network error (it reads the same header map again, so the provider updates that map). This closes the first follow-up above.
+- Signing out (`unsubscribe`) forgets the id. The id is not saved on the device: a cold start loads the history, as before.
+- The third test in `sse_resume_test.dart` runs the real `flutter_client_sse` against a local server that breaks the connection. It takes about 5 s, the package's fixed retry delay, and fails if an upgrade stops sharing the header map.
+- Commit: `feat(SSE-REPLAY): the app resumes the notification stream with Last-Event-ID`
+
+### Follow-ups
+- From reading `flutter_client_sse` 2.0.3 (not tested): it reconnects only after a network **error**. When the server ends the stream normally (for example a service restart that closes streams cleanly), the package neither reconnects nor tells the provider, so the app stays without live notifications until it is restarted or the user signs in again. Push and the history still work. This was so before this task; the replay cannot help there until the app reconnects.
