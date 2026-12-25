@@ -1,0 +1,67 @@
+name: Mirror to GitLab
+
+# CONTINUITY: keeps the copies in gitlab.com/omarmaarouf-group up to date for
+# all repositories (docs/runbooks/GITHUB-DOWN.md). A push to this repository
+# syncs at once; the others are picked up within six hours (schedules run from
+# main only).
+#
+# One-time setup: secret GITLAB_MIRROR_TOKEN, a GitLab personal access token
+# with only the write_repository scope. Without it the job does nothing.
+on:
+  push:
+    branches: ['**']
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab
+
+jobs:
+  mirror:
+    name: Copy branches and tags
+    runs-on: ubuntu-latest
+    env:
+      GITLAB_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+    steps:
+      - name: Check the token
+        id: token
+        run: |
+          if [ -n "$GITLAB_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::GITLAB_MIRROR_TOKEN is not set: nothing was copied to GitLab"
+          fi
+
+      - name: Checkout Code
+        if: steps.token.outputs.present == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Reads the private repositories (logiclink, waddify-ios-certificates).
+      - name: Generate GitHub App token
+        if: steps.token.outputs.present == 'true'
+        uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: omarmaarouf18
+
+      - name: Copy to GitLab
+        if: steps.token.outputs.present == 'true'
+        env:
+          GITHUB_READ_TOKEN: ${{ steps.app-token.outputs.token }}
+          GITLAB_BASE: https://gitlab.com/omarmaarouf-group
+          SNAPSHOT_DIR: ${{ runner.temp }}/mirror
+        run: |
+          # Tokens go through git's credential helper, never into a URL.
+          git config --global credential.https://github.com.helper \
+            '!f() { echo username=x-access-token; echo "password=$GITHUB_READ_TOKEN"; }; f'
+          git config --global credential.https://gitlab.com.helper \
+            '!f() { echo username=oauth2; echo "password=$GITLAB_TOKEN"; }; f'
+          bash scripts/continuity/push-gitlab.sh

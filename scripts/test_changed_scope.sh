@@ -17,6 +17,7 @@
 # every time.
 # No `set -e`: a failing check must be reported, not abort the run.
 set -uo pipefail
+unset CI_SCOPE # `make ci-full` exports it; the cases below set it themselves
 
 ROOT="$(git rev-parse --show-toplevel)"
 SCRIPT="${CHANGED_SCOPE_SCRIPT:-$ROOT/scripts/changed-scope.sh}"

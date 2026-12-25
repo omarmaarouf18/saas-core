@@ -1,0 +1,34 @@
+# Worklog: CONTINUITY — deploy without GitHub
+
+## Task and scope
+- Task ID: CONTINUITY
+- Item IDs covered: none (owner request, 2026-12-25)
+- Allowed paths: `scripts/continuity/**`, `scripts/test_continuity.sh`, `.gitlab-ci.yml`, `docs/runbooks/GITHUB-DOWN.md`, `docs/README.md` (one row), `scripts/test_changed_scope.sh` (one line), this file, and one new hot-path file, `.github/workflows/mirror-gitlab.yml`: the owner asked for GitLab to follow GitHub by itself.
+- Branch: created from logic-exploitation
+
+## Decisions taken
+- GitLab holds the code copy, tests and images (owner's choice). It has no access to the VM; the owner starts every backup deploy from the laptop.
+- `deploy-direct.sh` renders the `run:` blocks of `deploy.yml` instead of copying them, so the two paths cannot drift. `scripts/test_continuity.sh` fails when a workflow change is not supported.
+- The GitLab pipeline runs on `main` and by hand only, because of the monthly minutes quota.
+
+## Changes per commit (message only — NO SHAs)
+1. `feat(CONTINUITY): deploy production without GitHub`
+
+## Verification
+- Drill on a throwaway VM container (sshd, its own Docker, no internet): first deploy to an empty VM, upgrade to a newer commit, and a deploy with a broken user-service that rolled back. All 5 services answered the deploy.yml health checks after each.
+- `snapshot.sh` with a test key: repositories restored from the encrypted bundles.
+- `scripts/test_continuity.sh`: all tests pass.
+
+## Unverified
+- `mirror-gitlab.yml` has not copied to GitLab yet: it needs the `GITLAB_MIRROR_TOKEN` secret. Whether the GitHub App can read `weft` and `waddify-ios-certificates` shows on its first run.
+- `.gitlab-ci.yml` has not run on GitLab. The tools image could not be built in the authoring sandbox (deb.debian.org is blocked there).
+- The drill used stand-in base images (package downloads were blocked), a chat image built from the weft source, and test secrets.
+- `deploy-direct.sh` without `--skip-gates`, `run-e2e.sh`, `--gitlab`, and the images, `gh` and upload parts of `snapshot.sh` have not been run end to end.
+
+## Follow-ups / out-of-lane findings
+- `make ci-full` always failed: it exports `CI_SCOPE`, which broke five cases of `scripts/test_changed_scope.sh`. Fixed here, because the backup path runs the full gate.
+- On a VM without certificates `deploy.yml` generates mTLS keys the containers cannot read (mode 600) and none for the reviewer console. `deploy-remote.sh` works around it; the normal pipeline still has it.
+- Two consecutive releases of the side-loaded APKs are signed with different debug keys, so a phone cannot install one over the other.
+
+## Open questions
+- none
