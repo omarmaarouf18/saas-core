@@ -216,6 +216,47 @@ jobs:
         working-directory: tests/contracts
         run: go test -v -count=1 ./...
 
+  # CI-GATES (#37): the tests/e2e tests that run real service binaries against
+  # fakes of the other services. Same script as the local gate. The rest of
+  # tests/e2e needs the staging stack (release-gate-e2e.yml).
+  e2e-hermetic:
+    name: Hermetic E2E
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.runCommand({ping: 1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: tests/e2e/go.sum
+
+      - name: Run hermetic e2e tests
+        env:
+          MONGO_URI: mongodb://localhost:27017
+          REDIS_URI: redis://localhost:6379
+        run: bash scripts/e2e-hermetic.sh
+
   flutter-test:
     name: Flutter Lint & Test
     runs-on: ubuntu-latest

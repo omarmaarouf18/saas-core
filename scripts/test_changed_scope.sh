@@ -55,6 +55,14 @@ check "lists exactly 20 paths" "$([ "$n" -eq 20 ] && echo 0 || echo 1)" "listed 
 grep -q "\.\.\. and 1480 more" "$tmp/err"
 check "reports the rest" $? "stderr tail: $(tail -c 200 "$tmp/err")"
 
+# CI-GATES (#37): a service change also runs the hermetic e2e tests.
+echo "services/auth-service/internal/handlers/x.go" | bash "$SCRIPT" --paths >"$tmp/out" 2>"$tmp/err"
+grep -qx "SCOPE_E2E=1" "$tmp/out"
+check "a service change runs the hermetic e2e tests" $? "stdout: $(cat "$tmp/out")"
+echo "frontend/lib/x.dart" | bash "$SCRIPT" --paths >"$tmp/out" 2>"$tmp/err"
+grep -qx "SCOPE_E2E=0" "$tmp/out"
+check "a frontend change does not" $? "stdout: $(cat "$tmp/out")"
+
 if [ "$fails" -ne 0 ]; then
 	printf '%d check(s) failed\n' "$fails"
 	exit 1

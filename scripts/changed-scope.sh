@@ -27,6 +27,8 @@
 #   services/<svc>/**                 -> that module (gofmt, build, vet, test,
 #                                        govulncheck, gosec) + tests/contracts
 #                                        + shared/infra/docgen tests
+#                                        + hermetic e2e tests (their fakes
+#                                        copy inter-service routes)
 #   tests/contracts/**                -> tests/contracts
 #   frontend/**                       -> frontend (dart format, composition
 #                                        gate, flutter analyze, flutter test)
@@ -46,7 +48,7 @@
 #   SCOPE_MODE        full | scoped | none
 #   SCOPE_GO_MODULES  space-separated module dirs (full: all six)
 #   SCOPE_CONTRACTS, SCOPE_DOCS, SCOPE_INFRA_TESTS, SCOPE_DOCGEN,
-#   SCOPE_FRONTEND    0 | 1
+#   SCOPE_FRONTEND, SCOPE_E2E    0 | 1
 #   SCOPE_COMPOSE     space-separated stacks (local staging prod)
 #   SCOPE_KEY         canonical description, e.g. "go=services/x contracts docgen"
 # stderr: the scope and WHY (one line per reason).
@@ -67,6 +69,7 @@ DOCS=0
 INFRA_TESTS=0
 DOCGEN=0
 FRONTEND=0
+E2E=0
 COMPOSE=""
 
 add_word() { # add_word <varname> <word>
@@ -107,6 +110,7 @@ classify() { # classify <path>
 			add_word GO_MODULES "services/$svc"
 			CONTRACTS=1
 			DOCGEN=1
+			E2E=1
 		else
 			force_full "$p (services/$svc is not a known Go module)"
 		fi
@@ -221,7 +225,7 @@ done < <(sort -u "$PATHS_FILE")
 if [ -n "$FULL_REASON" ]; then
 	MODE_OUT=full
 	GO_MODULES="$ALL_GO_MODULES"
-	CONTRACTS=1 DOCS=1 INFRA_TESTS=1 DOCGEN=1 FRONTEND=1
+	CONTRACTS=1 DOCS=1 INFRA_TESTS=1 DOCGEN=1 FRONTEND=1 E2E=1
 	COMPOSE="local staging prod"
 	say "FULL gate: $FULL_REASON"
 	KEY=full
@@ -249,6 +253,7 @@ else
 	[ "$INFRA_TESTS" -eq 0 ] || KEY="${KEY:+$KEY }infra-tests"
 	[ "$DOCGEN" -eq 0 ] || KEY="${KEY:+$KEY }docgen"
 	[ "$FRONTEND" -eq 0 ] || KEY="${KEY:+$KEY }frontend"
+	[ "$E2E" -eq 0 ] || KEY="${KEY:+$KEY }e2e"
 	[ -z "$COMPOSE" ] || KEY="${KEY:+$KEY }compose=${COMPOSE// /,}"
 	say "SCOPED gate ($NPATHS changed path(s)): $KEY"
 	# The first 20 paths. sed reads its whole input: `head -n 20` here exited
@@ -265,5 +270,6 @@ printf 'SCOPE_DOCS=%q\n' "$DOCS"
 printf 'SCOPE_INFRA_TESTS=%q\n' "$INFRA_TESTS"
 printf 'SCOPE_DOCGEN=%q\n' "$DOCGEN"
 printf 'SCOPE_FRONTEND=%q\n' "$FRONTEND"
+printf 'SCOPE_E2E=%q\n' "$E2E"
 printf 'SCOPE_COMPOSE=%q\n' "$COMPOSE"
 printf 'SCOPE_KEY=%q\n' "$KEY"

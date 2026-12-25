@@ -46,7 +46,7 @@ The scope is the union over all changed paths; for each path the first matching 
 |--------------|--------|
 | `*.md` anywhere, `docs/**` | markdown SHA check + `shared/infra` tests (changelog and docgen validation live there) |
 | `go.work`, `go.work.sum`, any `go.mod`/`go.sum`, `shared/infra/**`, `tools/**`, `.githooks/**`, `scripts/**`, `Makefile`, `.github/**`, `CLAUDE.md`, `.gitleaks.toml` | **FULL** gate |
-| `services/<svc>/**` | that module: gofmt, build, vet, test, govulncheck, gosec (+ Go drift guard) + `tests/contracts` + `shared/infra/docgen` tests |
+| `services/<svc>/**` | that module: gofmt, build, vet, test, govulncheck, gosec (+ Go drift guard) + `tests/contracts` + `shared/infra/docgen` tests + hermetic e2e tests |
 | `tests/contracts/**` | gofmt + `tests/contracts` |
 | `frontend/**` | dart format, composition gate, flutter analyze, flutter test + `shared/infra/docgen` tests |
 | `infrastructure/staging/**` | compose validation (staging) + markdown SHA check |
@@ -78,6 +78,7 @@ The scope is the union over all changed paths; for each path the first matching 
    - The binaries come from `scripts/install-tools.sh` (pinned, cached; see below). There is no `@latest` fallback and no skip.
 7. **`shared/infra` tests** (docs scope, when `shared/infra` is not already a scoped module) and **`shared/infra/docgen` tests** (service/frontend scope), through `scripts/go-test-module.sh`.
 8. **API contract tests** (`tests/contracts`, `go test -v -count=1`).
+   Then the **hermetic e2e tests** (`scripts/e2e-hermetic.sh`; service or full scope, under the CI lock): the `tests/e2e` tests that build real service binaries and run them against fakes of the other services. A changed inter-service route with an old fake fails here, not first in the Release Gate. They need only the local Mongo and Redis; a skipped test blocks.
 9. **Compose validation** (`scripts/compose-validate.sh <stacks>`): `docker compose config -q` per stack, with the committed `*.example` env file and the placeholder `CHANGE_ME_compose_validation` for every referenced variable that would otherwise be empty — no secrets needed.
 10. **Frontend Flutter Checks** (frontend scope): composition gate (`scripts/frontend_composition_gate.sh`), then `flutter analyze` and `flutter test` (goldens included) inside `frontend/`.
 
@@ -170,7 +171,7 @@ ensure-hooks:
 Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable**, and since WF-03 it is the **only full gate**: the local gate is scoped. It runs automatically on GitHub servers for every push and pull request targeting `main` or `logic-exploitation`.
 
 ### Workflow Jobs
-`ci.yml` executes five parallel jobs:
+`ci.yml` executes six parallel jobs:
 
 1. **`lint-formatting`**:
    - `gofmt` verification.
@@ -184,7 +185,8 @@ Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable*
    - Executes `go mod download`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, then `bash scripts/install-tools.sh` (same pinned versions as the local hook) and the resulting `govulncheck ./...` (with `GOWORK=off`) and `gosec ./...` binaries.
 3. **`secret-scan`** (WF-03): installs the pinned gitleaks with `scripts/install-tools.sh` and runs `scripts/gitleaks-scan.sh range` on `github.event.before..github.sha` for a push (an all-zero or unknown `before` scans the head commit only) or base..head for a pull request.
 4. **`contracts-test`** (WF-03): `go test -v -count=1 ./...` in `tests/contracts` — the local gate always ran it; CI did not before WF-03.
-5. **`flutter-test`**:
+5. **`e2e-hermetic`** (check name `Hermetic E2E`): `scripts/e2e-hermetic.sh` with Mongo and Redis service containers, on every pull request and push.
+6. **`flutter-test`**:
    - Sets up Flutter (pinned `3.44.6`).
    - Runs `dart format --set-exit-if-changed lib/`, the frontend composition gate, `flutter analyze`, and `flutter test` (goldens included).
 
