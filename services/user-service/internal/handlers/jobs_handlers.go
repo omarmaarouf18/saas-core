@@ -506,9 +506,16 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 		// transport jobs negotiate; elsewhere the field is ignored.
 		var proposedPrice *float64
 		var proposedBy string
-		if req.ProposedPrice != nil && svc.Category == "transport" {
+		negotiates := req.ProposedPrice != nil && svc.Category == "transport"
+		// The offered courier sees the fare and the trip before answering.
+		// BookedDistance, SuggestedPrice and escrow still wait for acceptance.
+		var tp TripPrice
+		if negotiates || initialStatus == models.JobStatusPendingDispatch {
+			tp = u.priceTrip(ctx, svc, req.Location, *req.Destination)
+		}
+		if negotiates {
 			pp := roundMoney(*req.ProposedPrice)
-			if !models.ValidPriceProposal(u.priceTrip(ctx, svc, req.Location, *req.Destination).Price, pp) {
+			if !models.ValidPriceProposal(tp.Price, pp) {
 				writeJSON(w, http.StatusBadRequest, map[string]string{
 					"error":   "invalid_proposed_price",
 					"message": "proposed_price must be between 50% and 150% of the suggested price",
@@ -543,6 +550,13 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 			StatusHistory:            v2InitialStatusHistory(initialStatus, now),
 			CreatedAt:                now,
 			UpdatedAt:                now,
+		}
+
+		if tp.DistanceSource != "" {
+			job.TripPrice = tp.Price
+			job.DistanceKM = &tp.DistanceKM
+			job.DurationMin = &tp.DurationMin
+			job.DistanceSource = tp.DistanceSource
 		}
 
 		if err := u.store.CreateJob(ctx, job); err != nil {
@@ -650,6 +664,7 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 		DistanceKM:               &distCopy,
 		DurationMin:              &durCopy,
 		DistanceSource:           tp.DistanceSource,
+		TripPrice:                tp.Price,
 		AssignedEmployeeLocation: &assignedLoc,
 		Recipient:                req.Recipient,
 		PackageDetails:           req.PackageDetails,
@@ -1172,6 +1187,36 @@ func v2CustomerDTOWithCourierPhone(u *UserService, ctx context.Context, j *model
 	return dto
 }
 
+// employeeJobDTO is NewEmployeeJobResponse plus the ADR-0028 §4.1 contact
+// fallback: a booking without a recipient ("I am the recipient") names the
+// customer instead. The customer's name and phone are added only for the
+// assigned courier while the job is active, the same window as
+// recipient.phone; an offered courier and finished jobs never get them.
+func (u *UserService) employeeJobDTO(ctx context.Context, j *models.Job, courierID string) models.EmployeeJobResponse {
+	dto := models.NewEmployeeJobResponse(j, courierID)
+	if j == nil || j.Status != models.JobStatusActive || courierID == "" || j.EmployeeID != courierID {
+		return dto
+	}
+	contact := models.JobRecipient{}
+	if dto.Recipient != nil {
+		contact = *dto.Recipient
+	}
+	// A named recipient without a phone stays as booked: the customer's
+	// number under someone else's name would mislead the courier.
+	if contact.Name != "" || contact.Phone != "" {
+		return dto
+	}
+	contact.Name = j.CustomerName
+	if contact.Name == "" {
+		contact.Name = u.fetchUserName(ctx, j.UserID)
+	}
+	contact.Phone = u.fetchUserPhone(ctx, j.UserID)
+	if contact != (models.JobRecipient{}) {
+		dto.Recipient = &contact
+	}
+	return dto
+}
+
 // ---------------------------------------------------------------------------
 // GET /users/jobs/get?id=xxx
 // ---------------------------------------------------------------------------
@@ -1228,12 +1273,12 @@ func (u *UserService) GetJob(w http.ResponseWriter, r *http.Request) {
 				if u.checkCascadeOfferExpiry(r.Context(), j) {
 					refreshed := u.store.GetJob(r.Context(), j.ID)
 					if refreshed != nil && refreshed.Status == models.JobStatusPendingDispatch && refreshed.CurrentOfferedEmployeeID == resolvedRequester {
-						filtered = append(filtered, models.NewEmployeeJobResponse(refreshed, resolvedRequester))
+						filtered = append(filtered, u.employeeJobDTO(r.Context(), refreshed, resolvedRequester))
 					}
 					continue
 				}
 			}
-			filtered = append(filtered, models.NewEmployeeJobResponse(j, resolvedRequester))
+			filtered = append(filtered, u.employeeJobDTO(r.Context(), j, resolvedRequester))
 		}
 		writeJSON(w, http.StatusOK, filtered)
 		return
@@ -1325,7 +1370,7 @@ func (u *UserService) GetJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if requesterRole == "employee" && ((job.EmployeeID != "" && resolvedRequester == job.EmployeeID) || isOfferedCourier) {
-		writeJSON(w, http.StatusOK, models.NewEmployeeJobResponse(job, resolvedRequester))
+		writeJSON(w, http.StatusOK, u.employeeJobDTO(ctx, job, resolvedRequester))
 		return
 	}
 
@@ -1339,7 +1384,7 @@ func (u *UserService) GetJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (job.EmployeeID != "" && resolvedRequester == job.EmployeeID) || isOfferedCourier {
-		writeJSON(w, http.StatusOK, models.NewEmployeeJobResponse(job, resolvedRequester))
+		writeJSON(w, http.StatusOK, u.employeeJobDTO(ctx, job, resolvedRequester))
 		return
 	}
 }
@@ -2501,7 +2546,7 @@ func (u *UserService) AcceptJobOffer(w http.ResponseWriter, r *http.Request) {
 	// ADR-0028 §2.10: server-side ETA snapshot for the courier -> pickup leg.
 	etaToPickup := models.EstimateDurationMinutes(
 		haversineKm(empLoc.Latitude, empLoc.Longitude, job.Location.Latitude, job.Location.Longitude))
-	if err := u.store.AcceptJobOffer(ctx, job.ID, callerID, nextStatus, dist, tp.DistanceKM, tp.DurationMin, tp.DistanceSource, &assignedLoc, suggestedPrice, escrowToLock, etaToPickup, acceptEntry); err != nil {
+	if err := u.store.AcceptJobOffer(ctx, job.ID, callerID, nextStatus, dist, tp.DistanceKM, tp.DurationMin, tp.DistanceSource, &assignedLoc, finalPrice, suggestedPrice, escrowToLock, etaToPickup, acceptEntry); err != nil {
 		_ = u.store.ReleaseCourierLock(ctx, job.OwnerID, callerID, job.ID)
 		if escrowToLock > 0 {
 			_ = u.performRollbackEscrow(context.Background(), job.OwnerID, escrowToLock)
@@ -2521,6 +2566,7 @@ func (u *UserService) AcceptJobOffer(w http.ResponseWriter, r *http.Request) {
 	job.DistanceKM = &distCopy
 	job.DurationMin = &durCopy
 	job.DistanceSource = tp.DistanceSource
+	job.TripPrice = finalPrice
 	job.AssignedEmployeeLocation = &assignedLoc
 	if suggestedPrice != nil {
 		job.SuggestedPrice = *suggestedPrice
@@ -2692,7 +2738,7 @@ func (u *UserService) PickupJob(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "pickup recorded",
-		"job":     models.NewEmployeeJobResponse(refreshed, courierID),
+		"job":     u.employeeJobDTO(ctx, refreshed, courierID),
 	})
 }
 
