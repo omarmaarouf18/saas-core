@@ -3,11 +3,12 @@
 # deploys and holds no production secret. scripts/continuity/deploy-direct.sh
 # --gitlab takes the images from here. Runbook: docs/runbooks/GITHUB-DOWN.md.
 #
-# Runs on main (every release) or by hand (Build > Pipelines > New pipeline),
+# Runs on main (every release) or when started on purpose (New pipeline, or API),
 # not on every push: the Free plan has a monthly minutes quota.
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "api"
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
 
 stages: [test, publish]

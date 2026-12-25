@@ -28,7 +28,8 @@ gate)
 	# The gate compares against this branch name.
 	git rev-parse -q --verify refs/heads/logic-exploitation >/dev/null ||
 		git fetch -q origin logic-exploitation:refs/heads/logic-exploitation
-	run_in_tools 'CI_SCOPE=full ./.githooks/pre-push'
+	# Without the package config, dart format uses another style and fails.
+	run_in_tools '(cd frontend && flutter pub get) && CI_SCOPE=full ./.githooks/pre-push'
 	;;
 e2e)
 	# The job token can clone the console project once that project allows it.
