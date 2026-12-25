@@ -1420,7 +1420,7 @@ func (a *Auth) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		var parsed []models.SavedAddress
 		if err := json.Unmarshal(bytesArr, &parsed); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid saved_addresses structure: " + err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusBadRequest, handlerutil.ErrCodeInvalidJSON, "invalid saved_addresses structure", err)
 			return
 		}
 

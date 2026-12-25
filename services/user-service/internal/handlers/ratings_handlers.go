@@ -67,7 +67,7 @@ func (u *UserService) RateJob(w http.ResponseWriter, r *http.Request) {
 	resolvedRatedBy, err := resolveTokenWithRole(req.RatedBy, "owner", "employee", "user", "customer")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -178,7 +178,7 @@ func (u *UserService) GetRatings(w http.ResponseWriter, r *http.Request) {
 	_, err := resolveTokenWithRole(requesterToken, "owner", "employee", "user", "customer")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)

@@ -235,11 +235,11 @@ func (u *UserService) AdminActivateSubscription(w http.ResponseWriter, r *http.R
 	sub, err := u.store.AdminActivateSubscription(ctx, tenantID, subID, req.DurationDays, reviewer.ID)
 	if err != nil {
 		if strings.Contains(err.Error(), "already active") || strings.Contains(err.Error(), "concurrently modified") {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusConflict, handlerutil.ErrCodeConflict, "subscription not found, already active, or concurrently modified", err)
 			return
 		}
 		if strings.Contains(err.Error(), "not found") {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusNotFound, errCodeNotFound, "subscription not found", err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
@@ -292,7 +292,7 @@ func (u *UserService) AdminRevokeSubscription(w http.ResponseWriter, r *http.Req
 	sub, err := u.store.AdminRevokeSubscription(ctx, tenantID, subID, reason, reviewer.ID)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "not active") || strings.Contains(err.Error(), "concurrently modified") {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusConflict, handlerutil.ErrCodeConflict, "subscription not found, not active, or concurrently modified", err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)

@@ -38,7 +38,7 @@ func (u *UserService) QuoteJob(w http.ResponseWriter, r *http.Request) {
 		uid, err := resolveTokenWithRole(tokenStr, "user", "customer")
 		if err != nil {
 			if strings.Contains(err.Error(), "role mismatch") {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+				writeRoleMismatch(w, r, err)
 				return
 			}
 			handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -65,7 +65,7 @@ func (u *UserService) QuoteJob(w http.ResponseWriter, r *http.Request) {
 		uid, err := resolveTokenWithRole(bodyToken, "user", "customer")
 		if err != nil {
 			if strings.Contains(err.Error(), "role mismatch") {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+				writeRoleMismatch(w, r, err)
 				return
 			}
 			handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)

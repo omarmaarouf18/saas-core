@@ -48,10 +48,6 @@ func (u *UserService) GetReconciliationQueue(w http.ResponseWriter, r *http.Requ
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "access denied: owner role required"})
 			return
 		}
-		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
-			return
-		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
 		return
 	}
@@ -151,10 +147,6 @@ func (u *UserService) ResolveReconciliation(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "access denied: owner role required"})
-			return
-		}
-		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -506,11 +498,11 @@ func (u *UserService) AdminResolveReconciliation(w http.ResponseWriter, r *http.
 	updatedJob, err := u.store.AdminResolveReconciliation(ctx, req.JobID, req.Decision, reason, reviewer.ID)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusNotFound, errCodeNotFound, "job not found", err)
 			return
 		}
 		if strings.Contains(err.Error(), "no longer pending") || strings.Contains(err.Error(), "not pending escrow reconciliation") {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusConflict, handlerutil.ErrCodeConflict, "job is not pending escrow reconciliation or was concurrently modified", err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)

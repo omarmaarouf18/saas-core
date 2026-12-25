@@ -40,7 +40,7 @@ func (u *UserService) GetWallet(w http.ResponseWriter, r *http.Request) {
 	resolvedTenantID, err := resolveTokenWithRole(tenantID, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -116,7 +116,7 @@ func (u *UserService) WalletDeposit(w http.ResponseWriter, r *http.Request) {
 	resolvedTenantID, err := resolveTokenWithRole(req.TenantID, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -207,7 +207,7 @@ func (u *UserService) GetLedger(w http.ResponseWriter, r *http.Request) {
 	resolvedTenantID, err := resolveTokenWithRole(tenantID, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -278,7 +278,7 @@ func (u *UserService) RequestPayout(w http.ResponseWriter, r *http.Request) {
 	resolvedTenantID, err := resolveTokenWithRole(tokenStr, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
@@ -372,7 +372,7 @@ func (u *UserService) RequestPayout(w http.ResponseWriter, r *http.Request) {
 	payoutReq, err := u.store.CreatePayoutRequest(ctx, resolvedTenantID, req)
 	if err != nil {
 		if strings.Contains(err.Error(), "insufficient withdrawable balance") {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusBadRequest, "insufficient_balance", "insufficient withdrawable balance", err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to create payout request", err)
@@ -410,7 +410,7 @@ func (u *UserService) GetPayoutRequests(w http.ResponseWriter, r *http.Request) 
 	resolvedTenantID, err := resolveTokenWithRole(tokenStr, "owner")
 	if err != nil {
 		if strings.Contains(err.Error(), "role mismatch") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			writeRoleMismatch(w, r, err)
 			return
 		}
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)

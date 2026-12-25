@@ -534,7 +534,7 @@ func (u *UserService) AdminCancelJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, store.ErrJobAlreadyTerminal) || errors.Is(err, store.ErrJobStateConflict) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusConflict, handlerutil.ErrCodeConflict, "job is already in a terminal state or changed during the update", err)
 			return
 		}
 		// The store error is logged server-side (with a request id); the
@@ -618,7 +618,7 @@ func (u *UserService) AdminCompleteStuckCODJob(w http.ResponseWriter, r *http.Re
 			return
 		}
 		if errors.Is(err, store.ErrNotStuckCODJob) || errors.Is(err, store.ErrJobStateConflict) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			handlerutil.WriteSafeError(w, r, http.StatusConflict, handlerutil.ErrCodeConflict, "job is not a stuck COD reconciliation job or changed during the update", err)
 			return
 		}
 		// The store error is logged server-side (with a request id); the
