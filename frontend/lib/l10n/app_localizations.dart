@@ -7153,6 +7153,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'From {place}'**
   String courFromPlace(String place);
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to run your company\'s orders and team'**
+  String get authLoginSubtitleConsole;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to receive orders and deliver them'**
+  String get authLoginSubtitleEmployees;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t get your location, so these companies are near your last pickup place. Pick another area if you\'re somewhere else.'**
+  String get custLocationOffLastPickup;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification removed'**
+  String get ntfRemoved;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t remove the notification, so it\'s back.'**
+  String get ntfRemoveFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t clear your notifications, so they\'re back.'**
+  String get ntfClearFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t mark them as read.'**
+  String get ntfMarkAllFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get chatSending;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. Tap to try again.'**
+  String get chatNotSent;
 }
 
 class _AppLocalizationsDelegate

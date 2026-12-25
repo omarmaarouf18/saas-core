@@ -4005,4 +4005,34 @@ class AppLocalizationsAr extends AppLocalizations {
   String courFromPlace(String place) {
     return 'من $place';
   }
+
+  @override
+  String get authLoginSubtitleConsole =>
+      'ادخل على حسابك عشان تدير طلبات شركتك وفريقك';
+
+  @override
+  String get authLoginSubtitleEmployees =>
+      'ادخل على حسابك عشان تستلم الطلبات وتوصّلها';
+
+  @override
+  String get custLocationOffLastPickup =>
+      'مقدرناش نعرف مكانك، فالشركات دي حوالين آخر مكان استلمنا منك فيه. اختار منطقة تانية لو إنت في مكان غيره.';
+
+  @override
+  String get ntfRemoved => 'الإشعار اتمسح';
+
+  @override
+  String get ntfRemoveFailed => 'مقدرناش نمسح الإشعار، فرجّعناه.';
+
+  @override
+  String get ntfClearFailed => 'مقدرناش نمسح الإشعارات، فرجّعناها.';
+
+  @override
+  String get ntfMarkAllFailed => 'مقدرناش نعلّم إنها اتقرت.';
+
+  @override
+  String get chatSending => 'بتتبعت…';
+
+  @override
+  String get chatNotSent => 'متبعتتش. دوس عشان تحاول تاني.';
 }

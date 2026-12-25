@@ -72,7 +72,9 @@ class _SignupPageState extends State<SignupPage> {
     if (!mounted) return;
     setState(() => _submitting = false);
     if (auth.error != null) return; // shown in the banner
-    await Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
+    // On top of the form: going back from the code keeps what was typed (a
+    // wrong email can be fixed and sent again).
+    await Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => OtpPage(email: email, devOtp: devOtp),
     ));
   }

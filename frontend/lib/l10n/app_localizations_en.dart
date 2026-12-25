@@ -4061,4 +4061,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String courFromPlace(String place) {
     return 'From $place';
   }
+
+  @override
+  String get authLoginSubtitleConsole =>
+      'Sign in to run your company\'s orders and team';
+
+  @override
+  String get authLoginSubtitleEmployees =>
+      'Sign in to receive orders and deliver them';
+
+  @override
+  String get custLocationOffLastPickup =>
+      'We couldn\'t get your location, so these companies are near your last pickup place. Pick another area if you\'re somewhere else.';
+
+  @override
+  String get ntfRemoved => 'Notification removed';
+
+  @override
+  String get ntfRemoveFailed =>
+      'We couldn\'t remove the notification, so it\'s back.';
+
+  @override
+  String get ntfClearFailed =>
+      'We couldn\'t clear your notifications, so they\'re back.';
+
+  @override
+  String get ntfMarkAllFailed => 'We couldn\'t mark them as read.';
+
+  @override
+  String get chatSending => 'Sending…';
+
+  @override
+  String get chatNotSent => 'Not sent. Tap to try again.';
 }
