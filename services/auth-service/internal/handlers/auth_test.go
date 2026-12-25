@@ -22,6 +22,7 @@ import (
 	"github.com/project/auth-service/internal/otpcrypto"
 	"github.com/project/auth-service/internal/storage"
 	"github.com/project/auth-service/internal/store"
+	"github.com/project/auth-service/internal/testmongo"
 	"github.com/project/shared/infra/jwtutil"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -197,12 +198,9 @@ func setupTestAuth(t *testing.T) (*Auth, *store.MongoDB, func()) {
 	os.Setenv("DOCUMENT_SIGNING_SECRET", "doc-signing-secret-key-32bytes-long-test")
 	jwtutil.Init("z8J/B2K7D3N5Q6S8V9X0A1C2E3F4G5H6J7K8M9N0P1Q2R3S4T5U6V7W8X9Y0Z1A2")
 
-	mongoURI := os.Getenv("MONGO_URI")
-	if mongoURI == "" {
-		mongoURI = "mongodb://localhost:27017"
-	}
+	mongoURI := testmongo.URI(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	dbName := fmt.Sprintf("saas_auth_test_%d", time.Now().UnixNano())
@@ -212,13 +210,8 @@ func setupTestAuth(t *testing.T) (*Auth, *store.MongoDB, func()) {
 	}
 
 	s, err := store.NewMongoDB(ctx, mongoURI, dbName, cipher)
-	if err != nil && mongoURI == "mongodb://localhost:27017" {
-		mongoURI = "mongodb://root:devpassword123@localhost:27017/?authSource=admin"
-		s, err = store.NewMongoDB(ctx, mongoURI, dbName, cipher)
-	}
 	if err != nil {
-		t.Skipf("Skipping auth-service store integration tests: MongoDB not available at %s (%v)", mongoURI, err)
-		return nil, nil, nil
+		t.Fatalf("failed to open the test store: %v", err)
 	}
 
 	mr, err := miniredis.Run()

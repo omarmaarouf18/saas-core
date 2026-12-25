@@ -4,31 +4,28 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/store"
+	"github.com/project/auth-service/internal/testmongo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func TestOnboardReviewerIntegration(t *testing.T) {
-	mongoURI := os.Getenv("MONGO_URI")
-	if mongoURI == "" {
-		mongoURI = "mongodb://localhost:27017"
-	}
+	mongoURI := testmongo.URI(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	dbName := fmt.Sprintf("auth_platform_onboard_test_%d", time.Now().UnixNano())
 	mongoStore, err := store.NewMongoDB(ctx, mongoURI, dbName, nil)
 	if err != nil {
-		t.Skipf("Skipping integration tests: MongoDB not available: %v", err)
-		return
+		t.Fatalf("failed to open the test store: %v", err)
 	}
 	defer func() {
+		_ = mongoStore.DropDatabase(context.Background())
 		_ = mongoStore.Close(context.Background())
 	}()
 

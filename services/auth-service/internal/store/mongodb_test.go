@@ -3,22 +3,19 @@ package store
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/otpcrypto"
+	"github.com/project/auth-service/internal/testmongo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func setupTestStore(t *testing.T) (*MongoDB, func()) {
-	mongoURI := os.Getenv("MONGO_URI")
-	if mongoURI == "" {
-		mongoURI = "mongodb://localhost:27017"
-	}
+	mongoURI := testmongo.URI(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	dbName := fmt.Sprintf("saas_auth_store_test_%d", time.Now().UnixNano())
@@ -29,8 +26,7 @@ func setupTestStore(t *testing.T) (*MongoDB, func()) {
 
 	s, err := NewMongoDB(ctx, mongoURI, dbName, cipher)
 	if err != nil {
-		t.Skipf("Skipping MongoDB store tests: MongoDB unreachable at %s (%v)", mongoURI, err)
-		return nil, nil
+		t.Fatalf("failed to open the test store: %v", err)
 	}
 
 	cleanup := func() {

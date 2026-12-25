@@ -18,6 +18,7 @@ import (
 	"github.com/project/auth-service/internal/otpcrypto"
 	"github.com/project/auth-service/internal/storage"
 	"github.com/project/auth-service/internal/store"
+	"github.com/project/auth-service/internal/testmongo"
 	"github.com/project/shared/infra/jwtutil"
 	"github.com/redis/go-redis/v9"
 )
@@ -28,12 +29,9 @@ func setupAuthReproTest(t *testing.T) (*Auth, *store.MongoDB, func()) {
 	os.Setenv("JWT_SECRET", secret)
 	jwtutil.Init(secret)
 
-	mongoURI := os.Getenv("MONGO_URI")
-	if mongoURI == "" {
-		mongoURI = "mongodb://root:devpassword123@localhost:27017/?authSource=admin"
-	}
+	mongoURI := testmongo.URI(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	cipher, err := otpcrypto.NewCipher("", "local")
@@ -44,8 +42,7 @@ func setupAuthReproTest(t *testing.T) (*Auth, *store.MongoDB, func()) {
 	dbName := fmt.Sprintf("auth_repro_test_%d", time.Now().UnixNano())
 	s, err := store.NewMongoDB(ctx, mongoURI, dbName, cipher)
 	if err != nil {
-		t.Skipf("Skipping auth repro tests: MongoDB not available: %v", err)
-		return nil, nil, nil
+		t.Fatalf("failed to open the test store: %v", err)
 	}
 
 	mr, err := miniredis.Run()
