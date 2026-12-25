@@ -7,34 +7,57 @@ import (
 )
 
 func TestLoad_AllowTestPaymentBypass(t *testing.T) {
-	os.Setenv("JWT_SECRET", "test-secret-12345678901234567890")
-	os.Setenv("INTERNAL_SERVICE_TOKEN", "test-internal-token")
-	os.Setenv("TLS_CERT_PATH", "/tmp/cert.pem")
-	os.Setenv("TLS_KEY_PATH", "/tmp/key.pem")
-	os.Setenv("TLS_CA_PATH", "/tmp/ca.pem")
-	os.Setenv("REDIS_URI", "redis://localhost:6379")
-	defer func() {
-		os.Unsetenv("ALLOW_TEST_PAYMENT_BYPASS")
-		os.Unsetenv("APP_ENV")
-	}()
+	t.Setenv("JWT_SECRET", "test-secret-12345678901234567890")
+	t.Setenv("INTERNAL_SERVICE_TOKEN", "test-internal-token")
+	t.Setenv("TLS_CERT_PATH", "/tmp/cert.pem")
+	t.Setenv("TLS_KEY_PATH", "/tmp/key.pem")
+	t.Setenv("TLS_CA_PATH", "/tmp/ca.pem")
+	t.Setenv("REDIS_URI", "redis://localhost:6379")
+	// A valid key, so only the bypass flag can make Load fail.
+	t.Setenv("DOCUMENT_ENCRYPTION_KEY", testDocKey)
 
-	// Case 1: ALLOW_TEST_PAYMENT_BYPASS=true in production environment MUST fail
-	os.Setenv("APP_ENV", "production")
-	os.Setenv("ALLOW_TEST_PAYMENT_BYPASS", "true")
-	_, err := Load()
-	if err == nil {
-		t.Fatal("Expected error when ALLOW_TEST_PAYMENT_BYPASS=true in APP_ENV=production, got nil")
+	// Every environment that is not local/test refuses the flag. APP_ENV is
+	// compared trimmed and case-insensitively; an unset APP_ENV means
+	// production.
+	for _, env := range []string{"", "production", "Production", " production ", "prod", "staging", "development"} {
+		t.Run("refuses "+env, func(t *testing.T) {
+			t.Setenv("APP_ENV", env)
+			if env == "" {
+				os.Unsetenv("APP_ENV")
+			}
+			t.Setenv("ALLOW_TEST_PAYMENT_BYPASS", "true")
+			_, err := Load()
+			if err == nil {
+				t.Fatalf("APP_ENV=%q: expected Load to refuse ALLOW_TEST_PAYMENT_BYPASS=true, got nil", env)
+			}
+			if !strings.Contains(err.Error(), "ALLOW_TEST_PAYMENT_BYPASS") {
+				t.Errorf("APP_ENV=%q: the error must name the variable, got: %v", env, err)
+			}
+
+			// The same environment starts normally with the flag off.
+			t.Setenv("ALLOW_TEST_PAYMENT_BYPASS", "false")
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("APP_ENV=%q: unexpected error with the flag off: %v", env, err)
+			}
+			if cfg.AllowTestPaymentBypass {
+				t.Errorf("APP_ENV=%q: AllowTestPaymentBypass = true with the flag off", env)
+			}
+		})
 	}
 
-	// Case 2: ALLOW_TEST_PAYMENT_BYPASS=true in test environment MUST succeed
-	os.Setenv("APP_ENV", "test")
-	os.Setenv("ALLOW_TEST_PAYMENT_BYPASS", "true")
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Expected success when ALLOW_TEST_PAYMENT_BYPASS=true in APP_ENV=test, got err: %v", err)
-	}
-	if !cfg.AllowTestPaymentBypass {
-		t.Error("Expected AllowTestPaymentBypass to be true")
+	for _, env := range []string{"local", "LOCAL", " local ", "test", "TEST", " test "} {
+		t.Run("allows "+env, func(t *testing.T) {
+			t.Setenv("APP_ENV", env)
+			t.Setenv("ALLOW_TEST_PAYMENT_BYPASS", "true")
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("APP_ENV=%q: expected Load to accept the flag, got: %v", env, err)
+			}
+			if !cfg.AllowTestPaymentBypass {
+				t.Errorf("APP_ENV=%q: expected AllowTestPaymentBypass to be true", env)
+			}
+		})
 	}
 }
 
