@@ -348,7 +348,7 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 	// 3. Securely look up the service from database if owner token was not provided
 	if !hasOwnerToken {
 		svc = u.store.GetServiceByID(ctx, req.ServiceID)
-		if svc == nil {
+		if svc == nil || svc.OwnerClosed {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "service not found"})
 			return
 		}
@@ -448,7 +448,7 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 	// 6. Look up service if not already loaded (when owner token was provided)
 	if svc == nil {
 		svc = u.store.GetServiceByID(ctx, req.ServiceID)
-		if svc == nil {
+		if svc == nil || svc.OwnerClosed {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "service not found"})
 			return
 		}

@@ -248,6 +248,11 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Self-service profile update (username, phone, frequent_addresses, saved_addresses) with IDOR protection.",
 		Targets:     "Updates `users` collection.",
 	},
+	"DELETE /auth/user": {
+		Permissions: "Authenticated User JWT + current password",
+		Function:    "Closes the caller's account at once; it is erased after 30 days unless the user signs in again. An owner's staff accounts go with it. 409 `account_deletion_blocked` while there are open jobs or unsettled money.",
+		Targets:     "Sets `users.delete_after`; revokes all sessions. Downstream: `POST /users/internal/account/close`. The hourly purge then deletes from `users`, `pending_email_changes` and the KYC/KYE files, and calls the `account/erase` endpoints of `user-service`, `chat-service` and `notification-service`.",
+	},
 	"GET /auth/user/public-profile": {
 		Permissions: "User JWT",
 		Function:    "Returns only non-sensitive, public profile fields (ID and username). Accepts id (legacy) or user_token (preferred), and requester_id (legacy) or requester_token (preferred).",
@@ -309,6 +314,11 @@ var KnownEndpoints = map[string]struct {
 		Permissions: "`X-Internal-Token`",
 		Function:    "Broadcasts driver location event.",
 		Targets:     "None.",
+	},
+	"POST /chat/internal/account/erase": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Deletes the messages, support tickets and attachments of deleted accounts (step of the account purge in `auth-service`).",
+		Targets:     "Deletes from `messages`, `complaint_tickets` and the attachment files.",
 	},
 	"GET /chat/internal/overview-stats": {
 		Permissions: "`X-Internal-Token`",
@@ -411,6 +421,11 @@ var KnownEndpoints = map[string]struct {
 		Permissions: "User JWT",
 		Function:    "Returns the authenticated user's persisted notifications, paginated.",
 		Targets:     "Reads `notifications` collection.",
+	},
+	"POST /notifications/internal/account/erase": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Deletes the notifications of deleted accounts (step of the account purge in `auth-service`).",
+		Targets:     "Deletes from and updates `notifications`; clears contacts in `admin_notification_sends`.",
 	},
 	"GET /notifications/internal/by-job": {
 		Permissions: "`X-Internal-Token`",
@@ -568,6 +583,16 @@ var KnownEndpoints = map[string]struct {
 		Permissions: "Owner JWT (KYC Approved)",
 		Function:    "Subscribes/renews SaaS tier. Accepts tenant_id (legacy) or tenant_token (preferred), and requester_id (legacy) or requester_token (preferred).",
 		Targets:     "Updates `subscriptions`, writes `wallets`, writes `ledger`.",
+	},
+	"POST /users/internal/account/close": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Takes the services and couriers of an account off the market while its deletion is pending, or puts the services back. 409 with the blockers when the deletion is not possible.",
+		Targets:     "Reads `jobs`, `wallets`, `payout_requests`. Updates `services.owner_closed`, deletes from `employee_locations`.",
+	},
+	"POST /users/internal/account/erase": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Erases the personal data of deleted accounts, or answers 409 with the blockers (step of the account purge in `auth-service`).",
+		Targets:     "Reads `jobs`, `wallets`, `payout_requests`. Deletes `services` and their photos, `employee_locations`, received `ratings`; strips personal fields from `jobs`, given `ratings` and `payout_requests`.",
 	},
 	"GET /users/subscription/internal": {
 		Permissions: "`X-Internal-Token`",

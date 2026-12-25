@@ -380,6 +380,10 @@ func (m *memoryStore) UpdateAdminNotificationSendProgress(ctx context.Context, i
 	return nil
 }
 
+func (m *memoryStore) EraseAccountData(ctx context.Context, userIDs, contacts []string) error {
+	return nil
+}
+
 func (m *memoryStore) Close(ctx context.Context) error {
 	return nil
 }

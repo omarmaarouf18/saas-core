@@ -371,7 +371,7 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 		if len(parts) == 1 && parts[0] != "" && parts[0] != "photo" && parts[0] != "update" {
 			if r.Method == http.MethodGet {
 				svc := u.store.GetServiceByID(r.Context(), parts[0])
-				if svc == nil {
+				if svc == nil || svc.OwnerClosed {
 					writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
 					return
 				}
@@ -432,6 +432,8 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/users/platform/config", u.GetPlatformConfig)
 	mux.HandleFunc("/users/subscription", u.Subscription)
 	mux.HandleFunc("/users/subscription/internal", u.InternalSubscriptionCheck)
+	mux.HandleFunc("/users/internal/account/close", u.CloseAccount)
+	mux.HandleFunc("/users/internal/account/erase", u.EraseAccount)
 	mux.HandleFunc("/users/jobs/rate", u.RateJob)
 	mux.HandleFunc("/users/ratings", u.GetRatings)
 	mux.HandleFunc("/users/jobs/location/update", u.UpdateJobLocation)

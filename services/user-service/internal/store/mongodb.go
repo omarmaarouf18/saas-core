@@ -495,11 +495,13 @@ func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, 
 					"$maxDistance": maxDistKm * 1000, // meters
 				},
 			},
-			"$or": notHidden,
+			"$or":          notHidden,
+			"owner_closed": bson.M{"$ne": true},
 		}
 	} else {
 		filter = bson.M{
-			"$or": notHidden,
+			"$or":          notHidden,
+			"owner_closed": bson.M{"$ne": true},
 		}
 	}
 

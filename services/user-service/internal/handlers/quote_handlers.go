@@ -112,7 +112,7 @@ func (u *UserService) QuoteJob(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	svc := u.store.GetServiceByID(ctx, req.ServiceID)
-	if svc == nil {
+	if svc == nil || svc.OwnerClosed {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "service not found"})
 		return
 	}
