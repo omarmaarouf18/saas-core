@@ -63,7 +63,9 @@ check "ci-image Flutter version matches ci.yml" $?
 # --- deploy-remote.sh: rollback bookkeeping, with a stub docker ---------------
 mkdir -p "$tmp/bin" "$tmp/home" "$tmp/payload/tree/.github/workflows"
 printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/docker"
-chmod +x "$tmp/bin/docker"
+# On a GitHub runner the real pgrep finds the job that runs these tests.
+printf '#!/bin/sh\n[ -e %s/worker ]\n' "$tmp" >"$tmp/bin/pgrep"
+chmod +x "$tmp/bin/"*
 echo X=1 >"$tmp/home/.env"
 mkdir "$tmp/home/certs" && touch "$tmp/home/certs/ca.key" "$tmp/payload/shipped"
 echo caddy >"$tmp/payload/tree/Caddyfile"
@@ -93,6 +95,11 @@ check "it rolls back to the previous version" $?
 ! remote_deploy v4-bad 1
 [ "$(cat "$tmp/ws/docker-compose.yml")" = v2 ]
 check "a second failure in a row still rolls back to the good version" $?
+
+touch "$tmp/worker"
+! remote_deploy v5 0 && [ "$(cat "$tmp/ws/docker-compose.yml")" = v2 ]
+check "it does nothing while a GitHub job runs on the VM" $?
+rm "$tmp/worker"
 
 # --- push-gitlab.sh, with local repositories as GitHub and GitLab -------------
 mkdir "$tmp/hub" "$tmp/lab"
