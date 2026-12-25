@@ -4036,4 +4036,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get acctDeleteFailed =>
       'We couldn\'t finish closing your account. Try again.';
+
+  @override
+  String courOfferRecipient(String name) {
+    return 'Recipient: $name';
+  }
+
+  @override
+  String courCancelYourReason(String reason) {
+    return 'Your reason: $reason';
+  }
+
+  @override
+  String courFromPlace(String place) {
+    return 'From $place';
+  }
 }

@@ -2,8 +2,8 @@
 
 ## Task and scope
 - Task ID: COURIER-RETRIAGE. Items: GitHub issues #34 and #36.
-- Paths: `services/user-service/internal/**` (this part). The app part (`frontend/lib/features/courier/**`,
-  `frontend/lib/providers/auth_provider.dart`, job model) follows when the frontend is free.
+- Paths: `services/user-service/internal/**` (server part); `frontend/lib/features/courier/**`,
+  `frontend/lib/providers/**`, the job model, l10n and price lines on the customer and owner pages (app part).
 - Branch: `claude/courier-price-contact`, from `logic-exploitation` @ 38650a2d. No hot path.
 
 ## Issue #34: each finding against the current code
@@ -41,6 +41,16 @@
 - The courier's job carries the customer's name and phone when the booking has no recipient, only for the
   assigned courier and only while the job is active.
 
+## Changes (app)
+- Branch `claude/courier-app`. The price shown is the agreed, else suggested, else trip fare (`Job.price`), on the
+  courier, customer and owner pages and in "cash today" (F1, F2).
+- Offer page: order number, recipient name, and the customer's own price when there is one (F1).
+- "Delivered, collected X" sends X as `actual_cash_amount`. With no known price nothing is sent, as before (F2).
+- Cancellation banners show the reason the courier gave (F5). My jobs rows show the pickup place (F9).
+- `AuthProvider`: after the server refuses a session and the app signs out, the same 401 no longer leaves an
+  error behind, for the profile refresh and the other signed-in calls (#36).
+- Goldens: the offer page and My jobs, both languages.
+
 ## Decisions taken
 - A new field, not `suggested_price`: existing unit and e2e tests fix that one as transport-only and as 0
   before acceptance. `booked_distance`, escrow and settlement are unchanged.
@@ -50,18 +60,23 @@
 ## Follow-ups / out-of-lane findings
 - When the courier confirms "Delivered, collected X" without typing an amount, the server records its own
   figure, which can be higher than X when the GPS trail is longer than the booked trip (ADR-0007). The app
-  part will send the amount shown.
+  part sends the amount shown.
 - Booking a delivery now makes one more Google Routes call when the Maps key is set (transport with a
   proposed price already made it).
+
+- Not built, new features: rating the customer and chat from history (F8), the courier's own rating and net
+  earnings (B3, needs an owner decision), withdrawing a cancellation request (F5, needs a server route).
 
 ## Verification
 - `make check` (Mongo 7, Redis 7) passed before the commit. The cloud container cannot reach `vuln.go.dev`,
   so the pinned `govulncheck` read the same database from its public bucket
   (`-db https://storage.googleapis.com/go-vulndb`).
+- App part: `make check` passed before the commit; new tests for each change above, including a stored session the
+  server refuses.
 - New tests: `courier_price_contact_test.go` (offer, acceptance, contact window).
 
 ## Unverified
 - `tests/e2e` was not run: it needs the staging stack (Release Gate E2E). No route changed; fields are additive.
 
 ## Open questions
-- none for this part
+- none

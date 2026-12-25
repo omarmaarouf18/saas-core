@@ -117,9 +117,8 @@ String jobRef(Job job) {
 /// inside Arabic text.
 String jobRefIsolated(Job job) => '\u2066${jobRef(job)}\u2069';
 
-/// The price to show for a job: agreed price, else the server's suggested
-/// price; null when neither is known yet.
-double? jobPrice(Job job) => job.agreedPrice ?? job.suggestedPrice;
+/// The price to show for a job ([Job.price]); null when not known yet.
+double? jobPrice(Job job) => job.price;
 
 final NumberFormat _km = NumberFormat('#,##0.#', 'en');
 

@@ -1260,5 +1260,8 @@
   "acctDeleteBlockedWallet": "محفظتك لسه فيها رصيد. اسحبه أو كلم الدعم الأول.",
   "acctDeleteBlockedPayout": "فيه عملية سحب لسه شغالة. استنى لما تخلص.",
   "acctDeleteBlockedOther": "فيه حاجة في حسابك لازم تخلص الأول. كلم الدعم.",
-  "acctDeleteFailed": "معرفناش نكمل قفل الحساب. حاول تاني."
+  "acctDeleteFailed": "معرفناش نكمل قفل الحساب. حاول تاني.",
+  "courOfferRecipient": "المستلم: {name}",
+  "courCancelYourReason": "السبب اللي كتبته: {reason}",
+  "courFromPlace": "من {place}"
 }

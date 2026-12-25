@@ -41,15 +41,18 @@ String courierFailure(BuildContext context, Object e) =>
 
 /// "Delivered" confirmation. Cash orders confirm the cash was collected
 /// (`cash_collected: true`, which the server requires for cash orders) and
-/// may give the amount actually collected when it differs from the price
-/// (`actual_cash_amount`); other orders confirm the delivery only.
+/// send the amount collected (`actual_cash_amount`): the price on the sheet,
+/// or the amount typed when it differs. Without it the server records its
+/// own recomputed fare, which can be more than what the courier confirmed.
+/// Other orders confirm the delivery only.
 class CourierCompleteSheet extends StatefulWidget {
   const CourierCompleteSheet(
       {super.key, required this.job, required this.onConfirm});
 
   final Job job;
 
-  /// Runs the completion with the different amount, or null for the price.
+  /// Runs the completion with the cash collected; null for an order that is
+  /// not cash, or when the price is not known.
   final Future<void> Function(double? actualAmount) onConfirm;
 
   static Future<bool?> show(BuildContext context,
@@ -77,7 +80,7 @@ class _CourierCompleteSheetState extends State<CourierCompleteSheet> {
 
   Future<void> _confirm() async {
     if (_busy) return;
-    double? actual;
+    double? actual = isCod(widget.job) ? priceOf(widget.job) : null;
     if (_different) {
       actual = double.tryParse(_amount.text.trim());
       if (actual == null || actual <= 0) {

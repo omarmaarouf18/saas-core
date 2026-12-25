@@ -362,6 +362,7 @@ class MarketplaceProvider extends ChangeNotifier {
             cancellationReason: trimmedReason,
             lockedEscrowAmount: _bookedJob!.lockedEscrowAmount,
             suggestedPrice: _bookedJob!.suggestedPrice,
+            tripPrice: _bookedJob!.tripPrice,
             proposedPrice: _bookedJob!.proposedPrice,
             proposedBy: _bookedJob!.proposedBy,
             agreedPrice: _bookedJob!.agreedPrice,

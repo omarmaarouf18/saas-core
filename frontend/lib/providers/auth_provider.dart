@@ -183,6 +183,9 @@ class AuthProvider extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Fetch user profile error: $e');
+      // The server refused the session and forceLogout() already ran: that
+      // 401 is not a wrong password, so the sign-in page opens clean.
+      if (_token == null) return;
       _error = friendlyErrorMessage(e);
       _lastErrorStatusCode = e is ApiClientException ? e.statusCode : null;
       notifyListeners();
@@ -482,6 +485,7 @@ class AuthProvider extends ChangeNotifier {
       return res['dev_otp'] as String?;
     } catch (e) {
       debugPrint('Request email change error: $e');
+      if (_token == null) rethrow; // signed out by forceLogout()
       _error = _fail(e);
       _lastErrorStatusCode = e is ApiClientException ? e.statusCode : null;
       rethrow;
@@ -520,6 +524,7 @@ class AuthProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('Confirm email change error: $e');
+      if (_token == null) rethrow; // signed out by forceLogout()
       _error = _fail(e);
       rethrow;
     } finally {
@@ -594,6 +599,10 @@ class AuthProvider extends ChangeNotifier {
       );
     } catch (e) {
       debugPrint('Delete account error: $e');
+      if (_token == null) {
+        // Signed out by forceLogout().
+        return const AccountDeletion(AccountDeletionOutcome.failed);
+      }
       _error = _fail(e);
       _lastErrorStatusCode = e is ApiClientException ? e.statusCode : null;
       final list = e is ApiClientException ? (e.body?['blockers']) : null;
@@ -719,6 +728,7 @@ class AuthProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('Update profile error: $e');
+      if (_token == null) rethrow; // signed out by forceLogout()
       _error = _fail(e);
       rethrow;
     } finally {
@@ -754,6 +764,7 @@ class AuthProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('Toggle 2FA error: $e');
+      if (_token == null) rethrow; // signed out by forceLogout()
       _user = previousProfile;
       notifyListeners();
       _error = _fail(e);
