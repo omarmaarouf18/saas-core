@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -114,19 +113,7 @@ func (u *UserService) AdminListServices(w http.ResponseWriter, r *http.Request) 
 		hidden = &val
 	}
 
-	page := int64(1)
-	if pStr := q.Get("page"); pStr != "" {
-		if p, err := strconv.ParseInt(pStr, 10, 64); err == nil && p > 0 {
-			page = p
-		}
-	}
-
-	limit := int64(20)
-	if lStr := q.Get("limit"); lStr != "" {
-		if l, err := strconv.ParseInt(lStr, 10, 64); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
+	page, limit := handlerutil.ParsePaginationParams(r, 20, 100)
 
 	ctx := r.Context()
 	svcs, total, err := u.store.AdminListServices(ctx, tenantID, name, hasPhoto, hidden, page, limit)

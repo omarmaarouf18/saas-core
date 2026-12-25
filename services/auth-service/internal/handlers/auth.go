@@ -2574,21 +2574,8 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 	role := r.URL.Query().Get("role")
 	status := r.URL.Query().Get("status")
 
-	page := 1
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.Atoi(pStr); err == nil && p > 0 {
-			page = p
-		}
-	}
-	limit := 20
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.Atoi(lStr); err == nil && l > 0 {
-			limit = l
-			if limit > 100 {
-				limit = 100
-			}
-		}
-	}
+	page64, limit64 := handlerutil.ParsePaginationParamsClamped(r, 20, 100)
+	page, limit := int(page64), int(limit64)
 
 	ctx := r.Context()
 	users, total, err := a.store.ListAccounts(ctx, search, role, status, page, limit)
