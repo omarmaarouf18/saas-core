@@ -22,7 +22,7 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
      │  Push to `main`
      ▼
 [.github/workflows/build-apk.yml] (in quick-delivery-mobile)
-     │  1. `subosito/flutter-action` (Flutter 3.44.6, pinned)
+     │  1. `subosito/flutter-action` (Flutter 3.44.9, pinned)
      │  2. `flutter build apk --release` (universal) and
      │     `flutter build apk --release --split-per-abi`, both with
      │     `--build-number=<run number>`, API_BASE_URL and APP_VERSION
@@ -63,7 +63,7 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
 1. **Environment Setup**:
    - Checkout code via `actions/checkout@v4`.
    - Set up Java JDK 17 (Temurin distribution) via `actions/setup-java@v4`.
-   - Set up Flutter **3.44.6** via `subosito/flutter-action@v2` (`flutter-version: '3.44.6'`, the same pin as saas-core CI in `.github/workflows/ci.yml`; bump both together, and regenerate goldens in the same change).
+   - Set up Flutter **3.44.9** via `subosito/flutter-action@v2` (`flutter-version: '3.44.9'`, the same pin as saas-core CI in `.github/workflows/ci.yml`; bump both together, and regenerate goldens in the same change).
 2. **Dependency Resolution & Secrets**:
    - Executes `flutter pub get`.
    - **Maps key (`MAPS_API_KEY`, required)**: fails closed before building (`Require Maps API key`) if the repository secret `MAPS_API_KEY` is missing or empty (`build-apk.yml` exports `MAPS_API_KEY` in the build step `env:` for Gradle and passes `--dart-define=MAPS_API_KEY="${MAPS_API_KEY}"` across all three flavors). See [STORE_TESTING.md](STORE_TESTING.md#23-secrets-and-variables-repo-quick-delivery-mobile) for restrictions and wiring.

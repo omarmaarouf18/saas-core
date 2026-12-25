@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 
+/// Height of a map that sits above scrolling content: [full] on a normal
+/// phone window, less on a short one (landscape phone, split screen, folded
+/// cover display) so the content below keeps room, but never under [min].
+double qdMapHeight(BuildContext context, double full, {double min = 120}) =>
+    (MediaQuery.sizeOf(context).height * 0.45).clamp(min, full);
+
 /// Centre pin of a "move the map under the pin" picker (A-Picker): gold
 /// square with a navy border on a navy stem, and a soft ground shadow.
 /// Its bottom tip is the picked point: place it with

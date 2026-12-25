@@ -144,6 +144,10 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
     final others = ctl.running.where((j) => j.id != job.id).toList();
     final request = job.cancellationRequestStatus?.trim().toLowerCase();
 
+    // The panel overlaps the map by 20. A short window (landscape phone,
+    // split screen) gets a smaller map so the panel keeps room to scroll.
+    final mapHeight = qdMapHeight(context, 250);
+
     final String? primaryLabel = switch (action) {
       CourierAction.pickup => l10n.courPickedUp,
       CourierAction.deliver when cod && price != null =>
@@ -163,11 +167,11 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
               top: 0,
               left: 0,
               right: 0,
-              height: 250,
+              height: mapHeight,
               child: CourierMap(
                 key: const Key('courier_active_map'),
                 job: job,
-                height: 250,
+                height: mapHeight,
                 interactive: true,
                 self: pos == null ? null : LatLng(pos.latitude, pos.longitude),
                 overlays: [
@@ -190,7 +194,7 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
               ),
             ),
             Positioned.fill(
-              top: 230,
+              top: mapHeight - 20,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: c.surface,

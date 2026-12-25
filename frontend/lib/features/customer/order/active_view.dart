@@ -59,7 +59,8 @@ class _OrderActiveViewState extends State<OrderActiveView> {
     return OrderLayout(
       key: const Key('ord_view_active'),
       onRefresh: _refresh,
-      top: OrderTrackMap(key: _map, job: job),
+      top: OrderTrackMap(
+          key: _map, job: job, height: qdMapHeight(context, 260, min: 176)),
       children: [
         const SizedBox(height: QdSpace.x3),
         OrderRefRow(job: job),
