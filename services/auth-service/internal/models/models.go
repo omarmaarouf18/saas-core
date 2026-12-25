@@ -3,6 +3,7 @@ package models
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -212,6 +213,50 @@ type User struct {
 	// the account is erased after this time, and signing in before it brings
 	// the account back.
 	DeleteAfter *time.Time `json:"-" bson:"delete_after,omitempty"`
+	// SocialIdentities are the Google and Apple accounts that sign in to this
+	// account (issue #12). Password is empty for an account made that way.
+	SocialIdentities []SocialIdentity `json:"-" bson:"social_identities,omitempty"`
+	// SignInMethods is filled by WithSignInMethods for the user's own app.
+	SignInMethods []string `json:"sign_in_methods,omitempty" bson:"-"`
+}
+
+// SocialIdentity links an account to one Google or Apple account.
+type SocialIdentity struct {
+	Key      string    `bson:"key"` // "google:<subject>" or "apple:<subject>", unique over all users
+	Provider string    `bson:"provider"`
+	LinkedAt time.Time `bson:"linked_at"`
+	// RefreshToken (Apple only, encrypted) is what gets revoked when the
+	// account is erased.
+	RefreshToken string `bson:"refresh_token,omitempty"`
+}
+
+// SocialIdentity returns the linked identity with this key, or nil.
+func (u *User) SocialIdentity(key string) *SocialIdentity {
+	for i := range u.SocialIdentities {
+		if u.SocialIdentities[i].Key == key {
+			return &u.SocialIdentities[i]
+		}
+	}
+	return nil
+}
+
+// WithSignInMethods sets SignInMethods ("password", "google", "apple") and
+// returns the user.
+func (u *User) WithSignInMethods() *User {
+	if u == nil {
+		return nil
+	}
+	methods := []string{}
+	if u.Password != "" {
+		methods = append(methods, "password")
+	}
+	for _, id := range u.SocialIdentities {
+		if !slices.Contains(methods, id.Provider) {
+			methods = append(methods, id.Provider)
+		}
+	}
+	u.SignInMethods = methods
+	return u
 }
 
 // Is2FAEnabled returns whether two-factor authentication is enabled for this user.
@@ -319,13 +364,40 @@ type ResetPasswordRequest struct {
 
 // EmailChangeRequest is the expected JSON body for POST /auth/email-change/request.
 type EmailChangeRequest struct {
-	NewEmail string `json:"new_email"`
-	Password string `json:"password"` // current password, required
+	NewEmail string       `json:"new_email"`
+	Password string       `json:"password"`         // current password, required without Social
+	Social   *SocialProof `json:"social,omitempty"` // instead of the password
+}
+
+// SocialProof is a fresh Google or Apple sign-in, used instead of the current
+// password to confirm a sensitive change.
+type SocialProof struct {
+	Provider string `json:"provider"`
+	IDToken  string `json:"id_token"`
+}
+
+// SocialLoginRequest is the expected JSON body for POST /auth/social/login.
+type SocialLoginRequest struct {
+	Provider string `json:"provider"` // "google" | "apple"
+	IDToken  string `json:"id_token"`
+	// AuthorizationCode is required from Apple.
+	AuthorizationCode string `json:"authorization_code,omitempty"`
+	// Name is what Apple gave the app; Apple leaves it out of the token.
+	Name string `json:"name,omitempty"`
+}
+
+// SocialCompleteRequest is the expected JSON body for POST /auth/social/complete.
+type SocialCompleteRequest struct {
+	Ticket   string `json:"ticket"`
+	Username string `json:"username,omitempty"` // new account
+	Phone    string `json:"phone,omitempty"`    // new account
+	OTP      string `json:"otp,omitempty"`      // existing account
 }
 
 // DeleteAccountRequest is the expected JSON body for DELETE /auth/user.
 type DeleteAccountRequest struct {
-	Password string `json:"password"` // current password, required
+	Password string       `json:"password"`         // current password, required without Social
+	Social   *SocialProof `json:"social,omitempty"` // instead of the password
 }
 
 // EmailChangeConfirmRequest is the expected JSON body for POST /auth/email-change/confirm.
@@ -412,6 +484,7 @@ type UpdateProfileRequest struct {
 	SavedAddresses    *[]SavedAddress `json:"saved_addresses,omitempty"`
 	TwoFactorEnabled  *bool           `json:"two_factor_enabled,omitempty"`
 	Password          *string         `json:"password,omitempty"`
+	Social            *SocialProof    `json:"social,omitempty"`
 }
 
 // AccountDirectoryItem represents a single account row in the reviewer directory.

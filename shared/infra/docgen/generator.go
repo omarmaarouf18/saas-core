@@ -143,6 +143,16 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Signs the user in with a restore key, without password or 2FA code, and issues JWT. 401 `restore_key_invalid` when the key is unknown or revoked.",
 		Targets:     "Takes the challenge from Redis. Reads `users`, updates `restore_keys` collection.",
 	},
+	"POST /auth/social/login": {
+		Permissions: "Public (via Gateway), ID token of Google or Apple",
+		Function:    "Signs a customer in with Google or Apple, without password or 2FA code, and issues JWT. Otherwise answers with a ticket: `signup_required` for a new customer, `code_required` when an existing account needs a mailed code before it is linked. 503 `social_disabled` while not configured.",
+		Targets:     "Reads `users`, may add to `users.social_identities`. Writes the used token and the ticket to Redis (15 minutes). Downstream: Google/Apple public keys, Apple `/auth/token`.",
+	},
+	"POST /auth/social/complete": {
+		Permissions: "Public (via Gateway), ticket of `POST /auth/social/login`",
+		Function:    "Finishes a first sign-in with Google or Apple: a new customer sends a name and a phone number, an existing one the mailed code. Issues JWT.",
+		Targets:     "Writes `users` collection. Reads and deletes the ticket in Redis.",
+	},
 	"POST /auth/employee/toggle": {
 		Permissions: "Owner JWT (KYC Approved)",
 		Function:    "Activates/deactivates employee account.",
@@ -269,9 +279,9 @@ var KnownEndpoints = map[string]struct {
 		Targets:     "Updates `users` collection.",
 	},
 	"DELETE /auth/user": {
-		Permissions: "Authenticated User JWT + current password",
+		Permissions: "Authenticated User JWT + current password or a fresh Google/Apple sign-in",
 		Function:    "Closes the caller's account at once; it is erased after 30 days unless the user signs in again. An owner's staff accounts go with it. 409 `account_deletion_blocked` while there are open jobs or unsettled money.",
-		Targets:     "Sets `users.delete_after`; revokes all sessions. Downstream: `POST /users/internal/account/close`. The hourly purge then deletes from `users`, `pending_email_changes` and the KYC/KYE files, and calls the `account/erase` endpoints of `user-service`, `chat-service` and `notification-service`.",
+		Targets:     "Sets `users.delete_after`; revokes all sessions. Downstream: `POST /users/internal/account/close`. The hourly purge then deletes from `users`, `pending_email_changes` and the KYC/KYE files, calls the `account/erase` endpoints of `user-service`, `chat-service` and `notification-service`, and revokes the Apple sign-in at Apple.",
 	},
 	"GET /auth/user/public-profile": {
 		Permissions: "User JWT",

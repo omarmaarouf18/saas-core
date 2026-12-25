@@ -26,6 +26,7 @@ import (
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/otp"
 	"github.com/project/auth-service/internal/restorekey"
+	"github.com/project/auth-service/internal/social"
 	"github.com/project/auth-service/internal/storage"
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/shared/infra/handlerutil"
@@ -119,6 +120,8 @@ type Auth struct {
 	redis            *redis.Client
 	// restoreKeys checks Android restore keys; an empty RPID means off.
 	restoreKeys restorekey.Verifier
+	// social checks Google and Apple sign-ins; an unconfigured provider is off.
+	social *social.Service
 }
 
 // NewAuth creates a new Auth handler group.
@@ -157,6 +160,11 @@ func NewAuth(s *store.MongoDB, dispatcher otp.OTPDispatcher, cfg *config.Config,
 		deviceTokenStore = s
 	}
 
+	socialSignIn, err := social.New(cfg.GoogleClientIDs, cfg.AppleSignIn)
+	if err != nil {
+		log.Fatalf("[AUTH] Failed to initialize social sign-in: %v", err)
+	}
+
 	return &Auth{
 		store:                s,
 		dispatcher:           dispatcher,
@@ -176,6 +184,7 @@ func NewAuth(s *store.MongoDB, dispatcher otp.OTPDispatcher, cfg *config.Config,
 		deviceTokenStore:     deviceTokenStore,
 		redis:                rdb,
 		restoreKeys:          restorekey.Verifier{RPID: cfg.RestoreKeyRPID, Origins: cfg.RestoreKeyOrigins},
+		social:               socialSignIn,
 	}
 }
 
@@ -195,6 +204,8 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/restore-key/register", a.RegisterRestoreKey)
 	mux.HandleFunc("/auth/restore-key/login/options", a.RestoreKeyLoginOptions)
 	mux.HandleFunc("/auth/restore-key/login", a.LoginWithRestoreKey)
+	mux.HandleFunc("/auth/social/login", a.SocialLogin)
+	mux.HandleFunc("/auth/social/complete", a.SocialComplete)
 	mux.HandleFunc("/auth/employee/toggle", a.ToggleEmployee)
 	mux.HandleFunc("/auth/employee/action", a.SimulateEmployeeAction)
 	mux.HandleFunc("/auth/audit-log", a.GetAuditLog)
@@ -296,22 +307,9 @@ func (a *Auth) Signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	runeCount := len([]rune(req.Username))
-	if runeCount < 3 || runeCount > 30 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "username must be between 3 and 30 characters",
-		})
+	if msg := usernameProblem(req.Username); msg != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 		return
-	}
-
-	// Accepts Latin and Arabic scripts, digits, underscore, and space; rejects other characters to reduce injection/XSS risk.
-	for _, r := range req.Username {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == ' ' || (r >= 0x0600 && r <= 0x06FF)) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{
-				"error": "username contains invalid characters",
-			})
-			return
-		}
 	}
 
 	if !models.ValidRole(req.Role) {
@@ -573,8 +571,13 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Verify hashed password using bcrypt.
-	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+	// Verify hashed password using bcrypt. An account that only signs in with
+	// Google or Apple has none, and must cost the same as a wrong password.
+	hash := []byte(user.Password)
+	if len(hash) == 0 {
+		hash = dummyBcryptHash
+	}
+	if err := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)); err != nil || user.Password == "" {
 		a.limiter.RecordFailure(clientIP)
 		if req.Email != "" {
 			a.limiter.RecordFailure(req.Email)
@@ -1269,6 +1272,7 @@ func (a *Auth) GetUser(w http.ResponseWriter, r *http.Request) {
 		// tests/contracts AST guards keep passing.
 		delete(resp, "device_tokens")
 		delete(resp, "tenant_id")
+		resp["sign_in_methods"] = user.WithSignInMethods().SignInMethods
 	}
 	if user.Role == models.RoleEmployee {
 		resp["kye_status"] = user.KYEStatus
@@ -1542,37 +1546,48 @@ func (a *Auth) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
-			// Disabling 2FA weakens account security and requires password re-verification.
-			pwdVal, hasPwd := raw["password"]
-			pwdStr, isStr := pwdVal.(string)
-			if !hasPwd || !isStr || strings.TrimSpace(pwdStr) == "" {
-				writeJSON(w, http.StatusBadRequest, map[string]string{
-					"error": "current password is required to disable two-factor authentication",
-				})
+			proof, ok := socialProofFrom(raw["social"])
+			if !ok {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid social confirmation"})
 				return
 			}
-			if user.Password == "" {
-				// Timing-parity: burn a real bcrypt comparison against a dummy hash
-				// so accounts without passwords do not reveal account state or bypass timing.
-				_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(pwdStr))
-				a.limiter.RecordFailure(clientIP)
-				if user.Email != "" {
-					a.limiter.RecordFailure(user.Email)
+			if proof != nil {
+				if !a.confirmWithSocial(w, r, user, *proof, clientIP) {
+					return
 				}
-				writeJSON(w, http.StatusUnauthorized, map[string]string{
-					"error": "invalid password",
-				})
-				return
-			}
-			if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(pwdStr)); err != nil {
-				a.limiter.RecordFailure(clientIP)
-				if user.Email != "" {
-					a.limiter.RecordFailure(user.Email)
+			} else {
+				// Disabling 2FA weakens account security and requires password re-verification.
+				pwdVal, hasPwd := raw["password"]
+				pwdStr, isStr := pwdVal.(string)
+				if !hasPwd || !isStr || strings.TrimSpace(pwdStr) == "" {
+					writeJSON(w, http.StatusBadRequest, map[string]string{
+						"error": "current password is required to disable two-factor authentication",
+					})
+					return
 				}
-				writeJSON(w, http.StatusUnauthorized, map[string]string{
-					"error": "invalid password",
-				})
-				return
+				if user.Password == "" {
+					// Timing-parity: burn a real bcrypt comparison against a dummy hash
+					// so accounts without passwords do not reveal account state or bypass timing.
+					_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(pwdStr))
+					a.limiter.RecordFailure(clientIP)
+					if user.Email != "" {
+						a.limiter.RecordFailure(user.Email)
+					}
+					writeJSON(w, http.StatusUnauthorized, map[string]string{
+						"error": "invalid password",
+					})
+					return
+				}
+				if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(pwdStr)); err != nil {
+					a.limiter.RecordFailure(clientIP)
+					if user.Email != "" {
+						a.limiter.RecordFailure(user.Email)
+					}
+					writeJSON(w, http.StatusUnauthorized, map[string]string{
+						"error": "invalid password",
+					})
+					return
+				}
 			}
 
 			// Reset limits on success
@@ -1585,7 +1600,7 @@ func (a *Auth) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(updateFields) == 0 {
-		writeJSON(w, http.StatusOK, map[string]any{"message": "no profile fields updated", "user": user})
+		writeJSON(w, http.StatusOK, map[string]any{"message": "no profile fields updated", "user": user.WithSignInMethods()})
 		return
 	}
 
@@ -1603,7 +1618,7 @@ func (a *Auth) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[AUTH] User profile updated: id=%s username=%s", updatedUser.ID, updatedUser.Username) // #nosec G706 -- updatedUser.ID and Username are loaded from DB record
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "profile updated successfully",
-		"user":    updatedUser,
+		"user":    updatedUser.WithSignInMethods(),
 	})
 }
 
@@ -3931,24 +3946,30 @@ func (a *Auth) RequestEmailChange(w http.ResponseWriter, r *http.Request) {
 	// token) must not be enough to move it: the password is asked again, as
 	// for switching two-factor sign-in off. Checked before the lookup below,
 	// which tells whether an address is registered.
-	if req.Password == "" {
+	if req.Password == "" && req.Social == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "current password is required to change the email address",
 		})
 		return
 	}
-	hash := []byte(user.Password)
-	if len(hash) == 0 {
-		hash = dummyBcryptHash // same cost as a real check; refused below
-	}
-	if err := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)); err != nil || user.Password == "" {
-		a.limiter.RecordFailure(clientIP)
-		a.limiter.RecordFailure(user.ID)
-		shipSecurityEvent(ctx, "EMAIL_CHANGE_WRONG_PASSWORD", "auth-service", user.ID, user.TenantID, "email change refused: wrong password", clientIP)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{
-			"error": "invalid password",
-		})
-		return
+	if req.Social != nil {
+		if !a.confirmWithSocial(w, r, user, *req.Social, clientIP) {
+			return
+		}
+	} else {
+		hash := []byte(user.Password)
+		if len(hash) == 0 {
+			hash = dummyBcryptHash // same cost as a real check; refused below
+		}
+		if err := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)); err != nil || user.Password == "" {
+			a.limiter.RecordFailure(clientIP)
+			a.limiter.RecordFailure(user.ID)
+			shipSecurityEvent(ctx, "EMAIL_CHANGE_WRONG_PASSWORD", "auth-service", user.ID, user.TenantID, "email change refused: wrong password", clientIP)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{
+				"error": "invalid password",
+			})
+			return
+		}
 	}
 
 	// Check if new_email is already registered to another account
@@ -4150,7 +4171,7 @@ func (a *Auth) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 		"status":  "success",
 		"message": "Email updated successfully",
 		"token":   token,
-		"user":    updatedUser,
+		"user":    updatedUser.WithSignInMethods(),
 	})
 }
 

@@ -54,7 +54,8 @@ func (e *accountBlockedError) Error() string {
 // DeleteAccount closes the caller's own account at once and has it erased after 30 days (issue #61).
 //
 // DELETE /auth/user
-// Accepts: { "password": "..." }
+// Accepts: { "password": "..." }, or { "social": { "provider", "id_token" } }
+// with a fresh Google or Apple sign-in
 //
 // Every session ends. Signing in within the 30 days brings the account back
 // (reopenClosedAccount); after them StartAccountPurge erases it. An owner's
@@ -79,7 +80,7 @@ func (a *Auth) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 		handlerutil.WriteSafeError(w, r, http.StatusBadRequest, handlerutil.ErrCodeInvalidJSON, "invalid request body", err)
 		return
 	}
-	if req.Password == "" {
+	if req.Password == "" && req.Social == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "current password is required to delete the account"})
 		return
 	}
@@ -93,16 +94,22 @@ func (a *Auth) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	hash := []byte(user.Password)
-	if len(hash) == 0 {
-		hash = dummyBcryptHash // same cost as a real check; refused below
-	}
-	if err := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)); err != nil || user.Password == "" {
-		a.limiter.RecordFailure(clientIP)
-		a.limiter.RecordFailure(user.ID)
-		shipSecurityEvent(r.Context(), "ACCOUNT_DELETE_WRONG_PASSWORD", "auth-service", user.ID, user.TenantID, "account deletion refused: wrong password", clientIP)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid password"})
-		return
+	if req.Social != nil {
+		if !a.confirmWithSocial(w, r, user, *req.Social, clientIP) {
+			return
+		}
+	} else {
+		hash := []byte(user.Password)
+		if len(hash) == 0 {
+			hash = dummyBcryptHash // same cost as a real check; refused below
+		}
+		if err := bcrypt.CompareHashAndPassword(hash, []byte(req.Password)); err != nil || user.Password == "" {
+			a.limiter.RecordFailure(clientIP)
+			a.limiter.RecordFailure(user.ID)
+			shipSecurityEvent(r.Context(), "ACCOUNT_DELETE_WRONG_PASSWORD", "auth-service", user.ID, user.TenantID, "account deletion refused: wrong password", clientIP)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid password"})
+			return
+		}
 	}
 
 	// From here on a client that hangs up must not stop the work halfway.
@@ -284,6 +291,7 @@ func (a *Auth) eraseAccount(ctx context.Context, user *models.User) error {
 		{"notification-service", func() error {
 			return a.callAccountErase(ctx, a.notificationURL, "/notifications/internal/account/erase", map[string]any{"user_ids": ids, "contacts": contacts})
 		}},
+		{"Apple sign-in", func() error { return a.revokeApple(ctx, accounts, time.Now()) }},
 		{"identity documents", func() error { return a.deleteIdentityDocuments(ctx, accounts) }},
 		{"user records", func() error { return a.store.DeleteAccounts(ctx, ids) }},
 	}
