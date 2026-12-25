@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -114,7 +115,7 @@ func (u *UserService) AdminSubscriptionQueue(w http.ResponseWriter, r *http.Requ
 		}
 
 		if u.authServiceURL != "" && sub.TenantID != "" {
-			authURL := fmt.Sprintf("%s/auth/user?id=%s", u.authServiceURL, sub.TenantID)
+			authURL := fmt.Sprintf("%s/auth/user?%s", u.authServiceURL, url.Values{"id": {sub.TenantID}}.Encode())
 			// #nosec G704 //nolint:gosec -- authServiceURL is trusted internal config
 			authReq, err := http.NewRequestWithContext(ctx, http.MethodGet, authURL, nil)
 			if err == nil {
@@ -205,7 +206,7 @@ func (u *UserService) AdminActivateSubscription(w http.ResponseWriter, r *http.R
 	}
 
 	if targetTenantID != "" {
-		authURL := fmt.Sprintf("%s/auth/user?id=%s", u.authServiceURL, targetTenantID)
+		authURL := fmt.Sprintf("%s/auth/user?%s", u.authServiceURL, url.Values{"id": {targetTenantID}}.Encode())
 		// #nosec G704 //nolint:gosec -- authServiceURL is trusted internal config
 		authReq, err := http.NewRequestWithContext(ctx, "GET", authURL, nil)
 		if err == nil {

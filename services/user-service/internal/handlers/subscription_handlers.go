@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -116,7 +117,7 @@ func (u *UserService) Subscription(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Verify requester_id resolves to a real user via auth-service (internal call)
-		authURL := fmt.Sprintf("%s/auth/user?id=%s", u.authServiceURL, req.RequesterID)
+		authURL := fmt.Sprintf("%s/auth/user?%s", u.authServiceURL, url.Values{"id": {req.RequesterID}}.Encode())
 		authReq, err := http.NewRequest("GET", authURL, nil)
 		if err != nil {
 			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "auth service request error", err)

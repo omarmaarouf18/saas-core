@@ -272,8 +272,8 @@ func (c *Chat) verifyToken(id string) (bool, string, error) {
 	}
 
 	// Verify against auth-service (internal service-to-service call)
-	authURL := fmt.Sprintf("%s/auth/user?id=%s", c.authServiceURL, url.QueryEscape(id))
-	// #nosec G704 //nolint:gosec -- target is internal service URL, ID is escaped
+	authURL := fmt.Sprintf("%s/auth/user?%s", c.authServiceURL, url.Values{"id": {id}}.Encode())
+	// #nosec G704 //nolint:gosec -- target is internal service URL, ID is encoded with url.Values
 	req, err := http.NewRequest("GET", authURL, nil)
 	if err != nil {
 		log.Printf("[CHAT] Error building auth-service request: %v", err)
@@ -359,7 +359,7 @@ func (c *Chat) canAccessChannel(userID, channel string) (bool, error) {
 			return false, nil
 		}
 
-		url := fmt.Sprintf("%s/auth/user?id=%s", c.authServiceURL, userID)
+		url := fmt.Sprintf("%s/auth/user?%s", c.authServiceURL, url.Values{"id": {userID}}.Encode())
 		// #nosec G704 //nolint:gosec -- target is internal service URL, userID is validated
 		req, err := http.NewRequest("GET", url, nil)
 		if err != nil {
@@ -396,7 +396,7 @@ func (c *Chat) canAccessChannel(userID, channel string) (bool, error) {
 		return false, nil
 	}
 
-	url := fmt.Sprintf("%s/users/jobs/get?id=%s", c.userServiceURL, jobID)
+	url := fmt.Sprintf("%s/users/jobs/get?%s", c.userServiceURL, url.Values{"id": {jobID}}.Encode())
 	// #nosec G704 //nolint:gosec -- target is internal service URL, jobID is validated
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {

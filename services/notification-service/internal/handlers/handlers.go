@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -446,7 +447,7 @@ func (n *Notification) resolveToken(token string) (string, string, hub.Role, boo
 	}
 
 	// 2. Secondary trust boundary: verify against auth-service using extracted user ID (internal call)
-	authURL := fmt.Sprintf("%s/auth/user?id=%s", n.authServiceURL, claims.UserID)
+	authURL := fmt.Sprintf("%s/auth/user?%s", n.authServiceURL, url.Values{"id": {claims.UserID}}.Encode())
 	// #nosec G704 -- authServiceURL is config-controlled and claims.UserID is cryptographically verified from JWT
 	req, err := http.NewRequest("GET", authURL, nil)
 	if err != nil {
