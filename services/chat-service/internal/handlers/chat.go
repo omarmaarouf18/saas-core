@@ -238,6 +238,7 @@ func (c *Chat) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/attachments/view", c.ViewAttachment)
 	mux.HandleFunc("/chat/internal/overview-stats", c.GetInternalOverviewStats)
 	mux.HandleFunc("/chat/internal/admin-audit", c.InternalListAdminAudit)
+	mux.HandleFunc("/chat/internal/account/erase", c.EraseAccount)
 }
 
 type cachedToken struct {

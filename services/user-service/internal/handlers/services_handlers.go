@@ -40,7 +40,7 @@ func (u *UserService) ListServices(w http.ResponseWriter, r *http.Request) {
 			id = q.Get("service_id")
 		}
 		svc := u.store.GetServiceByID(ctx, id)
-		if svc == nil {
+		if svc == nil || svc.OwnerClosed {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
 			return
 		}

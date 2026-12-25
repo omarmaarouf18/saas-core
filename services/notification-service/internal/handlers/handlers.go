@@ -196,6 +196,7 @@ func (n *Notification) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/notifications/read-all", n.ReadAll)
 	mux.HandleFunc("/notifications/{id}/read", n.MarkRead)
 	mux.HandleFunc("/notifications/internal/by-job", n.GetNotificationsByJob)
+	mux.HandleFunc("/notifications/internal/account/erase", n.EraseAccount)
 	mux.HandleFunc("/admin/notifications/send", n.AdminSendNotification)
 	mux.HandleFunc("/notifications/internal/admin-audit", n.InternalListAdminAudit)
 	mux.HandleFunc("/notifications/admin/send", n.AdminSendNotification)

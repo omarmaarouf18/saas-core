@@ -208,6 +208,10 @@ type User struct {
 	CreatedAt           time.Time     `json:"created_at"                bson:"created_at"`
 	DeviceTokens        []DeviceToken `json:"device_tokens,omitempty"  bson:"device_tokens,omitempty"`
 	TwoFactorEnabled    *bool         `json:"two_factor_enabled,omitempty" bson:"two_factor_enabled,omitempty"`
+	// DeleteAfter is set while the account is closed at the user's request:
+	// the account is erased after this time, and signing in before it brings
+	// the account back.
+	DeleteAfter *time.Time `json:"-" bson:"delete_after,omitempty"`
 }
 
 // Is2FAEnabled returns whether two-factor authentication is enabled for this user.
@@ -316,6 +320,11 @@ type ResetPasswordRequest struct {
 // EmailChangeRequest is the expected JSON body for POST /auth/email-change/request.
 type EmailChangeRequest struct {
 	NewEmail string `json:"new_email"`
+	Password string `json:"password"` // current password, required
+}
+
+// DeleteAccountRequest is the expected JSON body for DELETE /auth/user.
+type DeleteAccountRequest struct {
 	Password string `json:"password"` // current password, required
 }
 

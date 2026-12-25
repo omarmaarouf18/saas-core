@@ -358,6 +358,15 @@ func (s *MongoDB) ensureIndexes(ctx context.Context) error {
 		return fmt.Errorf("users phone index: %w", err)
 	}
 
+	// Users: closed accounts waiting to be erased.
+	_, err = s.users.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "delete_after", Value: 1}},
+		Options: options.Index().SetSparse(true),
+	})
+	if err != nil {
+		return fmt.Errorf("users delete_after index: %w", err)
+	}
+
 	// Audit log: tenant_id index for filtered queries.
 	_, err = s.auditLog.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "tenant_id", Value: 1}},
@@ -421,6 +430,61 @@ func (s *MongoDB) DeleteUser(ctx context.Context, id string) error {
 	_, err := s.users.DeleteOne(ctx, bson.M{"_id": id})
 	if err != nil {
 		return fmt.Errorf("store: delete user: %w", err)
+	}
+	return nil
+}
+
+// ScheduleDeletion closes the account until deleteAfter and forgets its
+// devices, so that nothing is pushed to them meanwhile.
+func (s *MongoDB) ScheduleDeletion(ctx context.Context, id string, deleteAfter time.Time) error {
+	res, err := s.users.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{
+		"delete_after":  deleteAfter,
+		"device_tokens": []models.DeviceToken{},
+	}})
+	if err != nil {
+		return fmt.Errorf("store: schedule deletion: %w", err)
+	}
+	if res.MatchedCount == 0 {
+		return errors.New("store: schedule deletion: user not found")
+	}
+	return nil
+}
+
+// CancelDeletion reopens an account whose waiting time is not over at now. It
+// reports false when it is over: AccountsDueForDeletion may already have
+// returned the account, and an erase must not run on a reopened one.
+func (s *MongoDB) CancelDeletion(ctx context.Context, id string, now time.Time) (bool, error) {
+	res, err := s.users.UpdateOne(ctx,
+		bson.M{"_id": id, "delete_after": bson.M{"$gt": now}},
+		bson.M{"$unset": bson.M{"delete_after": ""}})
+	if err != nil {
+		return false, fmt.Errorf("store: cancel deletion: %w", err)
+	}
+	return res.MatchedCount > 0, nil
+}
+
+// AccountsDueForDeletion returns the closed accounts whose waiting time is
+// over at now, longest due first.
+func (s *MongoDB) AccountsDueForDeletion(ctx context.Context, now time.Time) ([]*models.User, error) {
+	cur, err := s.users.Find(ctx, bson.M{"delete_after": bson.M{"$lte": now}}, options.Find().SetSort(bson.D{{Key: "delete_after", Value: 1}}))
+	if err != nil {
+		return nil, fmt.Errorf("store: accounts due for deletion: %w", err)
+	}
+	var due []*models.User
+	if err := cur.All(ctx, &due); err != nil {
+		return nil, fmt.Errorf("store: accounts due for deletion: %w", err)
+	}
+	return due, nil
+}
+
+// DeleteAccounts removes the user records and what hangs off them. The user
+// records go last: while they exist, a failed account deletion can be retried.
+func (s *MongoDB) DeleteAccounts(ctx context.Context, ids []string) error {
+	if _, err := s.pendingEmailChanges.DeleteMany(ctx, bson.M{"user_id": bson.M{"$in": ids}}); err != nil {
+		return fmt.Errorf("store: delete pending email changes: %w", err)
+	}
+	if _, err := s.users.DeleteMany(ctx, bson.M{"_id": bson.M{"$in": ids}}); err != nil {
+		return fmt.Errorf("store: delete accounts: %w", err)
 	}
 	return nil
 }

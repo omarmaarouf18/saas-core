@@ -120,6 +120,8 @@ func main() {
 	// Create handler group and register routes.
 	authHandlers := handlers.NewAuth(mongoStore, dispatcher, cfg, redisClient, docStorage)
 
+	authHandlers.StartAccountPurge(context.Background(), time.Hour)
+
 	mux := http.NewServeMux()
 
 	// Auth endpoints.

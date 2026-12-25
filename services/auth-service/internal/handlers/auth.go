@@ -107,6 +107,8 @@ type Auth struct {
 	// auditClient fans GET /admin/audit out to the other services' admin
 	// audit endpoints; each call also gets adminAuditSourceTimeout.
 	auditClient *http.Client
+	// eraseClient calls the account-erase endpoints of the other services.
+	eraseClient *http.Client
 	// deviceTokenStore is the narrow store capability used by the internal
 	// device-token endpoint. It stays nil when the Mongo store is not
 	// available, so the endpoint can answer "unavailable" instead of
@@ -165,6 +167,7 @@ func NewAuth(s *store.MongoDB, dispatcher otp.OTPDispatcher, cfg *config.Config,
 		chatServiceURL:       cfg.ChatServiceURL,
 		gatewayInternalURL:   cfg.GatewayInternalURL,
 		auditClient:          &http.Client{Transport: client.Transport, Timeout: adminAuditSourceTimeout},
+		eraseClient:          &http.Client{Transport: client.Transport, Timeout: accountEraseCallTimeout},
 		deviceTokenStore:     deviceTokenStore,
 	}
 }
@@ -191,6 +194,8 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 			a.GetUser(w, r)
 		case http.MethodPatch, http.MethodPut:
 			a.UpdateProfile(w, r)
+		case http.MethodDelete:
+			a.DeleteAccount(w, r)
 		default:
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		}
@@ -594,6 +599,10 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	case models.RoleOwner, models.RoleUser:
 		if !user.Is2FAEnabled() {
 			// 2FA disabled by user preference: issue JWT token directly.
+			restored, ok := a.reopenClosedAccount(w, r, user)
+			if !ok {
+				return
+			}
 			token, err := jwtutil.GenerateToken(user.ID, string(user.Role), user.TenantID, user.Email, []string{"pwd"})
 			if err != nil {
 				handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to generate token", err)
@@ -610,6 +619,9 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 			}
 			if user.Role == models.RoleOwner {
 				response["kyc_status"] = user.KYCStatus
+			}
+			if restored {
+				response["account_restored"] = true
 			}
 			writeJSON(w, http.StatusOK, response)
 			return
@@ -654,12 +666,16 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 
 	case models.RoleEmployee:
 		// Employees bypass 2FA.
+		restored, ok := a.reopenClosedAccount(w, r, user)
+		if !ok {
+			return
+		}
 		token, err := jwtutil.GenerateToken(user.ID, string(user.Role), user.TenantID, user.Email, []string{"pwd"})
 		if err != nil {
 			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to generate token", err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		response := map[string]any{
 			"status":             "success",
 			"message":            "authenticated",
 			"user_id":            user.ID,
@@ -667,7 +683,11 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 			"username":           user.Username,
 			"token":              token,
 			"two_factor_enabled": user.Is2FAEnabled(),
-		})
+		}
+		if restored {
+			response["account_restored"] = true
+		}
+		writeJSON(w, http.StatusOK, response)
 	}
 }
 
@@ -755,6 +775,10 @@ func (a *Auth) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 
 		log.Printf("[AUTH] 2FA Login OTP verified: email=%s role=%s", user.Email, user.Role)
 
+		restored, ok := a.reopenClosedAccount(w, r, user)
+		if !ok {
+			return
+		}
 		token, err := jwtutil.GenerateToken(user.ID, string(user.Role), user.TenantID, user.Email, []string{"pwd", "otp"})
 		if err != nil {
 			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to generate token", err)
@@ -773,6 +797,9 @@ func (a *Auth) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if user.Role == models.RoleOwner {
 			response["kyc_status"] = user.KYCStatus
+		}
+		if restored {
+			response["account_restored"] = true
 		}
 
 		writeJSON(w, http.StatusOK, response)
@@ -1692,6 +1719,11 @@ func (a *Auth) Refresh(w http.ResponseWriter, r *http.Request) {
 
 	if !user.IsActive {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "user account is frozen/inactive"})
+		return
+	}
+	if user.DeleteAfter != nil {
+		// Only a new sign-in reopens an account that is waiting for deletion.
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "please sign in again"})
 		return
 	}
 

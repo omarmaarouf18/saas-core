@@ -63,6 +63,9 @@ type Service struct {
 	HiddenReason   string        `json:"hidden_reason,omitempty"     bson:"hidden_reason,omitempty"`
 	HiddenBy       string        `json:"hidden_by,omitempty"         bson:"hidden_by,omitempty"`
 	HiddenNotice   string        `json:"hidden_notice,omitempty"     bson:"-"`
+	// OwnerClosed: the owner asked for their account to be deleted. Nobody can
+	// see or book the service unless the owner comes back in time.
+	OwnerClosed bool `json:"owner_closed,omitempty" bson:"owner_closed,omitempty"`
 }
 
 // PhotoVersionOf returns the photo_version of a service photo key: the

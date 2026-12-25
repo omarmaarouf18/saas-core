@@ -107,6 +107,14 @@ func (s *MongoDB) ensureIndexes(ctx context.Context) error {
 		return fmt.Errorf("chat_messages channel-timestamp index: %w", err)
 	}
 
+	// Index on sender_id: account deletion removes everything a user wrote.
+	_, err = s.messages.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "sender_id", Value: 1}},
+	})
+	if err != nil {
+		return fmt.Errorf("chat_messages sender_id index: %w", err)
+	}
+
 	// Index on support_agents.status
 	_, err = s.agents.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{

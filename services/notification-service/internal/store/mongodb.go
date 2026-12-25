@@ -94,6 +94,7 @@ type Store interface {
 	MarkAllRead(ctx context.Context, tenantID, userID string, roles []string) error
 	Delete(ctx context.Context, tenantID, userID string, roles []string, notificationID string) error
 	DeleteAll(ctx context.Context, tenantID, userID string, roles []string) error
+	EraseAccountData(ctx context.Context, userIDs, contacts []string) error
 	CreateAdminNotificationSend(ctx context.Context, send *AdminNotificationSend) error
 	GetAdminNotificationSendByID(ctx context.Context, id string) (*AdminNotificationSend, error)
 	GetAdminNotificationSendByIdempotencyKey(ctx context.Context, key string) (*AdminNotificationSend, error)
