@@ -16,7 +16,7 @@ Owner-only procedures for the production backup. The scripts and units live in
 | :--- | :--- |
 | Schedule | daily at 03:30 Africa/Cairo, plus up to 20 min random delay (`quickdelivery-backup.timer`); a run missed while the VM was off happens at next boot |
 | Mongo | `mongodump --archive --gzip` of every database, run in a short-lived `mongo:7` sidecar container that shares `saas-mongo`'s network (own 192 MiB memory cap; `--numParallelCollections=1`) |
-| Volumes | `tar.gz` of `saas_platform_documents_data` (KYC/KYB/KYE documents: **personal data**), `saas_platform_attachments_data` (ticket attachments) and `saas_platform_service_photos_data` (service photos, PROD-PHOTO-STORAGE), plus `caddy_data` (TLS certs, nice-to-have) when present, read through a read-only mount |
+| Volumes | `tar.gz` of `saas_platform_documents_data` (KYC/KYB/KYE documents: **personal data**), `saas_platform_attachments_data` (ticket attachments of the old chat-service, kept for a rollback) and `saas_platform_service_photos_data` (service photos, PROD-PHOTO-STORAGE), plus `caddy_data` (TLS certs, nice-to-have) when present, read through a read-only mount |
 | Secrets | `/home/deploybot/.env` (holds `DOCUMENT_ENCRYPTION_KEY`, without which the volume backups are unreadable), copied byte for byte into `env-<stamp>.age`; its contents are never logged. A required artifact: a run without it fails (see "The secrets file in the backup" below) |
 | Encryption | every artifact streamed into [`age`](https://age-encryption.org) to the public key in `backup-recipient.pub`. The private key is only on the owner's machine/offline media, **never on the VM** |
 | Off-host | Azure Blob Storage, container in `quickdelivery-rg`, blob names `<vm hostname>/<UTC stamp>/<file>`, uploaded with plain `curl` (Put Blob) and a SAS that can only **create/write**: a compromised VM cannot read, list or delete old backups |
@@ -37,6 +37,18 @@ caddy_data-<stamp>.tar.gz.age
 env-<stamp>.age
 SHA256SUMS
 ```
+
+> [!CAUTION]
+> **The attachments of the production chat are not in the default backup.** The weft chat stores them in
+> `saas_platform_weft_chat_data`, which `backup.sh` does not list. Until it does, add this line to
+> `/etc/quickdelivery-backup/backup.env` on the VM, run one backup, and look for
+> `ok: saas_platform_weft_chat_data-<stamp>.tar.gz.age` in its log:
+>
+> ```bash
+> OPTIONAL_VOLUMES="caddy_data saas_platform_weft_chat_data"
+> ```
+>
+> A restore handles it like the other volumes (step 5 of the production restore, with `--numeric-owner`).
 
 ### The secrets file in the backup (`env-<stamp>.age`)
 
@@ -421,7 +433,8 @@ The backups contain the whole `.env`, so treat every production secret as
 leaked, not just the data:
 
 1. **Rotate every secret in `/home/deploybot/.env`**: `JWT_SECRET`,
-   `OTP_AES_KEY`, `INTERNAL_SERVICE_TOKEN`, `ADMIN_API_TOKEN`, the Mongo root
+   `JWT_SIGNING_KEYS` (with `JWT_PUBLIC_KEYS`), `DOCUMENT_SIGNING_SECRET`,
+   `RESEND_API_KEY`, `FCM_SERVICE_ACCOUNT_JSON_B64`, `GOOGLE_MAPS_SERVER_KEY`, `OTP_AES_KEY`, `INTERNAL_SERVICE_TOKEN`, `ADMIN_API_TOKEN`, the Mongo root
    password and the Redis password, plus any other credential in the file.
    Then redeploy.
 2. **Re-encrypt the documents and photos with a new
