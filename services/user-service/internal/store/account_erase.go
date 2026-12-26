@@ -158,6 +158,11 @@ func (s *MongoDB) EraseAccountData(ctx context.Context, userIDs []string) error 
 			_, err := s.jobs.UpdateMany(ctx, bson.M{"user_id": in}, customerErase)
 			return err
 		}},
+		{"customer job routes", func() error {
+			// The line ends at the customer's door.
+			_, err := s.jobRoutes.DeleteMany(ctx, bson.M{"user_id": in})
+			return err
+		}},
 		{"courier jobs", func() error {
 			_, err := s.jobs.UpdateMany(ctx, bson.M{"employee_id": in}, courierErase)
 			return err

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/maps/app_map.dart';
+import '../../../core/maps/remaining_distance_row.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/job.dart';
+import '../../../providers/map_tracking_provider.dart';
 import '../../../ui/qd_ui.dart';
 import '../../account/support/new_complaint_sheet.dart';
 import '../customer_format.dart';
+import 'job_timeline.dart';
 import 'job_v2_sections.dart';
 import 'order_controller.dart';
 import 'order_sections.dart';
@@ -77,6 +81,7 @@ class _OrderActiveViewState extends State<OrderActiveView> {
             style: eta == null
                 ? QdText.secondary.copyWith(color: c.textSecondary)
                 : QdText.bodyStrong.copyWith(color: c.textPrimary)),
+        _Remaining(job: job),
         const SizedBox(height: QdSpace.x4),
         OrderCourierCard(
           key: const Key('ord_courier'),
@@ -160,6 +165,39 @@ class OrderTimeline extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// How far the courier still has to drive, from the live position the map
+/// shows. Nothing until the server has sent one.
+class _Remaining extends StatelessWidget {
+  const _Remaining({required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) {
+    final map = context.watch<MapTrackingProvider>();
+    final phase = jobPhase(job);
+    final courier = map.markersList.firstOrNull;
+    if (courier == null ||
+        (phase != JobPhase.headingToPickup && phase != JobPhase.pickedUp)) {
+      return const SizedBox.shrink();
+    }
+    // Before the first position the marker stands in at the pickup.
+    if (courier.latitude == job.location.latitude &&
+        courier.longitude == job.location.longitude) {
+      return const SizedBox.shrink();
+    }
+    return RemainingDistanceRow(
+      key: const Key('ord_remaining'),
+      job: job,
+      toPickup: phase == JobPhase.headingToPickup,
+      courier: AppLatLng(courier.latitude, courier.longitude),
+      route: [
+        for (final p in map.customerJobRoute) AppLatLng(p.latitude, p.longitude)
+      ],
     );
   }
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/project/shared/infra/jwtutil"
 	"github.com/project/user-service/internal/models"
 )
 
@@ -207,6 +208,7 @@ func TestAdminServices_ListingAndFilters(t *testing.T) {
 }
 
 func TestAdminServices_HideUnhide_AndMarketplaceExclusion(t *testing.T) {
+	t.Setenv("JWT_SECRET", "z8J/B2K7D3N5Q6S8V9X0A1C2E3F4G5H6J7K8M9N0P1Q2R3S4T5U6V7W8X9Y0Z1A2")
 	svc, mongoStore, validToken := setupAdminJobsTestEnv(t)
 	if svc == nil {
 		return
@@ -315,7 +317,12 @@ func TestAdminServices_HideUnhide_AndMarketplaceExclusion(t *testing.T) {
 	}
 
 	// 5. Owner direct lookup: GET /users/services?id=svc-mod-test-1 with owner auth -> 200 + hidden notice
-	req = httptest.NewRequest(http.MethodGet, "/users/services?id=svc-mod-test-1&owner_id=tenant-mod-1", nil)
+	ownerToken, err := jwtutil.GenerateToken("tenant-mod-1", "owner", "tenant-mod-1", "owner@mod.test")
+	if err != nil {
+		t.Fatalf("GenerateToken: %v", err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/users/services?id=svc-mod-test-1", nil)
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

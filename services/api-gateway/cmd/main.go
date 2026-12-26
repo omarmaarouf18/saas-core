@@ -36,8 +36,12 @@ import (
 	"github.com/project/shared/infra/handlerutil"
 	"github.com/project/shared/infra/ratelimit"
 	"github.com/project/shared/infra/resilience"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/shared/infra/tlsutil"
 )
+
+// notificationStreamPath is the one route that stays open (SSE).
+const notificationStreamPath = "/api/v1/notifications/stream"
 
 func main() {
 	// --check-env: validate config and exit without starting the server.
@@ -183,7 +187,7 @@ func main() {
 	sseLimiter := middleware.NewRateLimiter(sseRl, cfg.TrustedProxyIPs)
 	versionGated := middleware.VersionGate(versionStore)(mux)
 	rateLimited := middleware.RateLimitWithOverrides(limiter, map[string]*middleware.RateLimiter{
-		"/api/v1/notifications/stream": sseLimiter,
+		notificationStreamPath: sseLimiter,
 	})(versionGated)
 	maxBounded := handlerutil.MaxBytesMiddleware(1 << 20)(rateLimited)
 	logged := middleware.Logging(cfg.AllowedOrigin)(maxBounded)
@@ -204,27 +208,16 @@ func main() {
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	// Graceful shutdown.
-	go func() {
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		<-sigCh
-		log.Println("[GATEWAY] Shutting down...")
-
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("[ERROR] server shutdown error: %v", err)
-		}
-	}()
+	server.Handler = handlerutil.BreakOnShutdown(server, notificationStreamPath, logged)
 
 	tlsConfig, err := servertls.Config(cfg.ExternalTLSCertPath, cfg.ExternalTLSKeyPath, cfg.TLSCertPath, cfg.TLSKeyPath, cfg.TLSCAPath)
 	if err != nil {
 		log.Fatalf("[GATEWAY] TLS setup failed: %v", err)
 	}
 	server.TLSConfig = tlsConfig
-	if err := server.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := handlerutil.ServeTLS(stopCtx, server); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
 }
@@ -386,6 +379,23 @@ type ReviewerVersionUpdateRequest struct {
 	EnforceMinimumVersion   *bool  `json:"enforce_minimum_version,omitempty"`
 	DownloadURL             string `json:"download_url"`
 	Reason                  string `json:"reason"`
+	// ApprovalID is the other admin's request this change approves.
+	ApprovalID string `json:"approval_id,omitempty"`
+}
+
+// forcesUpdate reports whether next locks out app versions that current lets
+// in. Loosening the policy does not, so one admin can undo a mistake. next
+// must be valid; an unreadable current minimum counts as forcing.
+func forcesUpdate(current, next version.PlatformVersions) bool {
+	if !next.EnforceMinimumVersion {
+		return false
+	}
+	was, err := version.ParseSemVer(current.MinimumSupportedVersion)
+	if err != nil || !current.EnforceMinimumVersion {
+		return true
+	}
+	minimum, err := version.ParseSemVer(next.MinimumSupportedVersion)
+	return err != nil || was.LessThan(minimum)
 }
 
 // ReviewerVersionConfigHandler handles reviewer console access to read and update version policy (ADR-0023).
@@ -446,12 +456,12 @@ func ReviewerVersionConfigHandler(internalToken, authServiceURL string, authClie
 			return
 		}
 
-		var revIdentity struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		}
+		var revIdentity reviewerauth.Identity
 		if err := json.NewDecoder(authResp.Body).Decode(&revIdentity); err != nil {
 			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "invalid auth response", err)
+			return
+		}
+		if !reviewerauth.Allow(w, r, "api-gateway", revIdentity, reviewerauth.RoleAdmin) {
 			return
 		}
 
@@ -501,6 +511,26 @@ func ReviewerVersionConfigHandler(internalToken, authServiceURL string, authClie
 			if err := version.ValidateDownloadURL(newConfig.DownloadURL); err != nil {
 				handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
+			}
+
+			// Forcing an update takes two admins (ADR-0033).
+			if forcesUpdate(current, newConfig) {
+				if err := version.Validate(newConfig); err != nil {
+					handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+					return
+				}
+				guard := reviewerauth.Verifier{AuthServiceURL: authBase, InternalToken: internalToken, Client: client}
+				if !guard.RequireSecondAdmin(w, r, reviewerauth.Approval{
+					Action: adminaudit.ActionVersionUpdate, TargetType: "version_policy", TargetID: "global", Reason: reason, RequestID: strings.TrimSpace(req.ApprovalID),
+					Params: map[string]any{
+						"latest_version":            newConfig.LatestVersion,
+						"minimum_supported_version": newConfig.MinimumSupportedVersion,
+						"enforce_minimum_version":   newConfig.EnforceMinimumVersion,
+						"download_url":              newConfig.DownloadURL,
+					},
+				}) {
+					return
+				}
 			}
 
 			updated, err := versionStore.UpdateConfig(r.Context(), newConfig)

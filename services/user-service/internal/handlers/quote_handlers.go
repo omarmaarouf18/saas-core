@@ -117,6 +117,14 @@ func (u *UserService) QuoteJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if u.rejectIfServiceHidden(w, svc, resolvedUserID) {
+		return
+	}
+	if u.ownerSuspended(ctx, svc.TenantID) {
+		writeServiceNotOffered(w)
+		return
+	}
+
 	// ADR-0024: reject quotes against a closed tenant with the exact same 402
 	// service_unavailable payload as TrackJob.
 	if u.rejectIfTenantClosed(w, r, svc.TenantID, resolvedUserID) {

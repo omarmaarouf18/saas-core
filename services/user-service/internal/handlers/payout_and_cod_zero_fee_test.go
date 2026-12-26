@@ -139,9 +139,7 @@ func TestCODZeroFeeCompletion(t *testing.T) {
 
 	var res map[string]any
 	json.Unmarshal(w.Body.Bytes(), &res)
-	if res["platform_fee"] != 0.0 {
-		t.Errorf("Expected platform_fee 0.0, got %v", res["platform_fee"])
-	}
+	assertNoCommissionFields(t, res)
 
 	// Verify wallet balance remained completely unchanged (0 mutation)
 	walletAfter, _ := s.GetOrCreateWallet(ctx, ownerID)

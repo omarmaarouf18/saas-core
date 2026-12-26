@@ -1,12 +1,14 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/project/auth-service/internal/restorekey"
+	"github.com/project/auth-service/internal/social"
 	"github.com/project/shared/infra/jwtutil"
 )
 
@@ -42,6 +44,11 @@ type Config struct {
 	// (issue #63). Both empty: the endpoints answer 503.
 	RestoreKeyRPID    string
 	RestoreKeyOrigins []string
+	// GoogleClientIDs are the OAuth client IDs whose ID tokens are accepted;
+	// empty turns Sign in with Google off. AppleSignIn is nil while Sign in
+	// with Apple is off (issue #12).
+	GoogleClientIDs []string
+	AppleSignIn     *social.AppleConfig
 }
 
 // devDocumentEncryptionKey is the DOCUMENT_ENCRYPTION_KEY published in
@@ -187,6 +194,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	googleClientIDs, appleSignIn, err := loadSocialSignIn()
+	if err != nil {
+		return nil, err
+	}
+
 	// A5: production-shaped config must never run with isLocal. CloudWatch
 	// shipping is wired only in the production compose file (staging and
 	// local dev never set CLOUDWATCH_LOG_GROUP), so APP_ENV=local together
@@ -226,6 +238,8 @@ func Load() (*Config, error) {
 		ResendFromEmail:        resendFromEmail,
 		RestoreKeyRPID:         restoreRPID,
 		RestoreKeyOrigins:      restoreOrigins,
+		GoogleClientIDs:        googleClientIDs,
+		AppleSignIn:            appleSignIn,
 	}, nil
 }
 
@@ -250,4 +264,44 @@ func loadRestoreKeys() (rpID string, origins []string, err error) {
 		return "", nil, errors.New("config: RESTORE_KEY_RP_ID must be a bare domain, without scheme or port")
 	}
 	return rpID, origins, nil
+}
+
+// loadSocialSignIn reads GOOGLE_SIGN_IN_CLIENT_IDS (comma-separated; the Web
+// client ID is the one the apps ask tokens for) and the four APPLE_SIGN_IN_*
+// variables, which only work together. Error texts never contain the key.
+func loadSocialSignIn() ([]string, *social.AppleConfig, error) {
+	var google []string
+	for _, id := range strings.Split(os.Getenv("GOOGLE_SIGN_IN_CLIENT_IDS"), ",") {
+		if id = strings.TrimSpace(id); id == "" {
+			continue
+		}
+		if !strings.HasSuffix(id, ".apps.googleusercontent.com") {
+			return nil, nil, fmt.Errorf("config: GOOGLE_SIGN_IN_CLIENT_IDS: %q is not a Google client ID", id)
+		}
+		google = append(google, id)
+	}
+
+	names := []string{"APPLE_SIGN_IN_BUNDLE_ID", "APPLE_SIGN_IN_TEAM_ID", "APPLE_SIGN_IN_KEY_ID", "APPLE_SIGN_IN_KEY_P8_B64"}
+	values := make([]string, len(names))
+	set := 0
+	for i, name := range names {
+		if values[i] = strings.TrimSpace(os.Getenv(name)); values[i] != "" {
+			set++
+		}
+	}
+	if set == 0 {
+		return google, nil, nil
+	}
+	if set != len(names) {
+		return nil, nil, fmt.Errorf("config: %s must be set together", strings.Join(names, ", "))
+	}
+	pem, err := base64.StdEncoding.DecodeString(values[3])
+	if err != nil {
+		return nil, nil, errors.New("config: APPLE_SIGN_IN_KEY_P8_B64 is not valid base64")
+	}
+	apple := &social.AppleConfig{BundleID: values[0], TeamID: values[1], KeyID: values[2], PrivateKey: string(pem)}
+	if _, err := social.New(nil, apple); err != nil {
+		return nil, nil, fmt.Errorf("config: APPLE_SIGN_IN_KEY_P8_B64: %w", err)
+	}
+	return google, apple, nil
 }

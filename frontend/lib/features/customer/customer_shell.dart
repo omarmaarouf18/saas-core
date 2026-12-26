@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/live_refresh.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
+import '../../providers/notifications_provider.dart';
 import '../../ui/qd_ui.dart';
 import '../account/account_page.dart';
 import '../account/notifications/notification_rules.dart';
@@ -34,20 +36,27 @@ class _CustomerShellState extends State<CustomerShell> {
   late int _index = widget.initialIndex;
   late final Set<int> _visited = {_index};
   late final CustomerJobsController _jobs;
+  late final LiveRefresh _live;
 
   @override
   void initState() {
     super.initState();
     final auth = context.read<AuthProvider>();
-    _jobs = CustomerJobsController(
-      context.read<MarketplaceProvider>(),
-      () => auth.token,
+    final marketplace = context.read<MarketplaceProvider>()
+      ..resetCustomerSession();
+    _jobs = CustomerJobsController(marketplace, () => auth.token);
+    _live = LiveRefresh(
+      notifications: context.read<NotificationsProvider>(),
+      types: kJobEventTypes,
+      onJobEvent: _jobs.refresh,
+      onReturn: _jobs.refresh,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _jobs.refresh());
   }
 
   @override
   void dispose() {
+    _live.dispose();
     _jobs.dispose();
     super.dispose();
   }

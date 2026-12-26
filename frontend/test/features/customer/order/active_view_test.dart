@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/maps/app_map.dart';
 import 'package:frontend/features/customer/chat/chat_page.dart';
 import 'package:frontend/ui/qd_ui.dart';
 import 'package:frontend/features/account/support/new_complaint_sheet.dart';
@@ -204,6 +205,57 @@ void main() {
     expect(markerAfter.position.latitude, closeTo(30.068, 1e-6));
     expect(markerAfter.position.longitude, closeTo(31.245, 1e-6));
     expect(offsetAfter, isNot(equals(offsetBefore)));
+    await unmountOrder(tester, deps);
+  });
+
+  testWidgets('draws the road route once it is hydrated, nothing before',
+      (tester) async {
+    final deps = CustomerTestDeps();
+    await pumpOrder(tester, deps, active);
+    List<AppMapPolyline> lines() =>
+        tester.widget<FakeAppMap>(find.byType(FakeAppMap)).config.polylines;
+    expect(lines(), isEmpty);
+
+    deps.map
+      ..customerJobRoute = const [
+        (latitude: 30.0444, longitude: 31.2357),
+        (latitude: 30.0500, longitude: 31.2100),
+        (latitude: 30.0600, longitude: 31.2200),
+      ]
+      ..setCourier(30.055, 31.23);
+    await tester.pump();
+    expect(lines().single.points, const [
+      AppLatLng(30.0444, 31.2357),
+      AppLatLng(30.0500, 31.2100),
+      AppLatLng(30.0600, 31.2200),
+    ]);
+    await unmountOrder(tester, deps);
+  });
+
+  testWidgets('the remaining distance follows the courier along the road',
+      (tester) async {
+    final deps = CustomerTestDeps();
+    final job =
+        orderJob(status: 'active', employeeId: 'emp-1', subStatus: 'picked_up');
+    deps.map.customerJobRoute = const [
+      (latitude: 30.05, longitude: 31.21),
+      (latitude: 30.06, longitude: 31.21),
+      (latitude: 30.06, longitude: 31.22),
+    ];
+    await pumpOrder(tester, deps, job);
+    expect(find.byKey(const Key('ord_remaining')), findsNothing);
+
+    deps.map.setCourier(30.05, 31.21);
+    await tester.pump();
+    expect(find.text('2.1 km left to the drop-off'), findsOneWidget);
+    deps.map.setCourier(30.06, 31.215);
+    await tester.pump();
+    expect(find.text('0.48 km left to the drop-off'), findsOneWidget);
+
+    // The marker's stand-in before the first position is not a position.
+    deps.map.setCourier(job.location.latitude, job.location.longitude);
+    await tester.pump();
+    expect(find.byKey(const Key('ord_remaining')), findsNothing);
     await unmountOrder(tester, deps);
   });
 

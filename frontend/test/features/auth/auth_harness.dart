@@ -10,6 +10,7 @@ import 'package:frontend/models/user_profile.dart';
 import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/locale_provider.dart';
 import 'package:frontend/providers/theme_provider.dart';
+import 'package:frontend/services/social_sign_in.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
@@ -248,7 +249,9 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
   }
 
   @override
-  Future<bool> toggleTwoFactor(bool enabled, {String? password}) async {
+  Future<bool> toggleTwoFactor(bool enabled,
+      {String? password, SocialCredential? social}) async {
+    if (social != null) socialProofs.add(social);
     twoFactorCalls.add((enabled, password));
     if (!await _run('toggleTwoFactor', '$enabled', loading: false)) {
       throw Exception(error);
@@ -260,8 +263,9 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
 
   @override
   Future<String?> requestEmailChange(String newEmail,
-      {required String password}) async {
-    emailChangePasswords.add(password);
+      {String? password, SocialCredential? social}) async {
+    if (social != null) socialProofs.add(social);
+    if (password != null) emailChangePasswords.add(password);
     if (!await _run('requestEmailChange', newEmail)) throw Exception(error);
     return devOtp;
   }
@@ -290,8 +294,10 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
       deleteAfter: DateTime.utc(2027, 1, 24, 12));
 
   @override
-  Future<AccountDeletion> deleteAccount(String password) async {
-    deletePasswords.add(password);
+  Future<AccountDeletion> deleteAccount(
+      {String? password, SocialCredential? social}) async {
+    if (social != null) socialProofs.add(social);
+    if (password != null) deletePasswords.add(password);
     if (!await _run('deleteAccount', '')) {
       return const AccountDeletion(AccountDeletionOutcome.failed);
     }
@@ -301,6 +307,45 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
       notifyListeners();
     }
     return nextDeletion;
+  }
+
+  /// Credentials given in place of the password.
+  final List<SocialCredential> socialProofs = [];
+
+  /// What [socialLogin] answers, in order; the last one repeats.
+  List<SocialLoginResult> socialResults = [const SocialSignedIn()];
+
+  void _signedIn() {
+    token = 'jwt';
+    user = customer();
+    notifyListeners();
+  }
+
+  @override
+  Future<SocialLoginResult?> socialLogin(SocialCredential credential) async {
+    if (!await _run('socialLogin', credential.provider.name)) return null;
+    final result = socialResults.length > 1
+        ? socialResults.removeAt(0)
+        : socialResults.single;
+    if (result is SocialSignedIn) _signedIn();
+    return result;
+  }
+
+  @override
+  Future<bool> completeSocialSignup(String ticket,
+      {required String username, required String phone}) async {
+    if (!await _run('completeSocialSignup', '$ticket|$username|$phone')) {
+      return false;
+    }
+    _signedIn();
+    return true;
+  }
+
+  @override
+  Future<bool> completeSocialLink(String ticket, String otp) async {
+    if (!await _run('completeSocialLink', '$ticket|$otp')) return false;
+    _signedIn();
+    return true;
   }
 
   @override
@@ -313,6 +358,36 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The phone's sign-in sheets, scripted.
+class FakeSocialSignIn extends SocialSignIn {
+  FakeSocialSignIn([this.available = SocialProvider.values]);
+
+  /// Installs it for one test.
+  factory FakeSocialSignIn.install(
+      [List<SocialProvider> available = SocialProvider.values]) {
+    final fake = FakeSocialSignIn(available);
+    SocialSignIn.debugInstance = fake;
+    addTearDown(() => SocialSignIn.debugInstance = null);
+    return fake;
+  }
+
+  @override
+  final List<SocialProvider> available;
+
+  /// The user closes the sheet / the sheet fails, until reset.
+  bool cancel = false;
+  bool fail = false;
+  int opened = 0;
+
+  @override
+  Future<SocialCredential?> signIn(SocialProvider provider) async {
+    opened++;
+    if (fail) throw SocialSignInFailed(provider);
+    if (cancel) return null;
+    return SocialCredential(provider: provider, idToken: 'id-$opened');
+  }
 }
 
 class FakeThemeMode extends ChangeNotifier implements ThemeProvider {

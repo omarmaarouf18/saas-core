@@ -11,10 +11,11 @@ to production or submits for App Store review.
 | Internal testing | `internal` track | internal testers (App Store Connect users) | automatic on every push to `main` of the mobile repo |
 | Closed testing | closed track (default `alpha`) | external tester groups (beta review on the first build of each version) | manual: **Store testing (promote to closed)** |
 
-The GitHub-release APK channel (`build-apk.yml`, `app-release.json`) is
-unchanged and still debug-signed. A phone that has the side-loaded APK must
-**uninstall it** before installing the store build (different signing key,
-same application ID).
+The GitHub-release APK channel (`build-apk.yml`, `app-release.json`) signs with
+the upload key (section 2.1) and fails without it. Older releases were signed
+with a debug key that changed on every run, so a phone that has one must
+**uninstall it** once before installing the new APK. Play signs with its own key, so
+moving between the side-loaded APK and the store build also needs an uninstall.
 
 ---
 
@@ -121,6 +122,7 @@ workflows run).
 | `APP_ID`, `APP_PRIVATE_KEY` | secret | existing GitHub App (also mints the match repo token) |
 | `GOOGLE_SERVICES_JSON_B64` | secret | existing; Android push config |
 | `MAPS_API_KEY` | secret | **required for all release & store builds** (`build-apk.yml`, `store-testing.yml`); client Google Maps SDK key (ADR-0032) |
+| `ALLOW_BUILD_WITHOUT_MAPS` | variable | `true` lets a release build through without `MAPS_API_KEY`, with a warning; the apps then show "Map unavailable". For test releases only: delete it once the key is set |
 | `APPLE_TEAM_ID` | variable | 10-character Team ID |
 | `MATCH_REPOSITORY` | variable | match repo name, e.g. `waddify-ios-certificates` |
 | `TESTFLIGHT_EXTERNAL_GROUPS` | variable | e.g. `Closed testers` (comma list) |
@@ -128,6 +130,7 @@ workflows run).
 | `PLAY_RELEASE_STATUS` | variable | optional, `draft` until the first review (§2.1.6) |
 | `STORE_BUILD_NUMBER_OFFSET` | variable | optional, default `0` (§4) |
 | `API_BASE_URL` | variable | existing; backend URL baked into builds |
+| `GOOGLE_SERVER_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `APPLE_SIGN_IN` | variable | optional; Google and Apple sign-in in the customer app ([SOCIAL_SIGN_IN.md](SOCIAL_SIGN_IN.md)) |
 
 A platform whose store credentials (`PLAY_*`/`ANDROID_*` or `ASC_*`/`APPLE_TEAM_ID`) are missing is **skipped with a warning**, so the workflow stays green while store setup is incomplete. By contrast, `MAPS_API_KEY` fails closed: every release APK build and every ready store build aborts if `MAPS_API_KEY` is missing or empty so releases never ship `"Map unavailable"`.
 

@@ -28,11 +28,11 @@ func TestWalletOperations_RefuseInvalidAmounts(t *testing.T) {
 	}
 	for _, amount := range []float64{-0.01, -1000000, math.NaN(), math.Inf(1), math.Inf(-1)} {
 		for name, op := range map[string]func() error{
-			"Deposit":                func() error { return s.Deposit(ctx, tenant, amount) },
-			"LockEscrow":             func() error { return s.LockEscrow(ctx, tenant, "j", amount) },
-			"UpdateJobLockedEscrow":  func() error { return s.UpdateJobLockedEscrow(ctx, "j", amount) },
-			"ReleaseEscrowWithSplit": func() error { return s.ReleaseEscrowWithSplit(ctx, tenant, "j", amount) },
-			"RefundEscrow":           func() error { return s.RefundEscrow(ctx, tenant, "j", amount) },
+			"Deposit":               func() error { return s.Deposit(ctx, tenant, amount) },
+			"LockEscrow":            func() error { return s.LockEscrow(ctx, tenant, "j", amount) },
+			"UpdateJobLockedEscrow": func() error { return s.UpdateJobLockedEscrow(ctx, "j", amount) },
+			"ReleaseEscrow":         func() error { return s.ReleaseEscrow(ctx, tenant, "j", amount) },
+			"RefundEscrow":          func() error { return s.RefundEscrow(ctx, tenant, "j", amount) },
 			"CreatePayoutRequest": func() error {
 				_, err := s.CreatePayoutRequest(ctx, tenant, models.CreatePayoutRequestInput{Amount: amount, PayoutMethod: "instapay"})
 				return err

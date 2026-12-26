@@ -242,12 +242,6 @@ abstract class AppLocalizations {
   /// **'Escrow release'**
   String get enumTxnEscrowRelease;
 
-  /// No description provided for @enumTxnPlatformFee.
-  ///
-  /// In en, this message translates to:
-  /// **'Platform fee'**
-  String get enumTxnPlatformFee;
-
   /// No description provided for @enumTxnPayout.
   ///
   /// In en, this message translates to:
@@ -5855,12 +5849,6 @@ abstract class AppLocalizations {
   /// FE-OWNER-2b read-only wallet and plan pages.
   ///
   /// In en, this message translates to:
-  /// **'No commission on your orders'**
-  String get ownPlanFeatureNoCommission;
-
-  /// FE-OWNER-2b read-only wallet and plan pages.
-  ///
-  /// In en, this message translates to:
   /// **'Changing your plan'**
   String get ownPlanChangeTitle;
 
@@ -6752,6 +6740,12 @@ abstract class AppLocalizations {
   /// **'Ordering is unavailable right now. Try again in a bit.'**
   String get bookErrUnavailable;
 
+  /// HIDDEN-SERVICE-BOOKING: service_not_offered.
+  ///
+  /// In en, this message translates to:
+  /// **'This service isn\'t available right now. Choose another one.'**
+  String get bookErrNotOffered;
+
   /// FE-BE-GAPS item 6: employee_location_unavailable.
   ///
   /// In en, this message translates to:
@@ -6977,8 +6971,14 @@ abstract class AppLocalizations {
   /// ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited.
   ///
   /// In en, this message translates to:
-  /// **'Address suggestions unavailable — you can type it manually.'**
+  /// **'Address suggestions aren\'t available now. Make sure the pin is on the place.'**
   String get geoFallbackManual;
+
+  /// ADDR-PIN-LINK: the typed address is not the pin's address, so it cannot be confirmed or saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the address from the list, or set its place on the map'**
+  String get geoPickOrMove;
 
   /// ROAD-DISTANCE: road distance and duration display, e.g. 12.4 km · 25 min.
   ///
@@ -7136,11 +7136,203 @@ abstract class AppLocalizations {
   /// **'Your reason: {reason}'**
   String courCancelYourReason(String reason);
 
+  /// ROUTE-LINE: distance the courier still has to drive, updated as they move.
+  ///
+  /// In en, this message translates to:
+  /// **'{km} km left to the pickup'**
+  String remainingToPickup(String km);
+
+  /// ROUTE-LINE: distance the courier still has to drive, updated as they move.
+  ///
+  /// In en, this message translates to:
+  /// **'{km} km left to the drop-off'**
+  String remainingToDropoff(String km);
+
   /// COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).
   ///
   /// In en, this message translates to:
   /// **'From {place}'**
   String courFromPlace(String place);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get authOr;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with {provider}'**
+  String socialContinueWith(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open {provider} sign-in. Try again.'**
+  String socialFailed(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This way of signing in isn\'t available right now. Use your email and password.'**
+  String get socialDisabled;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm this sign-in. Try again.'**
+  String get socialTokenInvalid;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no confirmed email. Create an account with your email instead.'**
+  String get socialEmailMissing;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This account signs in with its email and password.'**
+  String get socialCustomersOnly;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'That took too long. Go back and sign in again.'**
+  String get socialTicketInvalid;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s not the account you sign in with. Choose the right one and try again.'**
+  String get socialNotLinked;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'One last step'**
+  String get socialSignupTitle;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your name and phone so the courier can reach you.'**
+  String get socialSignupBody;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Your email stays hidden. Apple forwards our messages to you.'**
+  String get socialSignupPrivateEmail;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This name is taken. Try another one.'**
+  String get socialNameTaken;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'This number is already on another account.'**
+  String get socialPhoneTaken;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your phone number'**
+  String get authPhoneRequired;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number like 01xxxxxxxxx'**
+  String get authPhoneInvalid;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'You already have an account'**
+  String get socialCodeTitle;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code once to connect it with {provider}. We sent it to'**
+  String socialCodeBody(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has no password. To confirm it\'s you, sign in with {provider} again.'**
+  String socialConfirmBody(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'To turn off 2-step verification, sign in with {provider} again.'**
+  String socialConfirmTwoFactorBody(String provider);
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has no password, and {provider} sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.'**
+  String socialConfirmUnavailable(String provider);
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to run your company\'s orders and team'**
+  String get authLoginSubtitleConsole;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to receive orders and deliver them'**
+  String get authLoginSubtitleEmployees;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t get your location, so these companies are near your last pickup place. Pick another area if you\'re somewhere else.'**
+  String get custLocationOffLastPickup;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification removed'**
+  String get ntfRemoved;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t remove the notification, so it\'s back.'**
+  String get ntfRemoveFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t clear your notifications, so they\'re back.'**
+  String get ntfClearFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t mark them as read.'**
+  String get ntfMarkAllFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get chatSending;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. Tap to try again.'**
+  String get chatNotSent;
 }
 
 class _AppLocalizationsDelegate

@@ -30,6 +30,11 @@ const int kAddressNoteMaxLength = kAddressNoteMaxRunes;
 /// pin there and fills the address text and the note. Old string-only
 /// addresses (`frequent_addresses`) fill the text only; the customer still
 /// has to move the pin.
+///
+/// The address and the pin are one thing (ADDR-PIN-LINK): choosing an address
+/// moves the pin, moving the pin writes its address, and typed text that is
+/// neither cannot be confirmed. Only when the address of the pin cannot be
+/// looked up does the typed text stand on its own.
 class CustomerPickerPage extends StatefulWidget {
   const CustomerPickerPage({
     super.key,
@@ -37,6 +42,7 @@ class CustomerPickerPage extends StatefulWidget {
     this.initial,
     this.showNote = true,
     this.reverseAddress = false,
+    this.lookUpInitial = false,
   });
 
   final String title;
@@ -49,6 +55,10 @@ class CustomerPickerPage extends StatefulWidget {
   /// when [showNote] is false (used by the saved-address pin picker).
   final bool reverseAddress;
 
+  /// Whether an [initial] place without an address gets the address of its
+  /// pin on opening. Off for a drop-off, which only starts on the pickup.
+  final bool lookUpInitial;
+
   /// Pushes the picker and returns the confirmed place, or null when the
   /// customer backs out.
   static Future<PickedPlace?> open(
@@ -57,6 +67,7 @@ class CustomerPickerPage extends StatefulWidget {
     PickedPlace? initial,
     bool showNote = true,
     bool reverseAddress = false,
+    bool lookUpInitial = false,
   }) =>
       Navigator.of(context).push<PickedPlace>(MaterialPageRoute(
         builder: (_) => CustomerPickerPage(
@@ -64,6 +75,7 @@ class CustomerPickerPage extends StatefulWidget {
           initial: initial,
           showNote: showNote,
           reverseAddress: reverseAddress,
+          lookUpInitial: lookUpInitial,
         ),
       ));
 
@@ -95,6 +107,26 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
   AppLatLng? _lastReversedPos;
   String? _lastReversedAddress;
 
+  /// The address that belongs to the pin, null when none is known.
+  String? _pinAddress;
+
+  /// The pin's address could not be looked up: the customer types it.
+  bool _manual = false;
+
+  /// The map is moving under the pin.
+  bool _moving = false;
+
+  bool get _wantsAddress => widget.showNote || widget.reverseAddress;
+
+  /// Whether the address text is the pin's (or the lookup is not available).
+  bool get _addressMatches =>
+      _manual ||
+      GeoScope.maybeOf(context) == null ||
+      (_pinAddress != null && _address.text.trim() == _pinAddress);
+
+  bool get _canConfirm =>
+      !_wantsAddress || (!_moving && !_reversing && _addressMatches);
+
   @override
   void initState() {
     super.initState();
@@ -105,11 +137,19 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
     _fromDevice = initial?.isDeviceLocation ?? false;
     _note = TextEditingController(text: initial?.trimmedNote ?? '');
     _address = TextEditingController(text: initial?.trimmedAddress ?? '');
+    _pinAddress = initial?.trimmedAddress;
     _building = TextEditingController(text: initial?.trimmedBuilding ?? '');
     _floor = TextEditingController(text: initial?.trimmedFloor ?? '');
     _apartment = TextEditingController(text: initial?.trimmedApartment ?? '');
     if (initial == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _locate());
+    } else if (_pinAddress == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Without a map the pin cannot be moved, so it counts as placed.
+        final hasMap =
+            AppMapScope.maybeOf(context)?.hasApiKey ?? defaultHasMapsApiKey;
+        if (widget.lookUpInitial || !hasMap) _lookUpAddress(_center);
+      });
     }
   }
 
@@ -138,28 +178,66 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
       return;
     }
     if (isIdle) _programmaticTarget = null;
+    // The map settling where it already is (on opening, or after a tap) is
+    // not a move.
+    if (!_moving && _samePoint(pos, _center)) return;
     _center = pos;
     _fromDevice = false;
     // The customer moved the pin: it is placed now.
-    if (_needsPin) setState(() => _needsPin = false);
+    if (_needsPin || _moving == isIdle) {
+      setState(() {
+        _needsPin = false;
+        _moving = !isIdle;
+      });
+    }
 
     if (isIdle) {
-      final last = _lastReversedPos;
-      final withinSkipRadius = last != null &&
-          haversineKm(last.latitude, last.longitude, pos.latitude,
-                      pos.longitude) *
-                  1000.0 <=
-              _reverseSkipMeters;
-      if (!withinSkipRadius) {
-        final seq = ++_pinMoveSeq;
-        _userTypedSincePin = false;
-        _reverseAt(pos, seq: seq);
-      }
+      _userTypedSincePin = false;
+      _lookUpAddress(pos);
+    }
+  }
+
+  static bool _samePoint(AppLatLng a, AppLatLng b) =>
+      (a.latitude - b.latitude).abs() < 1e-5 &&
+      (a.longitude - b.longitude).abs() < 1e-5;
+
+  /// Writes the address of [pos], asking the server unless the pin is within
+  /// [_reverseSkipMeters] of the last point it asked about.
+  Future<void> _lookUpAddress(AppLatLng pos) async {
+    final seq = ++_pinMoveSeq;
+    final last = _lastReversedPos;
+    if (last != null &&
+        haversineKm(last.latitude, last.longitude, pos.latitude,
+                    pos.longitude) *
+                1000.0 <=
+            _reverseSkipMeters) {
+      setState(() {
+        _reversing = false;
+        _setPinAddress(_lastReversedAddress ?? '');
+      });
+      return;
+    }
+    await _reverseAt(pos, seq: seq);
+  }
+
+  /// Ties the address text to the pin. An empty [address] means there is none
+  /// to be had: what the customer typed stays, the old pin's address goes.
+  void _setPinAddress(String address) {
+    final old = _pinAddress;
+    _manual = address.isEmpty;
+    _pinAddress = address.isEmpty ? null : address;
+    if (_manual) {
+      if (_address.text.trim() == old) _address.clear();
+    } else if (!_userTypedSincePin) {
+      _address.value = TextEditingValue(
+        text: address,
+        selection: TextSelection.collapsed(offset: address.length),
+      );
     }
   }
 
   Future<void> _reverseAt(AppLatLng pos, {required int seq}) async {
-    if (!widget.showNote && !widget.reverseAddress) return;
+    if (!_wantsAddress) return;
     final geo = GeoScope.maybeOf(context);
     if (geo == null) return;
 
@@ -184,21 +262,24 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
               : addr);
       _lastReversedPos = pos;
       _lastReversedAddress = capped;
-      setState(() => _reversing = false);
-      if (_userTypedSincePin) return;
-      if (capped.isEmpty) return;
-      _address.value = TextEditingValue(
-        text: capped,
-        selection: TextSelection.collapsed(offset: capped.length),
-      );
+      setState(() {
+        _reversing = false;
+        _setPinAddress(capped);
+      });
     } catch (_) {
       if (!mounted || seq != _pinMoveSeq) return;
-      setState(() => _reversing = false);
+      setState(() {
+        _reversing = false;
+        _setPinAddress('');
+      });
     }
   }
 
-  Future<void> _locate() async {
+  /// Moves the pin to the device. [byTap]: the customer asked for it, so it
+  /// replaces an address typed before.
+  Future<void> _locate({bool byTap = false}) async {
     if (_locating) return;
+    if (byTap) _userTypedSincePin = false;
     setState(() => _locating = true);
     final result = await CustomerLocatorScope.of(context).locate();
     if (!mounted) return;
@@ -211,42 +292,35 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
       }
       _denied = false;
       _fromDevice = true;
+      _needsPin = false;
+      _moving = false;
       _center = AppLatLng(place.latitude, place.longitude);
     });
     if (result.place != null) {
       if (_map.isReady) {
         _moveProgrammatically(_center);
       }
-      if ((widget.showNote || widget.reverseAddress) &&
-          _address.text.trim().isEmpty &&
-          !_userTypedSincePin) {
-        final last = _lastReversedPos;
-        final withinSkipRadius = last != null &&
-            haversineKm(last.latitude, last.longitude, _center.latitude,
-                        _center.longitude) *
-                    1000.0 <=
-                _reverseSkipMeters;
-        if (withinSkipRadius &&
-            _lastReversedAddress != null &&
-            _lastReversedAddress!.isNotEmpty) {
-          _address.value = TextEditingValue(
-            text: _lastReversedAddress!,
-            selection:
-                TextSelection.collapsed(offset: _lastReversedAddress!.length),
-          );
-          return;
-        }
-        final seq = ++_pinMoveSeq;
-        await _reverseAt(_center, seq: seq);
-      }
+      if (_wantsAddress) await _lookUpAddress(_center);
     }
+  }
+
+  /// The pin and its address were chosen together: a lookup still on its way
+  /// no longer counts.
+  void _pinWithAddress(AppLatLng at, String address) {
+    _pinMoveSeq++;
+    _userTypedSincePin = false;
+    _center = at;
+    _pinAddress = address;
+    _manual = false;
+    _moving = false;
+    _reversing = false;
+    _fromDevice = false;
+    _needsPin = false;
   }
 
   void _useSaved(SavedAddress a) {
     setState(() {
-      _center = AppLatLng(a.latitude, a.longitude);
-      _fromDevice = false;
-      _needsPin = false;
+      _pinWithAddress(AppLatLng(a.latitude, a.longitude), a.address.trim());
       _address.text = a.address;
       _building.text = a.building ?? '';
       _floor.text = a.floor ?? '';
@@ -257,22 +331,20 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
   }
 
   void _useLegacy(String text) {
+    _pinMoveSeq++;
     setState(() {
       _address.text = text;
+      _pinAddress = null;
+      _manual = false;
+      _reversing = false;
       _needsPin = true;
     });
   }
 
   void _applySelectedPlace(GeoPlace place) {
     final target = AppLatLng(place.lat, place.lng);
-    _pinMoveSeq++;
-    _userTypedSincePin = false;
-    setState(() {
-      _center = target;
-      _fromDevice = false;
-      _needsPin = false;
-      _reversing = false;
-    });
+    // The field has already written the chosen address.
+    setState(() => _pinWithAddress(target, _address.text.trim()));
     if (_map.isReady) {
       _moveProgrammatically(target);
     }
@@ -283,9 +355,7 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
       latitude: _center.latitude,
       longitude: _center.longitude,
       note: widget.showNote ? _note.text.trim() : null,
-      address: (widget.showNote || widget.reverseAddress)
-          ? _address.text.trim()
-          : null,
+      address: _wantsAddress ? _address.text.trim() : null,
       building: widget.showNote ? _building.text.trim() : null,
       floor: widget.showNote ? _floor.text.trim() : null,
       apartment: widget.showNote ? _apartment.text.trim() : null,
@@ -371,7 +441,7 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
                       label: l10n.custMyLocation,
                       round: true,
                       loading: _locating,
-                      onPressed: _locate,
+                      onPressed: () => _locate(byTap: true),
                     ),
                   ),
                 ],
@@ -400,7 +470,7 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
                                 icon: Icons.location_off_outlined,
                                 message: l10n.custLocationDenied,
                                 actionLabel: l10n.retry,
-                                onAction: _locate,
+                                onAction: () => _locate(byTap: true),
                               ),
                               const SizedBox(height: QdSpace.x3),
                             ],
@@ -425,6 +495,25 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
                                     ? _PinReversingHint(
                                         label: l10n.geoFindingAddress)
                                     : null,
+                              ),
+                              ListenableBuilder(
+                                listenable: _address,
+                                builder: (context, _) => _canConfirm ||
+                                        _moving ||
+                                        _reversing
+                                    ? const SizedBox.shrink()
+                                    : Padding(
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                                top: QdSpace.x1),
+                                        child: Text(
+                                          l10n.geoPickOrMove,
+                                          key:
+                                              const Key('cust_picker_unlinked'),
+                                          style: QdText.caption
+                                              .copyWith(color: c.warning),
+                                        ),
+                                      ),
                               ),
                               const SizedBox(height: QdSpace.x3),
                               Row(
@@ -482,11 +571,14 @@ class _CustomerPickerPageState extends State<CustomerPickerPage> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    QdButton(
-                      key: const Key('cust_picker_confirm'),
-                      label: l10n.custConfirmPlace,
-                      fullWidth: true,
-                      onPressed: _confirm,
+                    ListenableBuilder(
+                      listenable: _address,
+                      builder: (context, _) => QdButton(
+                        key: const Key('cust_picker_confirm'),
+                        label: l10n.custConfirmPlace,
+                        fullWidth: true,
+                        onPressed: _canConfirm ? _confirm : null,
+                      ),
                     ),
                   ],
                 ),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
 import '../../core/error_messages.dart';
+import '../../core/haptics.dart';
 import '../../core/pricing/trip_quote.dart';
 import '../../l10n/l10n.dart';
 import '../../models/job.dart';
@@ -45,20 +46,21 @@ class _CourierOfferPageState extends State<CourierOfferPage> {
     final ctl = context.read<CourierController>();
     if (isOfferExpired(widget.job, ctl.now())) return;
     final l10n = context.l10n;
+    // The refetch replaces this page: the answer shows on the next one.
+    final notices = CourierNotices.of(context);
     setState(() => _busy = true);
     try {
       if (accept) {
         await ctl.accept(widget.job);
-        if (mounted) showCourierNotice(context, l10n.courOfferAccepted);
+        Haptics.done();
+        notices.show(l10n.courOfferAccepted);
       } else {
         await ctl.decline(widget.job);
-        if (mounted) showCourierNotice(context, l10n.courOfferDeclined);
+        notices.show(l10n.courOfferDeclined);
       }
     } catch (e) {
-      if (!mounted) return;
       final status = e is ApiClientException ? e.statusCode : null;
-      showCourierNotice(
-        context,
+      notices.show(
         status == 409 || status == 404 || status == 410
             ? l10n.courOfferGone
             : friendlyErrorMessage(e),

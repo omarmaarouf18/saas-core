@@ -327,12 +327,31 @@ func RevokeAllUserTokens(userID string) error {
 	}
 
 	// Publish account revocation / suspension event to account:events channel (F-03)
-	eventPayload := fmt.Sprintf(`{"action":"ACCOUNT_SUSPENDED","user_id":%q}`, userID)
-	if pubErr := redisClient.Publish(ctx, "account:events", eventPayload).Err(); pubErr != nil {
+	if pubErr := publishDisconnect(ctx, userID); pubErr != nil {
 		log.Printf("[SECURITY WARNING] Redis pubsub error publishing revocation event for %s: %v", userID, pubErr)
 	}
 
 	return nil
+}
+
+// DisconnectUser closes the open chat sockets of an ID without revoking any
+// token. It is for console reviewers, whose tokens are not JWTs:
+// RevokeAllUserTokens would also cut every socket they open in the next days.
+func DisconnectUser(userID string) error {
+	if userID == "" {
+		return errors.New("jwtutil: missing user_id")
+	}
+	if redisClient == nil {
+		return errors.New("jwtutil: redis client not initialized")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return publishDisconnect(ctx, userID)
+}
+
+// publishDisconnect tells every chat instance to close the ID's sockets.
+func publishDisconnect(ctx context.Context, userID string) error {
+	return redisClient.Publish(ctx, "account:events", fmt.Sprintf(`{"action":"ACCOUNT_SUSPENDED","user_id":%q}`, userID)).Err()
 }
 
 // IsUserRevoked checks if a user's tokens have been invalidated in Redis (F-03).

@@ -161,37 +161,24 @@ func TestClient_PlaceDetails_NoServerCachingAndSession(t *testing.T) {
 
 func TestClient_ReverseGeocode_NoServerCachingAndErrors(t *testing.T) {
 	var upstreamCalls atomic.Int32
-	nextStatus := "OK"
+	nextStatus := http.StatusOK
+	nextBody := `{"results":[{"formattedAddress":"15 Kasr El Nil, Qasr El Nil, Cairo","addressComponents":[{"longText":"Qasr El Nil","types":["administrative_area_level_2","political"]}]}]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamCalls.Add(1)
-		if r.URL.Query().Get("region") != "eg" {
-			t.Errorf("expected region=eg, got %q", r.URL.Query().Get("region"))
+		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/v4/geocode/location/") {
+			t.Errorf("request = %s %s, want GET /v4/geocode/location/", r.Method, r.URL.Path)
 		}
-		if nextStatus == "OVER_QUERY_LIMIT" {
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"status":        "OVER_QUERY_LIMIT",
-				"error_message": "raw secret quota text",
-			})
-			return
+		if upstreamCalls.Load() == 1 && r.URL.Path != "/v4/geocode/location/30.044410,31.235710" {
+			t.Errorf("path = %q, want latitude,longitude at its end", r.URL.Path)
 		}
-		if nextStatus == "REQUEST_DENIED" {
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"status":        "REQUEST_DENIED",
-				"error_message": "The provided API key is invalid.",
-			})
-			return
+		if q := r.URL.Query(); q.Get("regionCode") != "eg" || q.Get("languageCode") != "en" || q.Has("key") {
+			t.Errorf("query = %q, want regionCode=eg, languageCode=en and no key", r.URL.RawQuery)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"status": nextStatus,
-			"results": []map[string]any{
-				{
-					"formatted_address": "15 Kasr El Nil, Qasr El Nil, Cairo",
-					"address_components": []map[string]any{
-						{"long_name": "Qasr El Nil", "types": []string{"administrative_area_level_2", "political"}},
-					},
-				},
-			},
-		})
+		if r.Header.Get("X-Goog-Api-Key") != "super-secret-google-key" || r.Header.Get("X-Goog-FieldMask") != "results.formattedAddress,results.addressComponents" {
+			t.Errorf("unexpected key or field mask header")
+		}
+		w.WriteHeader(nextStatus)
+		_, _ = w.Write([]byte(nextBody))
 	}))
 	defer srv.Close()
 
@@ -221,8 +208,8 @@ func TestClient_ReverseGeocode_NoServerCachingAndErrors(t *testing.T) {
 		t.Errorf("upstreamCalls = %d, want 2", upstreamCalls.Load())
 	}
 
-	// 3. OVER_QUERY_LIMIT -> ErrRateLimited, never exposes raw Google error_message
-	nextStatus = "OVER_QUERY_LIMIT"
+	// 3. 429 -> ErrRateLimited, never exposes raw Google error_message
+	nextStatus, nextBody = http.StatusTooManyRequests, `{"error":{"message":"raw secret quota text"}}`
 	_, err = c.ReverseGeocode(context.Background(), 30.1111, 31.1111, "en")
 	if !errors.Is(err, ErrRateLimited) {
 		t.Errorf("expected ErrRateLimited, got %v", err)
@@ -231,14 +218,22 @@ func TestClient_ReverseGeocode_NoServerCachingAndErrors(t *testing.T) {
 		t.Errorf("error leaked raw Google message: %v", err)
 	}
 
-	// 4. REQUEST_DENIED -> ErrUpstreamError, never leaks key or raw Google text
-	nextStatus = "REQUEST_DENIED"
+	// 4. 403 -> ErrUpstreamError, never leaks key or raw Google text
+	nextStatus, nextBody = http.StatusForbidden, `{"error":{"message":"The provided API key is invalid."}}`
 	_, err = c.ReverseGeocode(context.Background(), 30.2222, 31.2222, "en")
 	if !errors.Is(err, ErrUpstreamError) {
 		t.Errorf("expected ErrUpstreamError, got %v", err)
 	}
 	if strings.Contains(err.Error(), "super-secret-google-key") || strings.Contains(err.Error(), "API key is invalid") {
 		t.Errorf("error leaked sensitive upstream detail: %v", err)
+	}
+
+	// 5. No address at the pin is an empty answer, not an error.
+	for _, body := range []string{`{}`, `{"results":[]}`} {
+		nextStatus, nextBody = http.StatusOK, body
+		if got, err := c.ReverseGeocode(context.Background(), 30.3333, 31.3333, "en"); err != nil || got != (ReverseResult{}) {
+			t.Errorf("no result %s = %+v, %v; want empty and no error", body, got, err)
+		}
 	}
 }
 

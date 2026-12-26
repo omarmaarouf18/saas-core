@@ -9,7 +9,7 @@ import (
 )
 
 // TestContract_UserToChat_BroadcastLocation verifies the contract between:
-// Consumer: user-service (UpdateJobLocation in jobs_handlers.go:1044 & UpdateEmployeeLocation in jobs_handlers.go:1368)
+// Consumer: user-service (UpdateJobLocation in jobs_location_handlers.go & UpdateEmployeeLocation in jobs_location_handlers.go)
 // Provider: chat-service (BroadcastLocation in services/chat-service/internal/handlers/chat.go:678)
 func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 	rootDir := FindProjectRoot(t)
@@ -35,8 +35,8 @@ func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 			}
 		}
 
-		// Verify Consumer map keys in UpdateJobLocation (jobs_handlers.go:1327)
-		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_handlers.go", "UpdateJobLocation")
+		// Verify Consumer map keys in UpdateJobLocation (jobs_location_handlers.go)
+		consumerMapKeys := InspectMapKeysInFunction(t, rootDir, "services/user-service/internal/handlers/jobs_location_handlers.go", "UpdateJobLocation")
 
 		foundMatchingMap := false
 		for _, keys := range consumerMapKeys {
@@ -149,7 +149,10 @@ func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 		reqBad, _ := http.NewRequest(http.MethodPost, server.URL+"/chat/internal/broadcast-location", bytes.NewReader(badBytes))
 		reqBad.Header.Set("Content-Type", "application/json")
 		reqBad.Header.Set("X-Internal-Token", testInternalToken)
-		respBad, _ := http.DefaultClient.Do(reqBad)
+		respBad, err := http.DefaultClient.Do(reqBad)
+		if err != nil {
+			t.Fatal(err)
+		}
 		defer respBad.Body.Close()
 		if respBad.StatusCode != http.StatusBadRequest {
 			t.Errorf("Expected HTTP 400 for missing employee_id, got %d", respBad.StatusCode)
@@ -157,7 +160,10 @@ func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 
 		// Case C: Negative Validation - Missing X-Internal-Token
 		reqNoToken, _ := http.NewRequest(http.MethodPost, server.URL+"/chat/internal/broadcast-location", bytes.NewReader(bodyBytes))
-		respNoToken, _ := http.DefaultClient.Do(reqNoToken)
+		respNoToken, err := http.DefaultClient.Do(reqNoToken)
+		if err != nil {
+			t.Fatal(err)
+		}
 		defer respNoToken.Body.Close()
 		if respNoToken.StatusCode != http.StatusForbidden {
 			t.Errorf("Expected HTTP 403 for missing token, got %d", respNoToken.StatusCode)

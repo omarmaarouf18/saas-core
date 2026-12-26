@@ -129,6 +129,11 @@ class _CustomerChatPageState extends State<CustomerChatPage>
   Timer? _scrollTimer;
   bool _sending = false;
   int _lastCount = 0;
+
+  /// Sent from here and not back from the server yet, oldest first.
+  final List<_Outgoing> _outgoing = [];
+  ChatProvider? _chat;
+  int _ownSeen = 0;
   bool _uploading = false;
   late bool _resolved = widget.resolved;
   late String? _resolutionNote = widget.resolutionNote;
@@ -140,7 +145,9 @@ class _CustomerChatPageState extends State<CustomerChatPage>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      addConnectionTeardown(context.read<ChatProvider>().disconnect);
+      final chat = context.read<ChatProvider>();
+      addConnectionTeardown(chat.disconnect);
+      _chat = chat..addListener(_onChat);
       _init();
     });
   }
@@ -159,6 +166,10 @@ class _CustomerChatPageState extends State<CustomerChatPage>
   @override
   void dispose() {
     _scrollTimer?.cancel();
+    _chat?.removeListener(_onChat);
+    for (final o in _outgoing) {
+      o.timer?.cancel();
+    }
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -173,6 +184,52 @@ class _CustomerChatPageState extends State<CustomerChatPage>
     );
   }
 
+  int _ownCount(ChatProvider chat) {
+    final me = context.read<AuthProvider>().user?.id ?? '';
+    return chat.messages
+        .where((m) =>
+            m.senderId == me &&
+            m.type == 'message' &&
+            (m.attachmentUrl ?? '').isEmpty)
+        .length;
+  }
+
+  /// The server echoes messages in the order they were sent: each new one of
+  /// ours takes the place of the oldest waiting bubble.
+  void _onChat() {
+    if (!mounted) return;
+    final own = _ownCount(_chat!);
+    var arrived = own - _ownSeen;
+    _ownSeen = own;
+    if (arrived <= 0 || _outgoing.isEmpty) return;
+    setState(() {
+      while (arrived-- > 0 && _outgoing.isNotEmpty) {
+        _outgoing.removeAt(0).timer?.cancel();
+      }
+    });
+  }
+
+  void _track(_Outgoing o) {
+    o
+      ..failed = false
+      ..timer?.cancel()
+      ..timer = Timer(_echoLimit, () {
+        if (mounted) setState(() => o.failed = true);
+      });
+  }
+
+  /// A bubble the server never confirmed, tapped.
+  Future<void> _resend(_Outgoing o) async {
+    final chat = context.read<ChatProvider>();
+    setState(() => _track(o));
+    try {
+      await chat.sendMessage(o.text);
+    } catch (_) {
+      o.timer?.cancel();
+      if (mounted) setState(() => o.failed = true);
+    }
+  }
+
   Future<void> _send() async {
     // One send at a time: the field is cleared only after the await, so a
     // double tap would otherwise send the same text twice.
@@ -183,7 +240,13 @@ class _CustomerChatPageState extends State<CustomerChatPage>
     final chat = context.read<ChatProvider>();
     try {
       await chat.sendMessage(text);
+      if (!mounted) return;
       _input.clear();
+      setState(() {
+        final o = _Outgoing(text);
+        _outgoing.add(o);
+        _track(o);
+      });
       _scrollTimer?.cancel();
       _scrollTimer = Timer(const Duration(milliseconds: 150), _scrollToEnd);
     } catch (e) {
@@ -275,7 +338,7 @@ class _CustomerChatPageState extends State<CustomerChatPage>
         (chat.isConnecting || chat.isLoadingHistory)) {
       content = const Center(
           key: Key('chat_loading'), child: CircularProgressIndicator());
-    } else if (chat.messages.isEmpty) {
+    } else if (chat.messages.isEmpty && _outgoing.isEmpty) {
       content = Center(
         child: SingleChildScrollView(
           child: QdEmptyState(
@@ -292,8 +355,12 @@ class _CustomerChatPageState extends State<CustomerChatPage>
         controller: _scroll,
         padding: const EdgeInsets.symmetric(
             horizontal: QdSpace.x4, vertical: QdSpace.x4),
-        itemCount: chat.messages.length,
+        itemCount: chat.messages.length + _outgoing.length,
         itemBuilder: (context, i) {
+          if (i >= chat.messages.length) {
+            final o = _outgoing[i - chat.messages.length];
+            return _OutgoingBubble(outgoing: o, onRetry: () => _resend(o));
+          }
           final msg = chat.messages[i];
           if (_isTicket &&
               (msg.type == 'ticket_resolution' || msg.type == 'system')) {
@@ -454,11 +521,64 @@ class _ConnectionLine extends StatelessWidget {
   }
 }
 
+/// How long a sent message may wait for the server's copy.
+const Duration _echoLimit = Duration(seconds: 10);
+
+class _Outgoing {
+  _Outgoing(this.text);
+
+  final String text;
+  bool failed = false;
+  Timer? timer;
+}
+
+/// The customer's or courier's own message before the server has it.
+class _OutgoingBubble extends StatelessWidget {
+  const _OutgoingBubble({required this.outgoing, required this.onRetry});
+
+  final _Outgoing outgoing;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final c = QdColors.of(context);
+    final failed = outgoing.failed;
+    return Semantics(
+      button: failed,
+      child: GestureDetector(
+        key: Key(failed ? 'chat_not_sent' : 'chat_sending'),
+        behavior: HitTestBehavior.opaque,
+        onTap: failed ? onRetry : null,
+        child: _Bubble(
+          message: ChatMessage(
+              channel: '',
+              senderId: '',
+              senderUsername: '',
+              content: outgoing.text,
+              type: 'message'),
+          mine: true,
+          caption: failed ? l10n.chatNotSent : l10n.chatSending,
+          captionColor: failed ? c.danger : null,
+        ),
+      ),
+    );
+  }
+}
+
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.mine});
+  const _Bubble(
+      {required this.message,
+      required this.mine,
+      this.caption,
+      this.captionColor});
 
   final ChatMessage message;
   final bool mine;
+
+  /// Under the bubble instead of the sender.
+  final String? caption;
+  final Color? captionColor;
 
   @override
   Widget build(BuildContext context) {
@@ -498,7 +618,9 @@ class _Bubble extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(sender, style: QdText.caption.copyWith(color: c.textSecondary)),
+          Text(caption ?? sender,
+              style: QdText.caption
+                  .copyWith(color: captionColor ?? c.textSecondary)),
         ],
       ),
     );

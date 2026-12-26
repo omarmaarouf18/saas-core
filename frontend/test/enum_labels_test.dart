@@ -70,7 +70,8 @@ void main() {
       expect(transactionTypeLabel(en, 'deposit'), 'Deposit');
       expect(transactionTypeLabel(en, 'escrow_lock'), 'Escrow lock');
       expect(transactionTypeLabel(en, 'escrow_release'), 'Escrow release');
-      expect(transactionTypeLabel(en, 'platform_fee'), 'Platform fee');
+      expect(transactionTypeLabel(en, 'platform_fee'), 'Fee deduction');
+      expect(transactionTypeLabel(ar, 'platform_fee'), 'خصم رسوم');
       expect(transactionTypeLabel(en, 'payout'), 'Payout');
       expect(transactionTypeLabel(en, 'payout_refund'), 'Payout refund');
       expect(transactionTypeLabel(ar, 'deposit'), 'إيداع');

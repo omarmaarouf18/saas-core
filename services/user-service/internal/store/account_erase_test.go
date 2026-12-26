@@ -129,6 +129,9 @@ func TestEraseAccountData(t *testing.T) {
 		models.Rating{ID: "r-about", JobID: "a", RatedBy: "stay-cust", RatedUser: "gone-emp", Stars: 2, Comment: "late"},
 		models.Rating{ID: "r-by", JobID: "b", RatedBy: "gone-cust", RatedUser: "stay-owner", Stars: 5, Comment: "I live nearby"})
 	insert("payout_requests", models.PayoutRequest{ID: "p", TenantID: "gone-owner", Amount: 50, Status: models.PayoutStatusPaid, AccountDetails: "EG12 3456"})
+	insert("job_routes",
+		models.JobRoute{JobID: "j-cust", UserID: "gone-cust", Points: []models.RoutePoint{{30.044419, 31.235712}, {30.112233, 31.998877}}, CreatedAt: time.Now()},
+		models.JobRoute{JobID: "j-other", UserID: "stay-cust", Points: []models.RoutePoint{{30.044419, 31.235712}, {30.112233, 31.998877}}, CreatedAt: time.Now()})
 	insert("transaction_ledger", models.TransactionLedger{ID: "tx", TenantID: "gone-owner", Amount: 50})
 
 	// Twice: a retry after a partial failure must work the same.
@@ -183,6 +186,8 @@ func TestEraseAccountData(t *testing.T) {
 	count("ratings", bson.M{"_id": "r-by", "stars": 5, "comment": bson.M{"$exists": false}}, 1)
 	count("payout_requests", bson.M{"_id": "p", "amount": 50, "account_details": bson.M{"$exists": false}}, 1)
 	count("transaction_ledger", bson.M{"_id": "tx"}, 1)
+	count("job_routes", bson.M{"_id": "j-cust"}, 0)
+	count("job_routes", bson.M{"_id": "j-other"}, 1)
 }
 
 // A job from before the destination field must still decode after the erase.

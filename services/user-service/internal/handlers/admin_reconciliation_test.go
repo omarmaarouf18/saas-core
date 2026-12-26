@@ -53,7 +53,7 @@ func setupAdminReconciliationTestEnvironment(t *testing.T) (*UserService, *store
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-admin-1","name":"Ops Admin"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-admin-1","name":"Ops Admin","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)

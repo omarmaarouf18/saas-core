@@ -47,7 +47,7 @@ func setupAdminOverviewTestEnv(t *testing.T, authFail, chatFail bool) (*UserServ
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-overview-admin","name":"Overview Admin"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-overview-admin","name":"Overview Admin","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)

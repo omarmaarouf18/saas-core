@@ -120,6 +120,16 @@ class FakeEmployeeJobs extends ChangeNotifier implements EmployeeJobsProvider {
   /// Jobs after a successful action (applied, then a refetch returns them).
   List<Job>? jobsAfterAction;
 
+  /// Road routes by job id, served to the courier's map.
+  Map<String, List<JobRoutePoint>> routes = {};
+  final List<String> routeCalls = [];
+
+  @override
+  Future<List<JobRoutePoint>> fetchJobRoute(String jobId) async {
+    routeCalls.add(jobId);
+    return routes[jobId] ?? const [];
+  }
+
   void seed(List<Job> list) => jobs = nextJobs = List.of(list);
 
   @override
@@ -242,14 +252,20 @@ class FakeCourierLocation extends ChangeNotifier
 
   final List<Call> calls = [];
 
+  /// How long the platform takes to restart location: frames are drawn
+  /// meanwhile, as on a phone.
+  Duration restartDelay = Duration.zero;
+
   @override
   Future<void> startTracking(String jobId, String userToken) async {
+    if (restartDelay > Duration.zero) await Future<void>.delayed(restartDelay);
     calls.add(Call('track', {'job': jobId}));
     activeJobId = jobId;
   }
 
   @override
   Future<void> startAvailabilityTracking(String userToken) async {
+    if (restartDelay > Duration.zero) await Future<void>.delayed(restartDelay);
     calls.add(Call('availability'));
     activeJobId = null;
   }
@@ -463,6 +479,7 @@ Job courierJob({
   double? price = 42,
   double? agreed,
   double? trip,
+  String? distanceSource,
   double? proposed,
   String? proposedBy,
   DateTime? proposalExpiresAt,
@@ -503,6 +520,7 @@ Job courierJob({
               addressNote: dropNote)
           : null,
       paymentMethod: payment,
+      distanceSource: distanceSource,
       suggestedPrice: price,
       agreedPrice: agreed,
       tripPrice: trip,

@@ -22,7 +22,7 @@ The SaaS platform uses a decoupled four-repository architecture to isolate sourc
    - Standalone repository containing the extracted Flutter mobile codebase and APK release workflow (`build-apk.yml`).
    - Receives automatic subtree sync pushes from `saas-core`. Pushing to `main` triggers automated Flutter release APK builds and GitHub Release creation.
 
-4. **Marketing Web Site Repository (`omarmaarouf18/logiclinc`)**:
+4. **Marketing Web Site Repository (`omarmaarouf18/logiclink`)**:
    - Company website repository deployed on Vercel (`logiclinkeg.tech`).
    - Automatically receives release metadata updates (`app-release.json`) from `quick-delivery-mobile`'s APK release pipeline to present live download links to end users.
 
@@ -97,7 +97,7 @@ If package visibility remains Private, the production server must authenticate t
 
 1. **Create Host Read PAT**: In GitHub Settings -> Developer Settings -> Personal Access Tokens, generate a token with the `read:packages` scope (e.g. `GHCR_READ_TOKEN`).
    > [!NOTE]
-   > `DEPLOY_REPO_PAT` (used by GitHub Actions with `repo` scope to update `saas-core-deploy`) is distinct from `GHCR_READ_TOKEN`. While a single PAT with both `repo` and `read:packages` scopes *can* be reused, using a dedicated read-only PAT on the production host is best security practice.
+   > GitHub Actions updates `saas-core-deploy` with a short-lived GitHub App token, not with this one. Keep `GHCR_READ_TOKEN` read-only.
 2. **Authenticate on Host**:
    ```bash
    echo "<GHCR_READ_TOKEN>" | docker login ghcr.io -u <github-username> --password-stdin
@@ -469,6 +469,41 @@ Follow these steps on the production VM to configure or rotate the console edge 
    - With valid HTTP basic auth: browser opens the Reviewer Console login screen prompting for `X-Reviewer-Token`.
    - If `KYC_CONSOLE_BASIC_AUTH_HASH` is blanked or unset: Caddy answers `503 Service Unavailable` immediately (fail-closed).
 
+##### Console staff levels (ADR-0033)
+Every reviewer is `support`, `manager` or `admin`; one without a level counts as `support`. The auth-service image ships the command that sets them:
+
+```bash
+docker exec saas-auth-service /bin/onboard-reviewer --list
+docker exec saas-auth-service /bin/onboard-reviewer --set-role --id=<reviewer-id> --role=admin
+docker exec -it saas-auth-service /bin/onboard-reviewer --id=<new-id> --name="<name>" --role=support
+docker exec saas-auth-service /bin/onboard-reviewer --renew-token --id=<reviewer-id>
+```
+
+Tokens work for 90 days. Admins manage support and managers from the console's team page. Nothing in the console gives admin access: making someone an admin, and `--renew-token` for an admin who can no longer sign in, are done with this command only.
+
+**Before the first release with levels**, set the owner's level in the database, otherwise nobody is an admin until the command above runs. The running services ignore the field, so this is safe to do early:
+
+```bash
+docker exec saas-mongo sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet auth_db --eval "
+  db.reviewers.updateOne({_id: \"<reviewer-id>\"}, {\$set: {role: \"admin\"}});
+  db.reviewers.find({}, {token: 0})"'
+```
+
+Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one.
+
+**Release order**, one step at a time:
+
+1. **Owner's level**: the database step above.
+2. **Console**: the new console works with the services from before the levels. Until step 3, the team page, ticket transfer and approval requests show an error, and everything else works. The other way round the old console breaks: it sends no reason with a subscription activation, and it cannot finish an action that needs a second admin.
+3. **saas-core services**: auth-service first or together with the others, because they ask it who may do what.
+4. **Chat (weft)**: publish the weft image, then pin its tag in `infrastructure/deploy/docker-compose.prod.yml`. It reads the level from auth-service and counts a missing one as `support`, so before step 3 nobody could resolve another person's ticket. Until step 4, ticket transfer answers with an error and the old ticket rules stay.
+
+   The first weft image newer than `sha-c01e05a` treats a Redis without its generation marker as one that lost its data, and refuses every token issued until then. Set the marker once, before that deploy, so nobody has to sign in again. `NX` keeps a marker that is already there:
+
+   ```bash
+   docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning set jwt:store_generation 1 NX'
+   ```
+
 ##### Console service URLs (internal network)
 The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
 
@@ -713,6 +748,64 @@ notification channel `qd_default`, which the app creates.
 
 ---
 
+### Step 9.5: Sign in with Google and Apple
+
+`auth-service` lets customers sign in with Google and Apple once these are in
+`/home/deploybot/.env`. Each provider is off, and its endpoint answers `503
+social_disabled`, while its variables are empty. A malformed value stops the
+service at startup, so the CD pre-flight catches it before the switch.
+
+| Variable | Value | Secret |
+|---|---|---|
+| `GOOGLE_SIGN_IN_CLIENT_IDS` | the **Web application** client ID (`Waddify server` in Google Cloud → Google Auth Platform → Clients). The apps ask for tokens made for it, so the Android and iOS client IDs do not belong here | no |
+| `APPLE_SIGN_IN_BUNDLE_ID` | `app.waddify` | no |
+| `APPLE_SIGN_IN_TEAM_ID` | Team ID (Apple Developer, top right) | no |
+| `APPLE_SIGN_IN_KEY_ID` | the part of `AuthKey_<key id>.p8` between `_` and `.p8` | no |
+| `APPLE_SIGN_IN_KEY_P8_B64` | the `.p8` file, base64 on one line | **yes** |
+
+1. Keep the original `.p8` in your password manager: Apple hands it out once.
+   Copy it to the VM:
+
+   ```bash
+   scp ~/Downloads/AuthKey_<key id>.p8 <you>@<vm>:/tmp/apple.p8
+   ```
+
+2. On the VM, append everything to `.env` without the key ever reaching the
+   screen, the shell history or a command line, then destroy the copy:
+
+   ```bash
+   chmod 600 /tmp/apple.p8
+   sudo grep -cE '^(GOOGLE|APPLE)_SIGN_IN_' /home/deploybot/.env   # must print 0; else delete those lines first (sudoedit)
+   {
+     echo 'GOOGLE_SIGN_IN_CLIENT_IDS=<web client id>'
+     echo 'APPLE_SIGN_IN_BUNDLE_ID=app.waddify'
+     echo 'APPLE_SIGN_IN_TEAM_ID=<team id>'
+     echo 'APPLE_SIGN_IN_KEY_ID=<key id>'
+     printf 'APPLE_SIGN_IN_KEY_P8_B64='; base64 -w0 /tmp/apple.p8; echo
+   } | sudo tee -a /home/deploybot/.env >/dev/null
+   shred -u /tmp/apple.p8
+   sudo stat -c '%U %a' /home/deploybot/.env   # still: deploybot 600
+   ```
+
+   Delete the downloaded file on your machine too once the password manager
+   holds it.
+3. Redeploy (re-run the deploy workflow, or step 7.3 by hand).
+4. Check that both are on. An invalid token is refused with `401
+   social_token_invalid`; `503 social_disabled` means the variables did not
+   arrive:
+
+   ```bash
+   for p in google apple; do
+     curl -s -X POST https://api.logiclinkeg.tech/api/v1/auth/social/login \
+       -H 'Content-Type: application/json' -d "{\"provider\":\"$p\",\"id_token\":\"x\"}"; echo
+   done
+   ```
+
+The server calls `www.googleapis.com` and `appleid.apple.com` over HTTPS.
+Replacing the Apple key: create the new one, change the two `KEY` variables,
+redeploy, then revoke the old key. Do not change `OTP_AES_KEY` lightly: it also
+protects the Apple tokens that are revoked when an account is erased.
+
 ## 10. Troubleshooting
 
 ### 10.1 `Conflict. The container name "/x" is already in use`
@@ -817,31 +910,7 @@ notification channel `qd_default`, which the app creates.
 
 ## 11. Database Migrations & Data Model Corrections
 
-### 11.1 ADR-0017 Zero-Commission Data Model Migration (`platform_config`)
-
-When deploying the zero-commission subscription revenue model (ADR-0017), existing production data in the `platform_config` collection must be updated to set `platform_fee_percentage` to `0.0`. `user-service` owns `platform_config` and connects to database `${USER_MONGO_DATABASE:-user_db}` (per Finding #8 database-per-service separation).
-
-Execute the following `mongosh` script against the production MongoDB container:
-
-```bash
-docker compose exec mongo mongosh -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "${USER_MONGO_DATABASE:-user_db}" --eval '
-  db.platform_config.updateOne(
-    { _id: "global" },
-    { $set: { platform_fee_percentage: 0.0, updated_at: new Date() } },
-    { upsert: true }
-  );
-'
-```
-
-Verify migration result:
-```bash
-docker compose exec mongo mongosh -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "${USER_MONGO_DATABASE:-user_db}" --eval '
-  db.platform_config.find({ _id: "global" });
-'
-```
-Expected output: `{ _id: "global", platform_fee_percentage: 0, platform_wallet_id: "platform-central" }`.
-
-### 11.2 KYB/KYE Document Encryption at Rest Migration (`encrypt-documents`)
+### 11.1 KYB/KYE Document Encryption at Rest Migration (`encrypt-documents`)
 
 When upgrading host storage to application-level AES-256-GCM document encryption at rest, any existing unencrypted plaintext identity documents stored on local disk under `STORAGE_BASE_DIR` (e.g. `./data/documents`) must be encrypted in place using `DOCUMENT_ENCRYPTION_KEY`.
 

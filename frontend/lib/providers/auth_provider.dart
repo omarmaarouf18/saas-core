@@ -9,6 +9,7 @@ import '../l10n/app_localizations_en.dart';
 import '../models/user_profile.dart';
 import '../models/saved_address.dart';
 import '../services/push_notification_service.dart';
+import '../services/social_sign_in.dart';
 
 /// B2: server text reaches the auth banner ONLY for 429 lockouts (the
 /// wait-time is server-computed and has no localized equivalent) and an
@@ -64,6 +65,43 @@ class AccountDeletion {
   /// Blocker code (`open_jobs`, `wallet_balance`, `pending_payout`) and how
   /// many there are.
   final Map<String, int> blockers;
+}
+
+/// What a Google or Apple sign-in led to ([AuthProvider.socialLogin]).
+sealed class SocialLoginResult {
+  const SocialLoginResult();
+}
+
+/// The user is signed in.
+class SocialSignedIn extends SocialLoginResult {
+  const SocialSignedIn();
+}
+
+/// A new customer: a name and a phone number are still needed.
+class SocialSignupNeeded extends SocialLoginResult {
+  const SocialSignupNeeded({
+    required this.ticket,
+    required this.email,
+    this.privateEmail = false,
+    this.suggestedName = '',
+  });
+
+  final String ticket;
+  final String email;
+
+  /// [email] is one of Apple's forwarding addresses.
+  final bool privateEmail;
+  final String suggestedName;
+}
+
+/// The email already has an account; the code sent to it connects the two.
+class SocialCodeNeeded extends SocialLoginResult {
+  const SocialCodeNeeded(
+      {required this.ticket, required this.email, this.devOtp});
+
+  final String ticket;
+  final String email;
+  final String? devOtp;
 }
 
 class AuthProvider extends ChangeNotifier {
@@ -350,6 +388,76 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Signs in with a Google or Apple credential. Null when it failed (see
+  /// [error], [lastErrorCode]).
+  Future<SocialLoginResult?> socialLogin(SocialCredential credential) =>
+      _social('/auth/social/login', credential.toLogin());
+
+  /// The second step of [SocialSignupNeeded]: creates the account.
+  Future<bool> completeSocialSignup(String ticket,
+          {required String username, required String phone}) async =>
+      await _social('/auth/social/complete', {
+        'ticket': ticket,
+        'username': username,
+        'phone': phone,
+      }) is SocialSignedIn;
+
+  /// The second step of [SocialCodeNeeded]: connects the existing account.
+  Future<bool> completeSocialLink(String ticket, String otp) async =>
+      await _social('/auth/social/complete', {'ticket': ticket, 'otp': otp})
+          is SocialSignedIn;
+
+  Future<SocialLoginResult?> _social(
+      String path, Map<String, dynamic> body) async {
+    _isLoading = true;
+    _error = null;
+    _lastErrorStatusCode = null;
+    _lastErrorCode = null;
+    _lastErrorReason = null;
+    notifyListeners();
+
+    try {
+      final res = await apiClient.post(path, body);
+      final email = res['email'] as String? ?? '';
+      switch (res['status']) {
+        case 'signup_required':
+          return SocialSignupNeeded(
+            ticket: res['ticket'] as String,
+            email: email,
+            privateEmail: res['private_email'] == true,
+            suggestedName: res['suggested_username'] as String? ?? '',
+          );
+        case 'code_required':
+          return SocialCodeNeeded(
+            ticket: res['ticket'] as String,
+            email: email,
+            devOtp: res['dev_otp'] as String?,
+          );
+      }
+      _accountRestored = res['account_restored'] == true;
+      await _handleAuthSuccess(
+        res['token'] as String,
+        res['user_id'] ?? '',
+        email,
+        res['username'] ?? '',
+        res['role'] ?? '',
+        res['kyc_status'],
+        twoFactorEnabled: res['two_factor_enabled'] is bool
+            ? res['two_factor_enabled'] as bool
+            : null,
+      );
+      return const SocialSignedIn();
+    } catch (e) {
+      debugPrint('Social sign-in error: $e');
+      _error = _fail(e);
+      _lastErrorStatusCode = e is ApiClientException ? e.statusCode : null;
+      return null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<String?> resendOtp(String email) async {
     _isLoading = true;
     _error = null;
@@ -467,9 +575,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Initiates an email change by sending a 6-digit OTP code to the new email address.
-  /// The server asks for the current [password] (400 without it, 401 when wrong).
+  /// The server asks for the current [password] (400 without it, 401 when
+  /// wrong), or for a new [social] sign-in from accounts that have none.
   Future<String?> requestEmailChange(String newEmail,
-      {required String password}) async {
+      {String? password, SocialCredential? social}) async {
     _isLoading = true;
     _error = null;
     _lastErrorCode = null;
@@ -480,7 +589,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final res = await apiClient.post('/auth/email-change/request', {
         'new_email': newEmail,
-        'password': password,
+        ..._confirmation(password, social),
       });
       return res['dev_otp'] as String?;
     } catch (e) {
@@ -569,6 +678,10 @@ class AuthProvider extends ChangeNotifier {
     unawaited(pushService.onSignedIn());
   }
 
+  static Map<String, dynamic> _confirmation(
+          String? password, SocialCredential? social) =>
+      social != null ? {'social': social.toProof()} : {'password': password};
+
   /// Whether the last sign-in brought back an account that was waiting to be
   /// erased. Reading it clears it, so the notice is shown once.
   bool takeAccountRestored() {
@@ -580,7 +693,9 @@ class AuthProvider extends ChangeNotifier {
   /// Closes the account (DELETE /auth/user): the server ends every session
   /// at once and erases the data after 30 days. On success the phone is
   /// cleared without calling /auth/logout, whose session is already gone.
-  Future<AccountDeletion> deleteAccount(String password) async {
+  /// Confirmed by the [password] or a new [social] sign-in.
+  Future<AccountDeletion> deleteAccount(
+      {String? password, SocialCredential? social}) async {
     _isLoading = true;
     _error = null;
     _lastErrorCode = null;
@@ -589,8 +704,8 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final res =
-          await apiClient.delete('/auth/user', body: {'password': password});
+      final res = await apiClient.delete('/auth/user',
+          body: _confirmation(password, social));
       final after = res is Map ? res['delete_after'] : null;
       await forceLogout();
       return AccountDeletion(
@@ -737,7 +852,8 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> toggleTwoFactor(bool enabled, {String? password}) async {
+  Future<bool> toggleTwoFactor(bool enabled,
+      {String? password, SocialCredential? social}) async {
     final previousProfile = _user;
     if (enabled && _user != null) {
       _user = _user!.copyWith(twoFactorEnabled: true);
@@ -747,10 +863,9 @@ class AuthProvider extends ChangeNotifier {
     try {
       final body = <String, dynamic>{
         'two_factor_enabled': enabled,
+        if (password != null && password.isNotEmpty || social != null)
+          ..._confirmation(password, social),
       };
-      if (password != null && password.isNotEmpty) {
-        body['password'] = password;
-      }
       final res = await apiClient.patch('/auth/user', body);
       if (res is Map<String, dynamic> && res.containsKey('user')) {
         final userObj = res['user'];

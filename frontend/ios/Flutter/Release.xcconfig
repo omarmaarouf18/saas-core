@@ -1,1 +1,6 @@
 #include "Generated.xcconfig"
+
+// SOCIAL-SIGN-IN: the reversed Google iOS client ID, the URL scheme of Google
+// sign-in. Store builds with Google sign-in override it (fastlane xcargs); an
+// Info.plist scheme may not be empty, hence this unused one.
+GOOGLE_IOS_URL_SCHEME=app.waddify.google-sign-in-off

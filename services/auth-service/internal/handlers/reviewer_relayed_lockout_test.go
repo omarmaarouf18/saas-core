@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/project/auth-service/internal/models"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // The chat service relays tokens from public routes, so anyone can make it
@@ -21,7 +22,7 @@ func TestRelayedReviewerFailuresStayWithTheirClient(t *testing.T) {
 	}
 	defer cleanup()
 	const token = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-	if err := mongoStore.AddReviewer(context.Background(), &models.Reviewer{ID: "rev-relayed", Name: "Relayed", Token: token}); err != nil {
+	if err := mongoStore.AddReviewer(context.Background(), &models.Reviewer{ID: "rev-relayed", Name: "Relayed", Token: token, Role: reviewerauth.RoleAdmin}); err != nil {
 		t.Fatalf("add reviewer: %v", err)
 	}
 

@@ -13,7 +13,7 @@ import '../../../ui/qd_ui.dart';
 /// [MapTrackingProvider], as the old CustomerJobMapScreen did: hydrate from
 /// `GET /users/jobs/get`, then subscribe to `job:<id>` on the chat-service
 /// websocket (the provider reconnects with backoff). Shows pickup,
-/// drop-off and the courier; a "waiting for the courier's location" notice
+/// drop-off, the road between them when the server has it, and the courier; a "waiting for the courier's location" notice
 /// until a position arrives; a reconnecting notice while the socket is
 /// down, or an access notice when the channel is refused. The socket is
 /// torn down when the map leaves the screen.
@@ -80,6 +80,7 @@ class OrderTrackMapState extends State<OrderTrackMap>
     final p = context.watch<MapTrackingProvider>();
     final pickup = p.customerJobLocation ?? widget.job.location;
     final dropoff = p.customerJobDestination ?? widget.job.destination;
+    final route = p.customerJobRoute;
     final markers = p.markersList;
     final center = _center(p);
 
@@ -120,6 +121,18 @@ class OrderTrackMapState extends State<OrderTrackMap>
               semanticLabel: l10n.ordMapLabel,
               initialCenter: center,
               initialZoom: 14,
+              polylines: [
+                if (route.isNotEmpty)
+                  AppMapPolyline(
+                    id: 'order_route',
+                    points: [
+                      for (final pt in route)
+                        AppLatLng(pt.latitude, pt.longitude),
+                    ],
+                    color: QdColors.of(context).navy,
+                    width: 4,
+                  ),
+              ],
               markers: [
                 AppMapMarker(
                   id: 'pickup',

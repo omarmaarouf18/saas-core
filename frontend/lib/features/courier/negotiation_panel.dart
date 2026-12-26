@@ -92,6 +92,7 @@ class _CourierNegotiationPanelState extends State<CourierNegotiationPanel> {
     final value = double.parse(_price.text.trim());
     final ctl = context.read<CourierController>();
     final jobId = widget.job.id;
+    final notices = CourierNotices.of(context);
     setState(() {
       _busy = true;
       _inputError = null;
@@ -99,8 +100,8 @@ class _CourierNegotiationPanelState extends State<CourierNegotiationPanel> {
     });
     try {
       await ctl.proposePrice(widget.job, value);
-      _price.clear();
-      if (mounted) showCourierNotice(context, l10n.courProposalSent);
+      if (mounted) _price.clear();
+      notices.show(l10n.courProposalSent);
     } catch (e) {
       if (!mounted) return;
       final status = e is ApiClientException ? e.statusCode : null;
@@ -147,19 +148,16 @@ class _CourierNegotiationPanelState extends State<CourierNegotiationPanel> {
           context, price == null ? '' : formatMoney(l10n, price));
       if (!ok || !mounted) return;
     }
+    final notices = CourierNotices.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await ctl.respondPrice(widget.job, decision);
-      if (mounted) {
-        showCourierNotice(
-            context,
-            decision == 'accept'
-                ? l10n.courPriceAccepted
-                : l10n.courPriceDeclined);
-      }
+      notices.show(decision == 'accept'
+          ? l10n.courPriceAccepted
+          : l10n.courPriceDeclined);
     } catch (e) {
       if (!mounted) return;
       final status = e is ApiClientException ? e.statusCode : null;

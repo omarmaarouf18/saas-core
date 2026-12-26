@@ -13,6 +13,7 @@ import (
 
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/store"
+	"github.com/project/shared/infra/reviewerauth"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -24,7 +25,7 @@ func TestAdminAudit_Authentication(t *testing.T) {
 	defer cleanup()
 
 	validToken := "reviewer-test-audit-token"
-	if err := s.AddReviewer(context.Background(), &models.Reviewer{ID: "rev-audit-admin", Name: "Audit Reviewer", Token: validToken}); err != nil {
+	if err := s.AddReviewer(context.Background(), &models.Reviewer{ID: "rev-audit-admin", Name: "Audit Reviewer", Token: validToken, Role: reviewerauth.RoleAdmin}); err != nil {
 		t.Fatalf("failed to add reviewer: %v", err)
 	}
 
@@ -105,7 +106,7 @@ func TestAdminAudit_MergesSourcesWithPaginationAndUnavailable(t *testing.T) {
 	ctx := context.Background()
 
 	validToken := "reviewer-merge-token"
-	if err := s.AddReviewer(ctx, &models.Reviewer{ID: "rev-merge", Name: "Merge Reviewer", Token: validToken}); err != nil {
+	if err := s.AddReviewer(ctx, &models.Reviewer{ID: "rev-merge", Name: "Merge Reviewer", Token: validToken, Role: reviewerauth.RoleAdmin}); err != nil {
 		t.Fatalf("failed to add reviewer: %v", err)
 	}
 
@@ -232,7 +233,7 @@ func TestAdminAudit_SuspendWritesRecordShownInViewer(t *testing.T) {
 	a.notificationURL = notifSrv.URL
 
 	rawTok := "reviewer-suspend-audit-token"
-	if err := s.AddReviewer(ctx, &models.Reviewer{ID: "rev-suspender", Token: rawTok, Name: "Suspender"}); err != nil {
+	if err := s.AddReviewer(ctx, &models.Reviewer{ID: "rev-suspender", Token: rawTok, Name: "Suspender", Role: reviewerauth.RoleAdmin}); err != nil {
 		t.Fatalf("add reviewer: %v", err)
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte("Password123!"), bcrypt.MinCost)

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/error_messages.dart';
 import '../../core/geo/address_search_field.dart';
+import '../../core/geo/geo_service.dart';
 import '../../core/text_limits.dart';
 import '../../l10n/l10n.dart';
 import '../../models/saved_address.dart';
@@ -30,6 +31,7 @@ Future<PickedPlace?> _defaultPinPicker(
       initial: initial,
       showNote: false,
       reverseAddress: true,
+      lookUpInitial: true,
     );
 
 /// Saved addresses (ADR-0028 §2.8): the profile's `saved_addresses`, each
@@ -445,6 +447,17 @@ class _SavedAddressEditorState extends State<SavedAddressEditorPage> {
   late double? _lng = widget.initial?.longitude;
   bool _tried = false;
 
+  /// The address that belongs to the pin (ADDR-PIN-LINK), null when none.
+  late String? _pinAddress = widget.initial?.address.trim();
+
+  /// The pin's address could not be looked up: the customer types it.
+  bool _manual = false;
+
+  bool get _addressMatches =>
+      _manual ||
+      GeoScope.maybeOf(context) == null ||
+      _address.text.trim() == _pinAddress;
+
   @override
   void dispose() {
     _custom.dispose();
@@ -475,22 +488,28 @@ class _SavedAddressEditorState extends State<SavedAddressEditorPage> {
         : PickedPlace(
             latitude: _lat!,
             longitude: _lng!,
-            address: _address.text.trim().isEmpty ? null : _address.text.trim(),
+            address: _addressMatches ? _address.text.trim() : null,
           );
     final place = await widget.pickPin(context, initial);
     if (place == null || !mounted) return;
     setState(() {
       _lat = place.latitude;
       _lng = place.longitude;
-      if (place.trimmedAddress != null) {
-        _address.text = place.trimmedAddress!;
+      final found = place.trimmedAddress;
+      if (found != null) {
+        _address.text = found;
+      } else if (_address.text.trim() == _pinAddress) {
+        // It was the old pin's address.
+        _address.clear();
       }
+      _pinAddress = found;
+      _manual = found == null;
     });
   }
 
   void _save() {
     setState(() => _tried = true);
-    if (_problems.any) return;
+    if (_problems.any || !_addressMatches) return;
     Navigator.of(context).pop(SavedAddress(
       id: widget.initial?.id ?? '',
       label: _label,
@@ -564,11 +583,15 @@ class _SavedAddressEditorState extends State<SavedAddressEditorPage> {
                 ? l10n.acctAddressRequired
                 : p.addressTooLong
                     ? l10n.addrErrTooLong(kAddressTextMaxRunes)
-                    : null,
+                    : _tried && !_addressMatches
+                        ? l10n.geoPickOrMove
+                        : null,
             onChanged: (_) => setState(() {}),
             onPlaceSelected: (place) => setState(() {
               _lat = place.lat;
               _lng = place.lng;
+              _pinAddress = _address.text.trim();
+              _manual = false;
             }),
           ),
           gap,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/api_client.dart';
@@ -98,18 +100,65 @@ void main() {
     });
   }
 
-  testWidgets('other failures stay on the page with a retry', (tester) async {
+  testWidgets('the rating shows at once, before the server answers',
+      (tester) async {
     final deps = CustomerTestDeps();
-    deps.marketplace.nextRateError = apiError();
+    deps.marketplace.rateGate = Completer<void>();
     await pumpOrder(tester, deps, delivered);
     await openRating(tester);
     await tester.tap(find.byKey(const Key('rate_send')));
     await tester.pumpAndSettle();
-    expect(find.byType(CustomerRatingPage), findsOneWidget);
+    expect(deps.marketplace.rateCalls, hasLength(1));
+    expect(find.byType(CustomerRatingPage), findsNothing);
+    expect(find.byKey(const Key('ord_rated')), findsOneWidget);
+    deps.marketplace.rateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ord_rated')), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await unmountOrder(tester, deps);
+  });
+
+  testWidgets('refused: the rating is taken back, retry sends it again',
+      (tester) async {
+    final deps = CustomerTestDeps();
+    deps.marketplace.nextRateError = apiError();
+    await pumpOrder(tester, deps, delivered);
+    await openRating(tester);
+    await tester.tap(find.byKey(const Key('rate_star_3')));
+    await tester.enterText(find.byKey(const Key('rate_comment')), 'Late');
+    await tester.tap(find.byKey(const Key('rate_send')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ord_rated')), findsNothing);
+    expect(find.byKey(const Key('ord_rate')), findsOneWidget);
     expect(
         find.textContaining("We couldn't send your rating."), findsOneWidget);
-    expect(find.widgetWithText(SnackBarAction, 'Retry'), findsOneWidget);
+
+    deps.marketplace.nextRateError = null;
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Retry'));
+    await tester.pumpAndSettle();
+    expect(deps.marketplace.rateCalls, hasLength(2));
+    expect(deps.marketplace.rateCalls.last['stars'], 3);
+    expect(deps.marketplace.rateCalls.last['comment'], 'Late');
+    expect(find.byKey(const Key('ord_rated')), findsOneWidget);
     await unmountOrder(tester, deps);
+  });
+
+  testWidgets('refused after leaving the order: the line still shows',
+      (tester) async {
+    final deps = CustomerTestDeps();
+    deps.marketplace.rateGate = Completer<void>();
+    deps.marketplace.nextRateError = apiError();
+    await pumpOrder(tester, deps, delivered);
+    await openRating(tester);
+    await tester.tap(find.byKey(const Key('rate_star_2')));
+    await tester.tap(find.byKey(const Key('rate_send')));
+    await tester.pumpAndSettle();
+    await tester
+        .pumpWidget(customerApp(deps, const Scaffold(body: Text('elsewhere'))));
+    deps.marketplace.rateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(deps.marketplace.rated, isEmpty);
   });
 
   testWidgets('"not now" returns without rating', (tester) async {

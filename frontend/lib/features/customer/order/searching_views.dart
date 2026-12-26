@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/error_messages.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/job.dart';
 import '../../../ui/qd_ui.dart';
+import '../booking_rules.dart';
 import 'cancel_sheet.dart';
 import 'order_controller.dart';
 import 'order_sections.dart';
@@ -104,7 +104,7 @@ class _OrderUnavailableViewState extends State<OrderUnavailableView> {
       if (!mounted) return;
       if (fresh != null) showOrderNotice(context, l10n.ordRetryBooked);
     } catch (e) {
-      if (mounted) showOrderNotice(context, friendlyErrorMessage(e));
+      if (mounted) showOrderNotice(context, bookingBannerText(l10n, e));
     } finally {
       if (mounted) setState(() => _retrying = false);
     }

@@ -5,10 +5,14 @@ import 'package:provider/provider.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
+import '../../services/social_sign_in.dart';
+import '../auth/auth_forms.dart';
 import 'account_nav.dart';
+import 'social_confirm.dart';
 
 /// Account deletion (ACCOUNT-DELETE, issue #61): what happens, then the
-/// password as the confirmation.
+/// password as the confirmation, or a new Google / Apple sign-in for an
+/// account without one.
 ///
 /// The server closes the account at once and erases it after 30 days;
 /// signing in before that brings it back. It refuses while something is
@@ -26,6 +30,9 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
 
   /// Read once: the profile is gone as soon as the account closes.
   late final bool _isOwner = context.read<AuthProvider>().user?.role == 'owner';
+
+  /// Null: this account confirms with its password.
+  late final _social = SocialConfirm.forUser(context.read<AuthProvider>().user);
   bool _busy = false;
   String? _fieldError;
   String? _error;
@@ -42,7 +49,8 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     if (_busy) return;
     final l10n = context.l10n;
     final auth = context.read<AuthProvider>();
-    if (_password.text.trim().isEmpty) {
+    final social = _social;
+    if (social == null && _password.text.trim().isEmpty) {
       setState(() => _fieldError = l10n.authPasswordRequired);
       return;
     }
@@ -52,7 +60,25 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
       _error = null;
       _blockers = const {};
     });
-    final result = await auth.deleteAccount(_password.text);
+    SocialCredential? credential;
+    if (social != null) {
+      String? failed;
+      try {
+        credential = await social.ask();
+      } on SocialSignInFailed {
+        failed = l10n.socialFailed(social.provider.displayName);
+      }
+      if (!mounted) return;
+      if (credential == null) {
+        setState(() {
+          _busy = false;
+          _error = failed;
+        });
+        return;
+      }
+    }
+    final result = await auth.deleteAccount(
+        password: social == null ? _password.text : null, social: credential);
     if (!mounted) return;
 
     if (result.outcome == AccountDeletionOutcome.scheduled) {
@@ -82,12 +108,12 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
       if (result.outcome == AccountDeletionOutcome.blocked) {
         _blockers = result.blockers;
         if (_blockers.isEmpty) _error = l10n.acctDeleteBlockedOther;
-      } else if (status == 401) {
+      } else if (status == 401 && social == null) {
         _fieldError = l10n.acctWrongPassword;
       } else if (status == 503) {
         _error = l10n.acctDeleteFailed;
       } else {
-        _error = auth.error ?? l10n.acctDeleteFailed;
+        _error = authErrorText(l10n, auth) ?? l10n.acctDeleteFailed;
       }
     });
   }
@@ -129,22 +155,25 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
               _Point(Icons.storefront_outlined, l10n.acctDeleteOwner,
                   key: const Key('delete_account_owner_note')),
             const SizedBox(height: QdSpace.x2),
-            Text(l10n.acctDeletePassword,
+            Text(_social?.body(l10n) ?? l10n.acctDeletePassword,
+                key: const Key('delete_account_confirm_how'),
                 style: QdText.bodyStrong.copyWith(color: c.textPrimary)),
-            const SizedBox(height: QdSpace.x3),
-            QdTextField(
-              key: const Key('delete_account_password'),
-              label: l10n.authPasswordLabel,
-              controller: _password,
-              obscure: true,
-              enabled: !_busy,
-              errorText: _fieldError,
-              autofillHints: const [AutofillHints.password],
-              textInputAction: TextInputAction.done,
-              onChanged: (_) {
-                if (_fieldError != null) setState(() => _fieldError = null);
-              },
-            ),
+            if (_social == null) ...[
+              const SizedBox(height: QdSpace.x3),
+              QdTextField(
+                key: const Key('delete_account_password'),
+                label: l10n.authPasswordLabel,
+                controller: _password,
+                obscure: true,
+                enabled: !_busy,
+                errorText: _fieldError,
+                autofillHints: const [AutofillHints.password],
+                textInputAction: TextInputAction.done,
+                onChanged: (_) {
+                  if (_fieldError != null) setState(() => _fieldError = null);
+                },
+              ),
+            ],
             if (_blockers.isNotEmpty) ...[
               const SizedBox(height: QdSpace.x4),
               QdBanner(
@@ -172,7 +201,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
               label: l10n.acctDeleteConfirm,
               loading: _busy,
               fullWidth: true,
-              onPressed: _submit,
+              onPressed: _social?.available == false ? null : _submit,
             ),
           ]),
         ),

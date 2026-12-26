@@ -133,6 +133,10 @@ void main() {
           contains('still being sent'));
       expect(bookingBannerText(en, e('service_unavailable', status: 503)),
           contains('unavailable'));
+      expect(bookingBannerText(en, e('service_not_offered', status: 404)),
+          "This service isn't available right now. Choose another one.");
+      expect(bookingBannerText(ar, e('service_not_offered', status: 404)),
+          'الخدمة دي مش متاحة دلوقتي. اختار خدمة تانية.');
       expect(bookingBannerText(en, e('employee_location_unavailable')),
           contains('No courier'));
       expect(

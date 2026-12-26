@@ -18,6 +18,7 @@ class MapTrackingProvider extends ChangeNotifier {
   final Map<String, EmployeeMarkerData> _employeeMarkers = {};
   JobLocation? _customerJobLocation;
   JobLocation? _customerJobDestination;
+  List<JobRoutePoint> _customerJobRoute = const [];
   String? _assignedEmployeeId;
 
   // Owner-roster name lookup (employeeId -> username), supplied by UI scopes
@@ -50,6 +51,9 @@ class MapTrackingProvider extends ChangeNotifier {
   List<EmployeeMarkerData> get markersList => _employeeMarkers.values.toList();
   JobLocation? get customerJobLocation => _customerJobLocation;
   JobLocation? get customerJobDestination => _customerJobDestination;
+
+  /// Road route of the hydrated job, see [Job.routePoints].
+  List<JobRoutePoint> get customerJobRoute => _customerJobRoute;
   String? get assignedEmployeeId => _assignedEmployeeId;
 
   bool get isLoading => _isLoading;
@@ -191,6 +195,7 @@ class MapTrackingProvider extends ChangeNotifier {
     _employeeMarkers.clear();
     _customerJobLocation = null;
     _customerJobDestination = null;
+    _customerJobRoute = const [];
     _assignedEmployeeId = null;
     notifyListeners();
 
@@ -215,6 +220,7 @@ class MapTrackingProvider extends ChangeNotifier {
         final job = Job.fromJson(jobMap);
         _customerJobLocation = job.location;
         _customerJobDestination = job.destination;
+        _customerJobRoute = job.routePoints;
         _assignedEmployeeId = job.employeeId;
 
         if (job.employeeId != null && job.employeeId!.isNotEmpty) {
@@ -434,6 +440,7 @@ class MapTrackingProvider extends ChangeNotifier {
     _employeeMarkers.clear();
     _customerJobLocation = null;
     _customerJobDestination = null;
+    _customerJobRoute = const [];
     _assignedEmployeeId = null;
   }
 

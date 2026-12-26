@@ -59,7 +59,18 @@ type Notification struct {
 	// persistWarnOnce logs the "persistence is off" notice once, so a
 	// Mongo-less instance does not repeat it on every notification.
 	persistWarnOnce sync.Once
+	// streamHeartbeat is how often an open stream writes a heartbeat.
+	streamHeartbeat time.Duration
 }
+
+// defaultStreamHeartbeat keeps proxies from closing an idle stream, and lets
+// both sides notice a connection that died silently.
+const defaultStreamHeartbeat = 30 * time.Second
+
+// streamHeartbeatHeader tells the app to expect a heartbeat this often, in
+// seconds, so it can give up on a stream that went silent. An app that talks to
+// a server without heartbeats must not do that.
+const streamHeartbeatHeader = "X-Heartbeat-Seconds"
 
 // NewNotification creates a new handler group.
 func NewNotification(h *hub.SSEHub, st store.Store, cfg *config.Config, rdb *redis.Client) *Notification {
@@ -98,6 +109,7 @@ func NewNotification(h *hub.SSEHub, st store.Store, cfg *config.Config, rdb *red
 		internalServiceToken: cfg.InternalServiceToken,
 		resilienceClient:     resClient,
 		httpClient:           client,
+		streamHeartbeat:      defaultStreamHeartbeat,
 	}
 }
 
@@ -296,6 +308,7 @@ func (n *Notification) Stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set(streamHeartbeatHeader, strconv.Itoa(int(n.streamHeartbeat.Seconds())))
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -355,7 +368,9 @@ func (n *Notification) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Stream loop.
-	heartbeatTicker := time.NewTicker(15 * time.Second)
+	revokedTicker := time.NewTicker(15 * time.Second)
+	defer revokedTicker.Stop()
+	heartbeatTicker := time.NewTicker(n.streamHeartbeat)
 	defer heartbeatTicker.Stop()
 
 	ctx := r.Context()
@@ -365,9 +380,16 @@ func (n *Notification) Stream(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[NOTIF] SSE stream closed (client disconnect) tenant_id=%s", cleanTenantID) // #nosec G706 //nolint:gosec -- tenantID is authenticated and CR/LF sanitized
 			return
 		case <-heartbeatTicker.C:
+			// One comment line and no blank line: apps before SSE-RECONNECT
+			// would take a blank line for an empty event.
+			if _, err := io.WriteString(w, ": heartbeat\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		case <-revokedTicker.C:
 			// Defense-in-depth: check if user token has been revoked / suspended (F-03)
 			if jwtutil.IsUserRevoked(userID) {
-				log.Printf("[NOTIF] SSE stream terminated on heartbeat: user %s is revoked", userID)
+				log.Printf("[NOTIF] SSE stream terminated: user %s is revoked", userID)
 				return
 			}
 		case msg, ok := <-client.Send:

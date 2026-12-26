@@ -226,7 +226,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         }),
       );
     }
-    if (jobsCtl.loading || !jobsCtl.loaded) {
+    if (jobsCtl.waiting) {
       return const QdCard(
         key: Key('cust_home_ongoing_loading'),
         subtle: true,

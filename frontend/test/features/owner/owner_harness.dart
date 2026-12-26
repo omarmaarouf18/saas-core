@@ -7,6 +7,7 @@ import 'package:frontend/core/maps/app_map.dart';
 import 'package:frontend/features/owner/owner_controller.dart';
 import 'package:frontend/features/owner/owner_nav.dart';
 import 'package:frontend/l10n/app_localizations.dart';
+import 'package:frontend/models/notification_model.dart';
 import 'package:frontend/models/employee_marker.dart';
 import 'package:frontend/models/job.dart';
 import 'package:frontend/models/payout_request.dart';
@@ -716,6 +717,14 @@ class FakeOwnerNotifications extends ChangeNotifier
     implements NotificationsProvider {
   @override
   int unreadCount = 0;
+
+  @override
+  List<NotificationModel> notifications = [];
+
+  void push(NotificationModel n) {
+    notifications = [n, ...notifications];
+    notifyListeners();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

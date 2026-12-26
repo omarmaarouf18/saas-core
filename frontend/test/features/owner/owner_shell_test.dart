@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/owner/owner_shell.dart';
+import 'package:frontend/models/notification_model.dart';
 
+import '../../helpers/app_lifecycle.dart';
 import 'owner_harness.dart';
 
 void main() {
@@ -119,5 +121,27 @@ void main() {
       await tester.tap(find.byKey(const Key('own_today_bell')));
       expect(deps.nav.opened, ['notifications']);
     });
+  });
+
+  testWidgets('an order event or coming back refreshes the orders',
+      (tester) async {
+    usePhone(tester);
+    final deps = OwnerTestDeps();
+    await tester.pumpWidget(
+        ownerApp(deps, OwnerShell(now: () => ownerNow), withData: false));
+    await tester.pumpAndSettle();
+    expect(deps.owner.jobCalls, 1);
+    deps.notifications.push(NotificationModel(
+        id: 'n1',
+        type: 'job_booked',
+        tenantId: 't',
+        title: 'T',
+        body: 'B',
+        timestamp: ownerNow));
+    await tester.pumpAndSettle();
+    expect(deps.owner.jobCalls, 2);
+    await leaveAndReturn(tester);
+    await tester.pumpAndSettle();
+    expect(deps.owner.jobCalls, 3);
   });
 }

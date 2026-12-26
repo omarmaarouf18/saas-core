@@ -4,7 +4,10 @@ import 'package:frontend/features/auth/login_page.dart';
 import 'package:frontend/features/auth/otp_page.dart';
 import 'package:frontend/features/auth/reset_password_page.dart';
 import 'package:frontend/features/auth/signup_page.dart';
+import 'package:frontend/features/auth/social_signup_page.dart';
 import 'package:frontend/features/auth/update_required_page.dart';
+import 'package:frontend/providers/auth_provider.dart';
+import 'package:frontend/services/social_sign_in.dart';
 
 import '../customer/customer_harness.dart' show loadPlexFont;
 import 'auth_harness.dart';
@@ -73,8 +76,37 @@ final Map<String, (Widget, _Setup)> _screens = {
   ),
 };
 
+final Map<String, Widget> _socialScreens = {
+  'login_social': const LoginPage(),
+  'social_signup': const SocialSignupPage(
+      signup: SocialSignupNeeded(
+          ticket: 't', email: 'mona@example.com', suggestedName: 'Mona')),
+};
+
 void main() {
   setUpAll(loadPlexFont);
+
+  _socialScreens.forEach((name, page) {
+    for (final (dir, locale, mode) in [
+      ('ar_rtl', ar, ThemeMode.light),
+      ('en_ltr', en, ThemeMode.light),
+      ('ar_rtl_dark', ar, ThemeMode.dark),
+    ]) {
+      testWidgets('GOLDEN auth $name $dir', (tester) async {
+        usePhone(tester);
+        FakeSocialSignIn.install(
+            const [SocialProvider.apple, SocialProvider.google]);
+        final deps = AuthTestDeps()..theme.themeMode = mode;
+        await tester.pumpWidget(authApp(deps, page, locale: locale));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/auth_${name}_${dir}_360x800.png'),
+        );
+      });
+    }
+  });
 
   _screens.forEach((name, entry) {
     final (page, setup) = entry;

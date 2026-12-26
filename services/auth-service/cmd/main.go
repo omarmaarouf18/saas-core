@@ -6,7 +6,6 @@
 //	POST /auth/login              — Validate credentials, trigger 2FA OTP
 //	POST /auth/verify-otp         — Complete 2FA flow (AES-256 decrypted)
 //	POST /auth/employee/toggle    — Freeze/activate employee accounts
-//	POST /auth/employee/action    — Simulate employee action (audit log)
 //	GET  /auth/audit-log          — Retrieve audit log
 //	GET  /health                  — Health check
 //
@@ -165,30 +164,19 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	// Graceful shutdown.
-	go func() {
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		<-sigCh
-		log.Println("[AUTH] Shutting down...")
-
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("[ERROR] server shutdown error: %v", err)
-		}
-		if err := mongoStore.Close(shutdownCtx); err != nil {
-			log.Printf("[ERROR] mongo store close error: %v", err)
-		}
-	}()
-
 	log.Printf("Auth Service listening on %s (HTTPS + MongoDB + AES-256-GCM + %s)", addr, dispatcher.Name())
 	log.Printf("Endpoints: POST /auth/signup, POST /auth/login, POST /auth/verify-otp, POST /auth/resend-otp")
-	if err := server.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := handlerutil.ServeTLS(stopCtx, server); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
 
+	closeCtx, cancelClose := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelClose()
+	if err := mongoStore.Close(closeCtx); err != nil {
+		log.Printf("[ERROR] mongo store close error: %v", err)
+	}
 }
 
 // selectOTPDispatcher chooses the OTP delivery mechanism for the current

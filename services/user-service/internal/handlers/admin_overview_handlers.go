@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // AdminOverviewResponse is the aggregated JSON response for GET /admin/overview.
@@ -35,9 +36,8 @@ func (u *UserService) AdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 

@@ -6,6 +6,7 @@ import '../customer_harness.dart';
 Job orderJob({
   String id = 'a1b2c3d4e5f6',
   String status = 'pending_dispatch',
+  String? subStatus,
   String? employeeId,
   String? offeredEmployeeId,
   String? pickupNote = 'Beside the kiosk',
@@ -29,6 +30,7 @@ Job orderJob({
       userId: 'user-1',
       serviceId: serviceId,
       status: status,
+      subStatus: subStatus,
       location: JobLocation(
           latitude: 30.05, longitude: 31.24, addressNote: pickupNote),
       destination:

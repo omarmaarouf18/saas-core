@@ -5,9 +5,12 @@ import '../../l10n/l10n.dart';
 import '../../models/marketplace_service.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../ui/qd_ui.dart';
+import 'booking_draft.dart';
 import 'booking_page.dart';
 import 'customer_format.dart';
+import 'customer_jobs_controller.dart' show newestPickupOf;
 import 'customer_location.dart';
+import 'order/order_sections.dart' show showOrderNotice;
 import 'picker_page.dart';
 import 'price_estimate.dart';
 import 'service_photo_tile.dart';
@@ -80,6 +83,12 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
   String? _error;
   int _generation = 0;
 
+  /// The device location is unknown and [_place] is the last order's pickup.
+  bool _usesLastPickup = false;
+
+  /// The booking form, kept while the customer looks at other companies.
+  final _draft = BookingDraft();
+
   @override
   void initState() {
     super.initState();
@@ -90,26 +99,38 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
     });
   }
 
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
   Future<void> _locate() async {
     setState(() => _locating = true);
     final result = await CustomerLocatorScope.of(context).locate();
     if (!mounted) return;
+    final jobs = context.read<MarketplaceProvider>().customerJobs;
     setState(() {
       _locating = false;
       _place = result.place;
       _locationFailed = _place == null;
+      // Where the customer last ordered from beats a fixed default.
+      _place ??= newestPickupOf(jobs);
+      _usesLastPickup = _locationFailed && _place != null;
       _place ??= const PickedPlace(
           latitude: kDefaultLatitude, longitude: kDefaultLongitude);
     });
   }
 
-  Future<void> _load() async {
+  /// Loads the companies. [quiet] (pull to refresh) keeps the list on the
+  /// screen, also when it fails.
+  Future<void> _load({bool quiet = false}) async {
     final place = _place;
     if (place == null) return;
     final gen = ++_generation;
     final marketplace = context.read<MarketplaceProvider>();
     setState(() {
-      _loading = true;
+      _loading = !quiet;
       _error = null;
     });
     await marketplace.fetchServices(
@@ -123,16 +144,20 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
       sortBy: 'none',
     );
     if (!mounted || gen != _generation) return;
+    if (quiet && marketplace.error != null) {
+      showOrderNotice(context, context.l10n.qdErrorBody, onRetry: () {
+        if (mounted) _load(quiet: true);
+      });
+      return;
+    }
     setState(() {
       _loading = false;
       _error = marketplace.error;
     });
   }
 
-  void _setSort(MarketSort sort) {
-    setState(() => _sort = sort);
-    _load();
-  }
+  /// Both orders are made here from the loaded list: nothing to fetch.
+  void _setSort(MarketSort sort) => setState(() => _sort = sort);
 
   Future<void> _openFilters() async {
     final result = await showModalBottomSheet<_FilterResult>(
@@ -246,7 +271,9 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
                     key: const Key('cust_market_location_off'),
                     tone: QdBannerTone.info,
                     icon: Icons.location_off_outlined,
-                    message: l10n.custLocationOffBanner,
+                    message: _usesLastPickup
+                        ? l10n.custLocationOffLastPickup
+                        : l10n.custLocationOffBanner,
                     actionLabel: l10n.custPickArea,
                     onAction: _pickArea,
                   ),
@@ -314,7 +341,7 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
       );
     }
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(quiet: true),
       child: ListView.separated(
         key: const Key('cust_market_list'),
         padding: const EdgeInsetsDirectional.fromSTEB(
@@ -332,7 +359,7 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
             service: service,
             now: widget.now,
             onTap: () => CustomerBookingPage.open(context,
-                service: service, pickup: _place!),
+                service: service, pickup: _place!, draft: _draft),
           );
         },
       ),

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/project/auth-service/internal/models"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // TestReviewerTokenHashedAtRest reproduces the plaintext-token defect:
@@ -31,6 +32,7 @@ func TestReviewerTokenHashedAtRest(t *testing.T) {
 		ID:    "rev-hash-1",
 		Token: rawToken,
 		Name:  "Regression Reviewer",
+		Role:  reviewerauth.RoleAdmin,
 	}); err != nil {
 		t.Fatalf("AddReviewer: %v", err)
 	}

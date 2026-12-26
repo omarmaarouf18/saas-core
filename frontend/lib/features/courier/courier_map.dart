@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/maps/app_map.dart';
 import '../../l10n/l10n.dart';
 import '../../models/job.dart';
+import '../../providers/employee_jobs_provider.dart';
 import '../../ui/qd_ui.dart';
 
-/// Courier map: pickup (navy ring), drop-off (gold square), a straight
-/// line between them and the courier's own position when known (the
+/// Courier map: pickup (navy ring), drop-off (gold square), the road between
+/// them (a straight line when the server has no road route) and the courier's own position when known (the
 /// device position the location provider already tracks; no second GPS
 /// stream). [interactive] adds pan / zoom and a recenter button (A-Courier);
 /// the offer's mini map is static (C-Offer).
@@ -20,6 +22,7 @@ class CourierMap extends StatefulWidget {
     this.interactive = false,
     this.borderRadius = 0,
     this.overlays = const [],
+    this.onRoute,
   });
 
   final Job job;
@@ -33,6 +36,9 @@ class CourierMap extends StatefulWidget {
   /// Positioned children over the map (chips, buttons).
   final List<Widget> overlays;
 
+  /// Called with the road route once it is loaded; never without one.
+  final ValueChanged<List<AppLatLng>>? onRoute;
+
   @override
   State<CourierMap> createState() => _CourierMapState();
 }
@@ -40,11 +46,52 @@ class CourierMap extends StatefulWidget {
 class _CourierMapState extends State<CourierMap> {
   final AppMapController _map = AppMapController();
 
+  /// The road from pickup to drop-off; empty until loaded, or without one.
+  List<AppLatLng> _route = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoute();
+  }
+
+  @override
+  void didUpdateWidget(CourierMap old) {
+    super.didUpdateWidget(old);
+    final job = widget.job;
+    if (old.job.id != job.id) _route = const [];
+    // The server prices the trip again when the offer is accepted.
+    if (old.job.id != job.id ||
+        old.job.status != job.status ||
+        old.job.distanceSource != job.distanceSource) {
+      _loadRoute();
+    }
+  }
+
+  Future<void> _loadRoute() async {
+    final job = widget.job;
+    if (job.distanceSource != 'road') return;
+    final points =
+        await context.read<EmployeeJobsProvider>().fetchJobRoute(job.id);
+    if (!mounted || widget.job.id != job.id || points.isEmpty) return;
+    setState(() {
+      _route = [for (final p in points) AppLatLng(p.latitude, p.longitude)];
+    });
+    widget.onRoute?.call(_route);
+    // The static map cannot be panned, so the whole road has to be in view.
+    if (!widget.interactive && _map.isReady) {
+      _map.fitBounds(_points(), padding: _staticPadding);
+    }
+  }
+
+  static const _staticPadding = EdgeInsets.all(32);
+
   List<AppLatLng> _points() => [
         AppLatLng(widget.job.location.latitude, widget.job.location.longitude),
         if (widget.job.destination case final d?)
           AppLatLng(d.latitude, d.longitude),
         if (widget.self case final s?) AppLatLng(s.latitude, s.longitude),
+        ..._route,
       ];
 
   void _recenter() {
@@ -97,7 +144,7 @@ class _CourierMapState extends State<CourierMap> {
                 // over the map's bottom edge).
                 initialBoundsPadding: widget.interactive
                     ? const EdgeInsets.fromLTRB(40, 64, 40, 72)
-                    : const EdgeInsets.all(32),
+                    : _staticPadding,
                 padding: widget.interactive
                     ? const EdgeInsets.only(bottom: 24)
                     : EdgeInsets.zero,
@@ -107,7 +154,7 @@ class _CourierMapState extends State<CourierMap> {
                   if (drop != null)
                     AppMapPolyline(
                       id: 'courier_route',
-                      points: [pickup, drop],
+                      points: _route.isEmpty ? [pickup, drop] : _route,
                       color: c.navy,
                       width: 4,
                     ),

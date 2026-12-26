@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -84,83 +83,6 @@ func TestGetAuditLog_NoClientIPLeak(t *testing.T) {
 	}
 	if entry["action"] != "check_in" {
 		t.Errorf("expected action check_in, got %v", entry["action"])
-	}
-}
-
-// A1: POST /auth/employee/action echoes the stored entry — the echo must
-// likewise carry no client_ip.
-func TestSimulateEmployeeAction_NoClientIPLeak(t *testing.T) {
-	a, s, cleanup := setupTestAuth(t)
-	if a == nil {
-		t.Skip("setup failed")
-		return
-	}
-	defer cleanup()
-
-	ctx := context.Background()
-	owner := &models.User{
-		ID:        "owner-noip",
-		Email:     "owner-noip@example.com",
-		Username:  "owner_noip",
-		Role:      models.RoleOwner,
-		TenantID:  "owner-noip",
-		IsActive:  true,
-		KYCStatus: models.KYCApproved,
-		CreatedAt: time.Now(),
-	}
-	if err := s.CreateUser(ctx, owner); err != nil {
-		t.Fatalf("CreateUser owner failed: %v", err)
-	}
-	emp := &models.User{
-		ID:        "emp-noip",
-		Email:     "emp-noip@example.com",
-		Username:  "emp_noip",
-		Role:      models.RoleEmployee,
-		TenantID:  owner.ID,
-		OwnerID:   owner.ID,
-		IsActive:  true,
-		CreatedAt: time.Now(),
-	}
-	if err := s.CreateUser(ctx, emp); err != nil {
-		t.Fatalf("CreateUser employee failed: %v", err)
-	}
-
-	empToken, err := jwtutil.GenerateToken(emp.ID, string(models.RoleEmployee), owner.ID, emp.Email)
-	if err != nil {
-		t.Fatalf("GenerateToken failed: %v", err)
-	}
-	actionBody, _ := json.Marshal(map[string]string{
-		"email":  emp.Email,
-		"action": "view-jobs",
-	})
-	req := httptest.NewRequest("POST", "/auth/employee/action", bytes.NewReader(actionBody))
-	req.Header.Set("Authorization", "Bearer "+empToken)
-	// Simulate a device IP on the wire: it must not come back in the echo.
-	req.RemoteAddr = "203.0.113.7:4321"
-	rec := httptest.NewRecorder()
-	a.SimulateEmployeeAction(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("SimulateEmployeeAction: expected 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
-	}
-	body := rec.Body.String()
-	if strings.Contains(body, "client_ip") {
-		t.Errorf("action echo leaks client_ip: %s", body)
-	}
-	if strings.Contains(body, "203.0.113.7") {
-		t.Errorf("action echo leaks request IP: %s", body)
-	}
-
-	// And the persisted entry carries no IP either (nothing reads it).
-	logs, _, err := s.GetAuditLog(ctx, owner.ID, 100, "")
-	if err != nil {
-		t.Fatalf("GetAuditLog failed: %v", err)
-	}
-	if len(logs) != 1 {
-		t.Fatalf("expected 1 stored entry, got %d", len(logs))
-	}
-	raw, _ := json.Marshal(logs[0])
-	if strings.Contains(string(raw), "203.0.113.7") {
-		t.Errorf("stored audit entry persists client IP: %s", raw)
 	}
 }
 

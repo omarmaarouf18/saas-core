@@ -100,16 +100,15 @@ func TestGeoHandlers_HappyPathsAndEgyptBias(t *testing.T) {
 					{"longText": "عابدين", "types": []string{"sublocality_level_1", "political"}},
 				},
 			})
-		case r.URL.Path == "/maps/api/geocode/json":
-			seenReverseRegion = r.URL.Query().Get("region")
-			seenReverseLang = r.URL.Query().Get("language")
+		case strings.HasPrefix(r.URL.Path, "/v4/geocode/location/"):
+			seenReverseRegion = r.URL.Query().Get("regionCode")
+			seenReverseLang = r.URL.Query().Get("languageCode")
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"status": "OK",
 				"results": []map[string]any{
 					{
-						"formatted_address": "15 Kasr El Nil, Qasr El Nil, Cairo",
-						"address_components": []map[string]any{
-							{"long_name": "Qasr El Nil", "types": []string{"administrative_area_level_2"}},
+						"formattedAddress": "15 Kasr El Nil, Qasr El Nil, Cairo",
+						"addressComponents": []map[string]any{
+							{"longText": "Qasr El Nil", "types": []string{"administrative_area_level_2"}},
 						},
 					},
 				},
@@ -224,11 +223,9 @@ func TestGeoHandlers_UpstreamErrorsReturnStableCodes(t *testing.T) {
 		case strings.HasPrefix(r.URL.Path, "/v1/places/"):
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error":{"message":"raw google not found"}}`))
-		case r.URL.Path == "/maps/api/geocode/json":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"status":        "OVER_QUERY_LIMIT",
-				"error_message": "raw google quota exceeded",
-			})
+		case strings.HasPrefix(r.URL.Path, "/v4/geocode/location/"):
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"message":"raw google quota exceeded"}}`))
 		}
 	}, "test-google-server-key")
 	defer cleanup()
@@ -296,12 +293,11 @@ func TestGeoHandlers_IdenticalCallsReachUpstreamTwice(t *testing.T) {
 				"shortFormattedAddress": "Tahrir Sq",
 				"location":              map[string]any{"latitude": 30.0444, "longitude": 31.2357},
 			})
-		case r.URL.Path == "/maps/api/geocode/json":
+		case strings.HasPrefix(r.URL.Path, "/v4/geocode/location/"):
 			reverseCalls.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"status": "OK",
 				"results": []map[string]any{
-					{"formatted_address": "Tahrir Sq, Cairo"},
+					{"formattedAddress": "Tahrir Sq, Cairo"},
 				},
 			})
 		}
@@ -349,8 +345,8 @@ func TestGeoHandlers_RateLimitPerUser(t *testing.T) {
 				"shortFormattedAddress": "Addr",
 				"location":              map[string]any{"latitude": 30.0, "longitude": 31.0},
 			})
-		case r.URL.Path == "/maps/api/geocode/json":
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ZERO_RESULTS"})
+		case strings.HasPrefix(r.URL.Path, "/v4/geocode/location/"):
+			_ = json.NewEncoder(w).Encode(map[string]any{})
 		}
 	}, "test-key")
 	defer cleanup()
@@ -431,8 +427,8 @@ func TestGeoHandlers_AuthAndValidationTable(t *testing.T) {
 				"shortFormattedAddress": "Addr",
 				"location":              map[string]any{"latitude": 30.0, "longitude": 31.0},
 			})
-		case r.URL.Path == "/maps/api/geocode/json":
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ZERO_RESULTS"})
+		case strings.HasPrefix(r.URL.Path, "/v4/geocode/location/"):
+			_ = json.NewEncoder(w).Encode(map[string]any{})
 		}
 	}, "test-key")
 	defer cleanup()

@@ -11,6 +11,7 @@ import (
 
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 func TestGetUserDocuments_ApprovedAndRejectedUsers(t *testing.T) {
@@ -28,6 +29,7 @@ func TestGetUserDocuments_ApprovedAndRejectedUsers(t *testing.T) {
 		ID:    "rev-test-1",
 		Token: rawReviewerToken,
 		Name:  "Test Compliance Officer",
+		Role:  reviewerauth.RoleAdmin,
 	}); err != nil {
 		t.Fatalf("failed to add reviewer: %v", err)
 	}
@@ -224,6 +226,7 @@ func TestGetUserDocuments_ValidationAndNotFound(t *testing.T) {
 		ID:    "rev-val-1",
 		Token: rawReviewerToken,
 		Name:  "Validator Reviewer",
+		Role:  reviewerauth.RoleAdmin,
 	})
 
 	setAuth := func(r *http.Request) {
@@ -285,6 +288,7 @@ func TestGetUserDocuments_PostBody(t *testing.T) {
 		ID:    "rev-post-1",
 		Token: rawReviewerToken,
 		Name:  "Post Auditor",
+		Role:  reviewerauth.RoleAdmin,
 	}); err != nil {
 		t.Fatalf("failed to add reviewer: %v", err)
 	}

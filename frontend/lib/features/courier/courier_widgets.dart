@@ -102,16 +102,39 @@ class CourierKyeBanner extends StatelessWidget {
 
 /// Floating notice used by the courier pages.
 void showCourierNotice(BuildContext context, String message,
-    {String? actionLabel, VoidCallback? onAction, Key? key}) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      key: key,
-      content: Text(message),
-      action: actionLabel == null || onAction == null
-          ? null
-          : SnackBarAction(label: actionLabel, onPressed: onAction),
-    ));
+        {String? actionLabel, VoidCallback? onAction, Key? key}) =>
+    CourierNotices.of(context)
+        .show(message, actionLabel: actionLabel, onAction: onAction, key: key);
+
+/// Notices of a page that may be gone when they are due: accepting an offer
+/// or delivering an order replaces the page before the answer can be shown.
+/// Take it before the `await`.
+class CourierNotices {
+  CourierNotices.of(BuildContext context)
+      : _messenger = ScaffoldMessenger.maybeOf(context);
+
+  final ScaffoldMessengerState? _messenger;
+
+  /// [above] lifts the notice over buttons of that height at the bottom.
+  void show(String message,
+      {String? actionLabel,
+      VoidCallback? onAction,
+      Key? key,
+      double above = 0}) {
+    final messenger = _messenger;
+    if (messenger == null || !messenger.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        key: key,
+        content: Text(message),
+        margin: above <= 0
+            ? null
+            : EdgeInsets.fromLTRB(
+                QdSpace.x4, 0, QdSpace.x4, above + QdSpace.x2),
+        action: actionLabel == null || onAction == null
+            ? null
+            : SnackBarAction(label: actionLabel, onPressed: onAction),
+      ));
+  }
 }

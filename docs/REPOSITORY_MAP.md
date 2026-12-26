@@ -11,7 +11,7 @@
 The Quick Delivery platform operates across 4 decoupled GitHub repositories and 1 production cloud Virtual Private Server (VPS target `quickdelivery-vm`). Monorepo source code (`omarmaarouf18/saas-core`) is strictly isolated from production deployment manifests, standalone mobile app builds, and static marketing website release metadata.
 
 > [!NOTE]
-> **Client Application Repositories & Scoping**: Per [ADR-0013](adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0021](adr/0021-kyc-kyb-kye-reviewer-console.md), [ADR-0022](adr/0022-account-suspension-and-reviewer-directory.md), and [ADR-0023](adr/0023-modular-ops-console-expansion.md), reviewer and administrative capabilities are strictly excluded from `frontend/` (`quick-delivery-mobile`). A standalone Reviewer & Operations Console exists at `omarmaarouf18/kyc-reviewer-console` (port 8090, `kyc.logiclinkeg.tech`), housing console v2 with 12 administrative tabs: Overview, KYC, Accounts, Jobs, Services moderation, Subscriptions queue, Tickets, Disputes, Payouts, Audit, App versions, and Notifications (see [docs/api/ADMIN_API.md](api/ADMIN_API.md)).
+> **Client Application Repositories & Scoping**: Per [ADR-0013](adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0021](adr/0021-kyc-kyb-kye-reviewer-console.md), [ADR-0022](adr/0022-account-suspension-and-reviewer-directory.md), [ADR-0023](adr/0023-modular-ops-console-expansion.md), and [ADR-0033](adr/0033-console-staff-levels.md), reviewer and administrative capabilities are strictly excluded from `frontend/` (`quick-delivery-mobile`). A standalone Reviewer & Operations Console exists at `omarmaarouf18/kyc-reviewer-console` (port 8090, `kyc.logiclinkeg.tech`), with 14 pages: Overview, Approval requests, Verification, Accounts, Jobs, Services moderation, Disputes, Subscriptions, Tickets, Payouts, Audit, App versions, Notifications, and Team. Staff see the pages of their level: support, manager or admin (see [docs/api/ADMIN_API.md](api/ADMIN_API.md)).
 
 ```mermaid
 flowchart TD
@@ -61,9 +61,9 @@ flowchart TD
     SC_FE -->|"Git Subtree Split"| WF_SYNC
 
     WF_BUILD -->|"Builds & Publishes"| GHCR
-    WF_BUILD -->|"Updates image tags via DEPLOY_REPO_PAT"| DeployRepo
+    WF_BUILD -->|"Updates image tags via GitHub App token"| DeployRepo
 
-    WF_SYNC -->|"Force-pushes subtree via MOBILE_REPO_PAT"| MobileRepo
+    WF_SYNC -->|"Force-pushes subtree via GitHub App token"| MobileRepo
     MobileRepo -->|"Compiles APK"| WF_APK
     WF_APK -->|"Publishes Release"| RELEASE_APK
     WF_APK -->|"Updates app-release.json via GitHub App token"| WebRepo

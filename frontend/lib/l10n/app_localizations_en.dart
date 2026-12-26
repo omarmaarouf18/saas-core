@@ -82,9 +82,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enumTxnEscrowRelease => 'Escrow release';
 
   @override
-  String get enumTxnPlatformFee => 'Platform fee';
-
-  @override
   String get enumTxnPayout => 'Payout';
 
   @override
@@ -3282,9 +3279,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ownPlanFeatureTracking => 'Live courier location on your orders';
 
   @override
-  String get ownPlanFeatureNoCommission => 'No commission on your orders';
-
-  @override
   String get ownPlanChangeTitle => 'Changing your plan';
 
   @override
@@ -3802,6 +3796,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ordering is unavailable right now. Try again in a bit.';
 
   @override
+  String get bookErrNotOffered =>
+      'This service isn\'t available right now. Choose another one.';
+
+  @override
   String get bookErrNoCourier =>
       'No courier is available nearby right now. Try again soon.';
 
@@ -3938,7 +3936,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'Address suggestions unavailable — you can type it manually.';
+      'Address suggestions aren\'t available now. Make sure the pin is on the place.';
+
+  @override
+  String get geoPickOrMove =>
+      'Choose the address from the list, or set its place on the map';
 
   @override
   String tripDistanceDuration(String km, String minutes) {
@@ -4048,7 +4050,132 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String remainingToPickup(String km) {
+    return '$km km left to the pickup';
+  }
+
+  @override
+  String remainingToDropoff(String km) {
+    return '$km km left to the drop-off';
+  }
+
+  @override
   String courFromPlace(String place) {
     return 'From $place';
   }
+
+  @override
+  String get authOr => 'or';
+
+  @override
+  String socialContinueWith(String provider) {
+    return 'Continue with $provider';
+  }
+
+  @override
+  String socialFailed(String provider) {
+    return 'We couldn\'t open $provider sign-in. Try again.';
+  }
+
+  @override
+  String get socialDisabled =>
+      'This way of signing in isn\'t available right now. Use your email and password.';
+
+  @override
+  String get socialTokenInvalid =>
+      'We couldn\'t confirm this sign-in. Try again.';
+
+  @override
+  String get socialEmailMissing =>
+      'This account has no confirmed email. Create an account with your email instead.';
+
+  @override
+  String get socialCustomersOnly =>
+      'This account signs in with its email and password.';
+
+  @override
+  String get socialTicketInvalid =>
+      'That took too long. Go back and sign in again.';
+
+  @override
+  String get socialNotLinked =>
+      'That\'s not the account you sign in with. Choose the right one and try again.';
+
+  @override
+  String get socialSignupTitle => 'One last step';
+
+  @override
+  String get socialSignupBody =>
+      'Enter your name and phone so the courier can reach you.';
+
+  @override
+  String get socialSignupPrivateEmail =>
+      'Your email stays hidden. Apple forwards our messages to you.';
+
+  @override
+  String get socialNameTaken => 'This name is taken. Try another one.';
+
+  @override
+  String get socialPhoneTaken => 'This number is already on another account.';
+
+  @override
+  String get authPhoneRequired => 'Enter your phone number';
+
+  @override
+  String get authPhoneInvalid => 'Enter a number like 01xxxxxxxxx';
+
+  @override
+  String get socialCodeTitle => 'You already have an account';
+
+  @override
+  String socialCodeBody(String provider) {
+    return 'Enter the code once to connect it with $provider. We sent it to';
+  }
+
+  @override
+  String socialConfirmBody(String provider) {
+    return 'Your account has no password. To confirm it\'s you, sign in with $provider again.';
+  }
+
+  @override
+  String socialConfirmTwoFactorBody(String provider) {
+    return 'To turn off 2-step verification, sign in with $provider again.';
+  }
+
+  @override
+  String socialConfirmUnavailable(String provider) {
+    return 'Your account has no password, and $provider sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.';
+  }
+
+  @override
+  String get authLoginSubtitleConsole =>
+      'Sign in to run your company\'s orders and team';
+
+  @override
+  String get authLoginSubtitleEmployees =>
+      'Sign in to receive orders and deliver them';
+
+  @override
+  String get custLocationOffLastPickup =>
+      'We couldn\'t get your location, so these companies are near your last pickup place. Pick another area if you\'re somewhere else.';
+
+  @override
+  String get ntfRemoved => 'Notification removed';
+
+  @override
+  String get ntfRemoveFailed =>
+      'We couldn\'t remove the notification, so it\'s back.';
+
+  @override
+  String get ntfClearFailed =>
+      'We couldn\'t clear your notifications, so they\'re back.';
+
+  @override
+  String get ntfMarkAllFailed => 'We couldn\'t mark them as read.';
+
+  @override
+  String get chatSending => 'Sending…';
+
+  @override
+  String get chatNotSent => 'Not sent. Tap to try again.';
 }

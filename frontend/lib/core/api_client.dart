@@ -452,6 +452,7 @@ class ApiClient {
 
     // Intercept HTTP 401 Unauthorized for silent token refresh
     final isAuthEndpoint = path.startsWith('/auth/login') ||
+        path.startsWith('/auth/social/') ||
         path.startsWith('/auth/signup') ||
         path.startsWith('/auth/refresh') ||
         path.startsWith('/auth/logout') ||
@@ -471,12 +472,15 @@ class ApiClient {
       );
     }
 
-    // A wrong password or one-time code is not an expired session: refreshing
-    // and repeating the call would count one mistake twice towards the
-    // server's lockout. A 401 for the token itself has another message.
-    final isWrongCredential = body is Map &&
-        const {'invalid password', 'invalid or expired OTP code'}
-            .contains(body['error']);
+    // A wrong password, one-time code or Google/Apple confirmation is not an
+    // expired session: refreshing and repeating the call would count one
+    // mistake twice towards the server's lockout. A 401 for the token itself
+    // has another message.
+    final isWrongCredential = (body is Map &&
+            const {'invalid password', 'invalid or expired OTP code'}
+                .contains(body['error'])) ||
+        const {'social_token_invalid', 'social_not_linked'}
+            .contains(_extractErrorCode(body));
 
     if (response.statusCode == 401 &&
         !isAuthEndpoint &&

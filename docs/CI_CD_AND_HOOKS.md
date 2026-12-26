@@ -281,12 +281,12 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 3. **Build Release APK**: Executes `flutter build apk --release --dart-define=API_BASE_URL="${API_BASE_URL}"`.
 4. **Artifact Upload**: Uploads built APK as a run artifact (`app-release-<short_sha>`).
 5. **Create GitHub Release**: Uses `gh release create` to publish tag `app-release-<short_sha>` attached to `quick-delivery-mobile` with `app-release.apk`. Requires job permission `permissions: contents: write`.
-6. **Publish Release Info to Website**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` (scoped to `logiclinc`), clones `omarmaarouf18/logiclinc` marketing website, updates `app-release.json` with version, live release URL, timestamp, and size in MB, then commits and pushes to `logiclinc:main`.
+6. **Publish Release Info to Website**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` (scoped to `logiclink`), clones `omarmaarouf18/logiclink` marketing website, updates `app-release.json` with version, live release URL, timestamp, and size in MB, then commits and pushes to `logiclink:main`.
 
 ### Consumed Secrets
 - **Primary Secrets**: `APP_ID` and `APP_PRIVATE_KEY` (GitHub App `quick-delivery-automation`).
 - **Repository Location**: Stored in `omarmaarouf18/quick-delivery-mobile` Actions secrets (and `saas-core`).
-- **Required App Installation Scope**: `Contents: Read and write` on `omarmaarouf18/logiclinc`.
+- **Required App Installation Scope**: `Contents: Read and write` on `omarmaarouf18/logiclink`.
 
 ---
 
@@ -328,7 +328,7 @@ The entire 4-repository trigger and data flow operates as follows:
 .github/workflows/build-and-publish.yml    .github/workflows/sync-mobile-frontend.yml
   ├─► Build 5 GHCR Docker Images             ├─► `git subtree split --prefix=frontend`
   └─► Update `docker-compose.yml`            └─► Force-push to `quick-delivery-mobile:main`
-      in `saas-core-deploy`                       (using MOBILE_REPO_PAT)
+      in `saas-core-deploy`                       (using a GitHub App token)
            │                                           │
            ▼                                           ▼
    Production VPS Host                    .github/workflows/build-apk.yml
@@ -337,8 +337,8 @@ The entire 4-repository trigger and data flow operates as follows:
                                                       ├─► Flutter Release APK Build
                                                       ├─► `gh release create app-release-<sha>`
                                                       └─► Push `app-release.json` update
-                                                          to `logiclinc:main`
-                                                          (using LOGICLINC_REPO_PAT)
+                                                          to `logiclink:main`
+                                                          (using a GitHub App token)
                                                                │
                                                                ▼
                                                       Vercel Production Web Site
@@ -355,9 +355,9 @@ The entire 4-repository trigger and data flow operates as follows:
 4. **Git Checkout Persisted Credentials Override (`sync-mobile-frontend.yml`)**:
    - *Failure Mode*: `actions/checkout@v4` defaults to `persist-credentials: true`, injecting `GITHUB_TOKEN` into global git config (`http.extraheader`). This silently overrides embedded PAT credentials in `git push` URLs, resulting in `Permission denied to github-actions[bot]`.
    - *Resolution*: Always include `persist-credentials: false` in `actions/checkout@v4` steps when performing cross-repo PAT authentication, and format push URLs as `https://x-access-token:${PAT}@github.com/owner/repo.git`.
-5. **Workflow Scope Rejection on Subtree Push (`MOBILE_REPO_PAT`)**:
-   - *Failure Mode*: Subtree pushing `frontend/` to `quick-delivery-mobile` updates `.github/workflows/build-apk.yml`. GitHub API rejects the push with `refusing to allow a Personal Access Token to create or update workflow ... without workflow scope` if `MOBILE_REPO_PAT` lacks `Workflows: Read and write` scope.
-   - *Resolution*: `MOBILE_REPO_PAT` must explicitly include both **`Contents: Read and write`** AND **`Workflows: Read and write`** scopes.
+5. **Workflow Scope Rejection on Subtree Push**:
+   - *Failure Mode*: Subtree pushing `frontend/` to `quick-delivery-mobile` updates `.github/workflows/build-apk.yml`. GitHub rejects the push with `refusing to allow ... to create or update workflow` when the token may not write workflows.
+   - *Resolution*: The GitHub App installation on `quick-delivery-mobile` must have both **`Contents: Read and write`** AND **`Workflows: Read and write`** permissions.
 6. **GitHub Release Creation Permission (`build-apk.yml`)**:
    - *Failure Mode*: `gh release create` fails with `HTTP 403: Resource not accessible by integration` if the workflow job lacks write permissions for repository releases.
    - *Resolution*: Include `permissions: contents: write` in the `build-apk` job definition.

@@ -148,15 +148,9 @@ func TestCompleteJob_CODCapturesActualCashCollected(t *testing.T) {
 	}
 }
 
-// TestCompleteJob_NonCODResponseMatchesRealCredit reproduces the phantom fee
-// display: the handler computed a legacy percentage-based fee/net split for
-// the response while ReleaseEscrowWithSplit (ADR-0017 zero-commission model)
-// actually credits 100% of the released amount to the owner's withdrawable
-// balance. The displayed net_to_tenant contradicted the real credit.
-//
-// Pre-fix expectation: wallet credited 100.00 while response reports
-// net_to_tenant 85.00 / platform_fee 15.00.
-// Post-fix expectation: response figures match the real movement exactly.
+// TestCompleteJob_NonCODResponseMatchesRealCredit: the owner is credited the
+// whole released escrow, the response reports that same amount, and no
+// commission field comes back.
 func TestCompleteJob_NonCODResponseMatchesRealCredit(t *testing.T) {
 	h, s, ctx := setupCODFeeHarness(t)
 	if h == nil {
@@ -190,15 +184,6 @@ func TestCompleteJob_NonCODResponseMatchesRealCredit(t *testing.T) {
 		t.Fatalf("activate: %v", err)
 	}
 
-	// Simulate a deployment whose platform_config still carries a legacy
-	// non-zero percentage (pre-ADR-0017 data): the response split must never
-	// contradict the actual zero-commission credit regardless of config.
-	if err := s.UpsertPlatformConfig(ctx, &models.PlatformConfig{
-		ID: "global", PlatformFeePercentage: 15.0, PlatformWalletID: "platform-central",
-	}); err != nil {
-		t.Fatalf("upsert legacy platform config: %v", err)
-	}
-
 	before, _ := s.GetOrCreateWallet(ctx, ownerID)
 
 	ownerToken, _ := jwtutil.GenerateToken(ownerID, "owner", ownerID, "o@phantom.test")
@@ -213,13 +198,22 @@ func TestCompleteJob_NonCODResponseMatchesRealCredit(t *testing.T) {
 	after, _ := s.GetOrCreateWallet(ctx, ownerID)
 	realCredit := after.WithdrawableBalance - before.WithdrawableBalance
 
-	respNet, _ := res["net_to_tenant"].(float64)
-	respFee, _ := res["platform_fee"].(float64)
-
-	if realCredit != respNet {
-		t.Errorf("PHANTOM FEE DISPLAY: wallet was credited %.2f but response net_to_tenant = %.2f (displayed split contradicts real fund movement)", realCredit, respNet)
+	if realCredit != 100 {
+		t.Errorf("wallet was credited %.2f, want the whole locked 100.00", realCredit)
 	}
-	if respFee != 0 {
-		t.Errorf("PHANTOM FEE DISPLAY: response platform_fee = %.2f, want 0 (ADR-0017 zero-commission release credits 100%% to tenant)", respFee)
+	if got, _ := res["total_amount"].(float64); got != realCredit {
+		t.Errorf("response total_amount = %.2f, wallet was credited %.2f", got, realCredit)
+	}
+	assertNoCommissionFields(t, res)
+}
+
+// assertNoCommissionFields fails when a response still carries a field of the
+// removed platform commission.
+func assertNoCommissionFields(t *testing.T, res map[string]any) {
+	t.Helper()
+	for _, k := range []string{"platform_fee", "platform_fee_pct", "platform_fee_percentage", "platform_wallet_id", "net_to_tenant"} {
+		if v, ok := res[k]; ok {
+			t.Errorf("response still has commission field %q = %v", k, v)
+		}
 	}
 }

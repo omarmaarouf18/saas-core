@@ -24,7 +24,6 @@
   "enumTxnDeposit": "Deposit",
   "enumTxnEscrowLock": "Escrow lock",
   "enumTxnEscrowRelease": "Escrow release",
-  "enumTxnPlatformFee": "Platform fee",
   "enumTxnPayout": "Payout",
   "enumTxnPayoutRefund": "Payout refund",
   "enumTxnRefund": "Refund",
@@ -4236,10 +4235,6 @@
   "@ownPlanFeatureTracking": {
     "description": "FE-OWNER-2b read-only wallet and plan pages."
   },
-  "ownPlanFeatureNoCommission": "No commission on your orders",
-  "@ownPlanFeatureNoCommission": {
-    "description": "FE-OWNER-2b read-only wallet and plan pages."
-  },
   "ownPlanChangeTitle": "Changing your plan",
   "@ownPlanChangeTitle": {
     "description": "FE-OWNER-2b read-only wallet and plan pages."
@@ -4934,6 +4929,10 @@
   "@bookErrUnavailable": {
     "description": "FE-BE-GAPS item 6: service_unavailable."
   },
+  "bookErrNotOffered": "This service isn't available right now. Choose another one.",
+  "@bookErrNotOffered": {
+    "description": "HIDDEN-SERVICE-BOOKING: service_not_offered."
+  },
   "bookErrNoCourier": "No courier is available nearby right now. Try again soon.",
   "@bookErrNoCourier": {
     "description": "FE-BE-GAPS item 6: employee_location_unavailable."
@@ -5125,9 +5124,13 @@
   "@geoFindingAddress": {
     "description": "ADDR-GEO: small non-blocking loading hint while reverse-geocoding the map pin."
   },
-  "geoFallbackManual": "Address suggestions unavailable — you can type it manually.",
+  "geoFallbackManual": "Address suggestions aren't available now. Make sure the pin is on the place.",
   "@geoFallbackManual": {
     "description": "ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited."
+  },
+  "geoPickOrMove": "Choose the address from the list, or set its place on the map",
+  "@geoPickOrMove": {
+    "description": "ADDR-PIN-LINK: the typed address is not the pin's address, so it cannot be confirmed or saved yet."
   },
   "tripDistanceDuration": "{km} km · {minutes} min",
   "@tripDistanceDuration": {
@@ -5269,6 +5272,24 @@
       }
     }
   },
+  "remainingToPickup": "{km} km left to the pickup",
+  "@remainingToPickup": {
+    "description": "ROUTE-LINE: distance the courier still has to drive, updated as they move.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "remainingToDropoff": "{km} km left to the drop-off",
+  "@remainingToDropoff": {
+    "description": "ROUTE-LINE: distance the courier still has to drive, updated as they move.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
   "courFromPlace": "From {place}",
   "@courFromPlace": {
     "description": "COURIER-RETRIAGE: courier offer, cancellation and history details (issue #34).",
@@ -5277,5 +5298,155 @@
         "type": "String"
       }
     }
+  },
+  "authOr": "or",
+  "@authOr": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialContinueWith": "Continue with {provider}",
+  "@socialContinueWith": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialFailed": "We couldn't open {provider} sign-in. Try again.",
+  "@socialFailed": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialDisabled": "This way of signing in isn't available right now. Use your email and password.",
+  "@socialDisabled": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialTokenInvalid": "We couldn't confirm this sign-in. Try again.",
+  "@socialTokenInvalid": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialEmailMissing": "This account has no confirmed email. Create an account with your email instead.",
+  "@socialEmailMissing": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialCustomersOnly": "This account signs in with its email and password.",
+  "@socialCustomersOnly": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialTicketInvalid": "That took too long. Go back and sign in again.",
+  "@socialTicketInvalid": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialNotLinked": "That's not the account you sign in with. Choose the right one and try again.",
+  "@socialNotLinked": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupTitle": "One last step",
+  "@socialSignupTitle": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupBody": "Enter your name and phone so the courier can reach you.",
+  "@socialSignupBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupPrivateEmail": "Your email stays hidden. Apple forwards our messages to you.",
+  "@socialSignupPrivateEmail": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialNameTaken": "This name is taken. Try another one.",
+  "@socialNameTaken": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialPhoneTaken": "This number is already on another account.",
+  "@socialPhoneTaken": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "authPhoneRequired": "Enter your phone number",
+  "@authPhoneRequired": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "authPhoneInvalid": "Enter a number like 01xxxxxxxxx",
+  "@authPhoneInvalid": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialCodeTitle": "You already have an account",
+  "@socialCodeTitle": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialCodeBody": "Enter the code once to connect it with {provider}. We sent it to",
+  "@socialCodeBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialConfirmBody": "Your account has no password. To confirm it's you, sign in with {provider} again.",
+  "@socialConfirmBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialConfirmTwoFactorBody": "To turn off 2-step verification, sign in with {provider} again.",
+  "@socialConfirmTwoFactorBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialConfirmUnavailable": "Your account has no password, and {provider} sign-in isn't available on this phone. Sign out and use \"Forgot your password?\" to set a password first.",
+  "@socialConfirmUnavailable": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "authLoginSubtitleConsole": "Sign in to run your company's orders and team",
+  "@authLoginSubtitleConsole": {
+    "description": "SMOOTH-UX."
+  },
+  "authLoginSubtitleEmployees": "Sign in to receive orders and deliver them",
+  "@authLoginSubtitleEmployees": {
+    "description": "SMOOTH-UX."
+  },
+  "custLocationOffLastPickup": "We couldn't get your location, so these companies are near your last pickup place. Pick another area if you're somewhere else.",
+  "@custLocationOffLastPickup": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfRemoved": "Notification removed",
+  "@ntfRemoved": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfRemoveFailed": "We couldn't remove the notification, so it's back.",
+  "@ntfRemoveFailed": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfClearFailed": "We couldn't clear your notifications, so they're back.",
+  "@ntfClearFailed": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfMarkAllFailed": "We couldn't mark them as read.",
+  "@ntfMarkAllFailed": {
+    "description": "SMOOTH-UX."
+  },
+  "chatSending": "Sending…",
+  "@chatSending": {
+    "description": "SMOOTH-UX."
+  },
+  "chatNotSent": "Not sent. Tap to try again.",
+  "@chatNotSent": {
+    "description": "SMOOTH-UX."
   }
 }

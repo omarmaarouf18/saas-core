@@ -134,8 +134,6 @@ Widget buildTestMapApp({required Widget child}) {
 }
 
 void main() {
-
-
   group('MapTrackingProvider Unit Tests', () {
     test('(d) hydrateCustomerJob stores pickup and destination locations',
         () async {
@@ -154,6 +152,50 @@ void main() {
       expect(provider.customerJobDestination?.latitude, 30.1);
       expect(provider.customerJobDestination?.longitude, 30.1);
       expect(provider.assignedEmployeeId, 'courier-77');
+    });
+
+    test('hydrateCustomerJob stores the road route and drops a broken one',
+        () async {
+      final mockApi = _MockApiClientForMap();
+      final provider = MapTrackingProvider(mockApi);
+      Future<List<JobRoutePoint>> routeOf(Object? points) async {
+        mockApi.getResponses['/users/jobs/get'] = {
+          'id': 'job-1',
+          'location': {'latitude': 30.0, 'longitude': 31.0},
+          'route_points': points,
+        };
+        await provider.hydrateCustomerJob('job-1', 'token-1');
+        return provider.customerJobRoute;
+      }
+
+      expect(
+          await routeOf([
+            [30, 31.5],
+            [30.1, 31.6],
+          ]),
+          const [
+            (latitude: 30.0, longitude: 31.5),
+            (latitude: 30.1, longitude: 31.6),
+          ]);
+      for (final broken in [
+        null,
+        'x',
+        [
+          [30.0, 31.5]
+        ],
+        [
+          [30.0, 31.5],
+          [30.1]
+        ],
+        [
+          [30.0, 31.5],
+          [300, 31.5]
+        ],
+      ]) {
+        expect(await routeOf(broken), isEmpty, reason: '$broken');
+        expect(provider.error, isNull);
+        expect(provider.customerJobLocation, isNotNull);
+      }
     });
 
     test('(f) hydrateCustomerJob tolerates a null destination', () async {

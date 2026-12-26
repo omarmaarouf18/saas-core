@@ -1,6 +1,12 @@
 package config_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"os"
 	"strings"
 	"testing"
@@ -383,6 +389,55 @@ func TestLoad_RestoreKeys(t *testing.T) {
 				return
 			}
 			if err != nil || len(cfg.RestoreKeyOrigins) != tc.want || cfg.RestoreKeyRPID != tc.rpID {
+				t.Fatalf("got %+v, %v", cfg, err)
+			}
+		})
+	}
+}
+
+func TestLoad_SocialSignIn(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p8 := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	const google = "1-a.apps.googleusercontent.com"
+	for name, tc := range map[string]struct {
+		google, bundle, team, keyID, p8 string
+		wantGoogle                      int
+		wantApple                       bool
+		refused                         string // part of the error
+	}{
+		"off":               {},
+		"google":            {google: google + " , 2-b.apps.googleusercontent.com,", wantGoogle: 2},
+		"not a client ID":   {google: "GOCSPX-secret", refused: "GOOGLE_SIGN_IN_CLIENT_IDS"},
+		"apple":             {bundle: "app.waddify", team: "T", keyID: "K", p8: p8, wantApple: true},
+		"apple, incomplete": {bundle: "app.waddify", team: "T", p8: p8, refused: "APPLE_SIGN_IN_KEY_ID"},
+		"apple, not base64": {bundle: "app.waddify", team: "T", keyID: "K", p8: "-----BEGIN", refused: "APPLE_SIGN_IN_KEY_P8_B64"},
+		"apple, not a key":  {bundle: "app.waddify", team: "T", keyID: "K", p8: "aGVsbG8=", refused: "APPLE_SIGN_IN_KEY_P8_B64"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, k := range []string{"JWT_SECRET", "DOCUMENT_SIGNING_SECRET", "GATEWAY_SECRET", "INTERNAL_SERVICE_TOKEN", "TLS_CERT_PATH", "TLS_KEY_PATH", "TLS_CA_PATH", "REDIS_URI"} {
+				t.Setenv(k, "dummy")
+			}
+			t.Setenv("APP_ENV", "test")
+			t.Setenv("GOOGLE_SIGN_IN_CLIENT_IDS", tc.google)
+			t.Setenv("APPLE_SIGN_IN_BUNDLE_ID", tc.bundle)
+			t.Setenv("APPLE_SIGN_IN_TEAM_ID", tc.team)
+			t.Setenv("APPLE_SIGN_IN_KEY_ID", tc.keyID)
+			t.Setenv("APPLE_SIGN_IN_KEY_P8_B64", tc.p8)
+			cfg, err := config.Load()
+			if tc.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refused) || (tc.p8 != "" && strings.Contains(err.Error(), tc.p8)) {
+					t.Fatalf("expected a refusal that names %s and not its value, got %v", tc.refused, err)
+				}
+				return
+			}
+			if err != nil || len(cfg.GoogleClientIDs) != tc.wantGoogle || (cfg.AppleSignIn != nil) != tc.wantApple {
 				t.Fatalf("got %+v, %v", cfg, err)
 			}
 		})

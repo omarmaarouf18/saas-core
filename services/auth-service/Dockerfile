@@ -30,7 +30,8 @@ RUN go mod download 2>/dev/null || true
 
 COPY services/auth-service/ .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /bin/service ./cmd/main.go
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /bin/service ./cmd/main.go \
+    && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /bin/onboard-reviewer ./cmd/onboard-reviewer
 
 # ---- Production Stage ----------------------------------------------------
 FROM alpine:3.20 AS prod
@@ -46,6 +47,8 @@ WORKDIR /app
 RUN mkdir -p /app/data/documents && chown -R appuser:appgroup /app
 
 COPY --from=build /bin/service /bin/service
+# Console staff levels are set from here (ADR-0033).
+COPY --from=build /bin/onboard-reviewer /bin/onboard-reviewer
 
 EXPOSE 3002
 

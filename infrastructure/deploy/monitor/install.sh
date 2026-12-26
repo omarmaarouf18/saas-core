@@ -9,7 +9,11 @@
 #                                 never a failure: feature off, one log line)
 #   sudo ./install.sh --set-ping  paste the healthchecks.io ping URL of the
 #                                 HOSTCHECK check (not echoed, not in shell
-#                                 history) into the ping file, then exit
+#                                 history) into the ping file, then exit.
+#                                 It gets the critical findings
+#   sudo ./install.sh --set-ping-warning
+#                                 the same for the WARNING check. Without it
+#                                 the warnings go to the first check too
 #
 # Idempotent: re-running it updates the script and the units and keeps the
 # ping file, the restart-count state and the local state.
@@ -18,6 +22,7 @@
 #   /usr/local/lib/quickdelivery-monitor/hostcheck.sh        0755
 #   /etc/quickdelivery-monitor/                              0700
 #   /etc/quickdelivery-monitor/ping                          0600, optional (dead-man ping URL)
+#   /etc/quickdelivery-monitor/ping-warning                  0600, optional (same, for warnings)
 #   /etc/quickdelivery-monitor/hostcheck.env                 optional overrides
 #   /var/lib/quickdelivery-monitor/                          0700 (restart-count state)
 #   /etc/systemd/system/quickdelivery-monitor.{service,timer} 0644
@@ -41,8 +46,13 @@ die() {
 
 install -d -m 0700 -o root -g root "$CONF"
 
-if [ "${1:-}" = "--set-ping" ]; then
-	printf 'Paste the healthchecks.io ping URL for the HOSTCHECK check (https://hc-ping.com/<uuid>), then Enter.\nInput is not shown.\n> '
+if [ "${1:-}" = "--set-ping" ] || [ "${1:-}" = "--set-ping-warning" ]; then
+	check=CRITICAL
+	if [ "$1" = "--set-ping-warning" ]; then
+		check=WARNING
+		PING_FILE="$CONF/ping-warning"
+	fi
+	printf 'Paste the healthchecks.io ping URL for the %s check (https://hc-ping.com/<uuid>), then Enter.\nInput is not shown.\n> ' "$check"
 	IFS= read -r -s ping
 	printf '\n'
 	ping="$(printf '%s' "$ping" | tr -d '\r\n\t ')"
@@ -57,7 +67,7 @@ if [ "${1:-}" = "--set-ping" ]; then
 	say "ping URL written to $PING_FILE (mode 600). Now run: sudo $0"
 	exit 0
 fi
-[ $# -eq 0 ] || die "usage: $0 [--set-ping]"
+[ $# -eq 0 ] || die "usage: $0 [--set-ping | --set-ping-warning]"
 
 say "1/5 checks"
 for f in hostcheck.sh quickdelivery-monitor.service quickdelivery-monitor.timer; do
@@ -65,6 +75,7 @@ for f in hostcheck.sh quickdelivery-monitor.service quickdelivery-monitor.timer;
 done
 command -v docker >/dev/null || die "docker not found"
 command -v curl >/dev/null || die "curl not found"
+command -v openssl >/dev/null || die "openssl not found"
 systemd-analyze calendar '*-*-* *:0/5' >/dev/null 2>&1 ||
 	die "this systemd cannot parse 'OnCalendar=*-*-* *:0/5' (needs systemd >= 235)"
 

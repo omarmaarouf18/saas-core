@@ -224,8 +224,6 @@ func TestGetPlatformConfig_ExposesDigitalPaymentsFlag(t *testing.T) {
 		if got, ok := resp["digital_payments_enabled"].(bool); !ok || got != want {
 			t.Errorf("expected digital_payments_enabled=%v, got %v (body %s)", want, resp["digital_payments_enabled"], rec.Body.String())
 		}
-		if _, ok := resp["platform_fee_percentage"]; !ok {
-			t.Errorf("expected the existing platform config fields to stay, got %s", rec.Body.String())
-		}
+		assertNoCommissionFields(t, resp)
 	}
 }

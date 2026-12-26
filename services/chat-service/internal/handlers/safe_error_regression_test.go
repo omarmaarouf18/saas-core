@@ -47,7 +47,7 @@ func TestSafeError_NoInternalsLeak_Chat(t *testing.T) {
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"rev-safe-1","name":"Reviewer Safety"}`))
+				_, _ = w.Write([]byte(`{"id":"rev-safe-1","name":"Reviewer Safety","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)

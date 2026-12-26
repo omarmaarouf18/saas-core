@@ -14,6 +14,7 @@ import 'package:frontend/models/chat_message.dart';
 import 'package:frontend/models/employee_marker.dart';
 import 'package:frontend/models/job.dart';
 import 'package:frontend/models/marketplace_service.dart';
+import 'package:frontend/models/notification_model.dart';
 import 'package:frontend/models/support_ticket.dart';
 import 'package:frontend/models/user_profile.dart';
 import 'package:frontend/providers/auth_provider.dart';
@@ -106,6 +107,23 @@ class FakeMarketplace extends ChangeNotifier implements MarketplaceProvider {
   final List<BookCall> bookCalls = [];
 
   @override
+  void resetCustomerSession() {
+    customerJobs = [];
+    rated.clear();
+  }
+
+  final Set<String> rated = {};
+
+  @override
+  bool isRated(String jobId) => rated.contains(jobId);
+
+  @override
+  void setRated(String jobId, {required bool rated}) {
+    rated ? this.rated.add(jobId) : this.rated.remove(jobId);
+    notifyListeners();
+  }
+
+  @override
   Future<void> fetchServices({
     bool nearBy = true,
     double lat = 30.0444,
@@ -136,8 +154,7 @@ class FakeMarketplace extends ChangeNotifier implements MarketplaceProvider {
     error = null;
     if (jobsGate != null) await jobsGate!.future;
     if (nextJobsError != null) {
-      error = nextJobsError;
-      customerJobs = [];
+      error = nextJobsError; // the last good list stays, as in the provider
     } else {
       customerJobs = nextJobs;
     }
@@ -325,6 +342,15 @@ class FakeNotifications extends ChangeNotifier
   int unreadCount = 0;
 
   @override
+  List<NotificationModel> notifications = [];
+
+  /// A live notification: newest first, like the provider.
+  void push(NotificationModel n) {
+    notifications = [n, ...notifications];
+    notifyListeners();
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -504,6 +530,9 @@ class FakeMapTracking extends ChangeNotifier implements MapTrackingProvider {
 
   @override
   JobLocation? customerJobDestination;
+
+  @override
+  List<JobRoutePoint> customerJobRoute = const [];
 
   @override
   bool isLoading = false;

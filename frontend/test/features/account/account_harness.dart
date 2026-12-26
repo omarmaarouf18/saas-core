@@ -91,8 +91,12 @@ NotificationModel notif(String id, String type,
     );
 
 class FakeFeed extends ChangeNotifier implements NotificationsProvider {
+  List<NotificationModel> all = [];
+
   @override
-  List<NotificationModel> notifications = [];
+  List<NotificationModel> get notifications =>
+      hidden.isEmpty ? all : all.where((n) => !hidden.contains(n.id)).toList();
+  set notifications(List<NotificationModel> v) => all = v;
 
   @override
   bool isConnected = true;
@@ -144,26 +148,51 @@ class FakeFeed extends ChangeNotifier implements NotificationsProvider {
   }
 
   @override
-  Future<void> markAllAsRead() async {
+  Future<bool> markAllAsRead() async {
     calls.add('markAllAsRead');
+    if (refuse) return false;
     for (final n in notifications) {
       n.isRead = true;
     }
     notifyListeners();
+    return true;
+  }
+
+  /// The server refuses the next deletes and marks; the list stays.
+  bool refuse = false;
+  final Set<String> hidden = {};
+
+  @override
+  void hide(String id) {
+    hidden.add(id);
+    notifyListeners();
   }
 
   @override
-  Future<void> dismiss(String id) async {
+  void unhide(String id) {
+    hidden.remove(id);
+    notifyListeners();
+  }
+
+  @override
+  bool isHidden(String id) => hidden.contains(id);
+
+  @override
+  Future<bool> dismiss(String id) async {
     calls.add('dismiss:$id');
-    notifications.removeWhere((n) => n.id == id);
+    hidden.remove(id);
+    if (!refuse) all.removeWhere((n) => n.id == id);
     notifyListeners();
+    return !refuse;
   }
 
   @override
-  Future<void> clearAll() async {
+  Future<bool> clearAll() async {
     calls.add('clearAll');
-    notifications.clear();
+    if (refuse) return false;
+    all.clear();
     notifyListeners();
+    return true;
   }
 
   @override

@@ -40,11 +40,76 @@ func setupMockAuthServer(t *testing.T, validInternalToken, validReviewerToken st
 				return
 			}
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"id":"rev-ver-123","name":"Version Reviewer"}`))
+			_, _ = w.Write([]byte(`{"id":"rev-ver-123","name":"Version Reviewer","role":"admin"}`))
+			return
+		}
+		if r.URL.Path == "/admin/approvals/guard" {
+			_, _ = w.Write([]byte(`{"allowed":true}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
 	}))
+}
+
+// Forcing an update waits for a second admin; loosening the policy does not.
+func TestReviewerVersionConfigHandler_SecondAdmin(t *testing.T) {
+	var asked []map[string]any
+	verdict := `{"allowed":false,"waiting_id":"apr-1"}`
+	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/admin/approvals/guard" {
+			_, _ = w.Write([]byte(`{"id":"rev","name":"R","role":"admin"}`))
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		asked = append(asked, body)
+		_, _ = w.Write([]byte(verdict))
+	}))
+	defer auth.Close()
+	store := version.NewStore(nil, "")
+	handler := ReviewerVersionConfigHandler("tok", auth.URL, auth.Client(), store, adminaudit.NewStore(nil, ""))
+	put := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/admin/version", bytes.NewReader([]byte(body)))
+		req.Header.Set("X-Internal-Token", "tok")
+		req.Header.Set("X-Reviewer-Token", "rev-tok")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	minimum := func() string {
+		cfg, err := store.GetConfig(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.MinimumSupportedVersion
+	}
+
+	force := `{"latest_version":"2.0.0","minimum_supported_version":"1.5.0","enforce_minimum_version":true,"reason":"r","approval_id":"apr-9"}`
+	if rec := put(force); rec.Code != http.StatusConflict || minimum() == "1.5.0" {
+		t.Fatalf("first admin: %d %s", rec.Code, rec.Body)
+	}
+	params, _ := asked[0]["params"].(map[string]any)
+	if asked[0]["action"] != "version.update" || asked[0]["request_id"] != "apr-9" || params["minimum_supported_version"] != "1.5.0" || params["enforce_minimum_version"] != true || params["latest_version"] != "2.0.0" {
+		t.Errorf("asked: %v", asked[0])
+	}
+	verdict = `{"allowed":true}`
+	if rec := put(force); rec.Code != http.StatusOK || minimum() != "1.5.0" {
+		t.Fatalf("approved: %d %s", rec.Code, rec.Body)
+	}
+
+	asked = nil
+	for _, body := range []string{
+		`{"latest_version":"2.1.0","reason":"r"}`,
+		`{"minimum_supported_version":"1.4.0","reason":"r"}`,
+		`{"enforce_minimum_version":false,"reason":"r"}`,
+	} {
+		if rec := put(body); rec.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	if len(asked) != 0 {
+		t.Errorf("asked for a second admin: %v", asked)
+	}
 }
 
 func TestReviewerVersionConfigHandler_Authentication(t *testing.T) {
@@ -316,5 +381,28 @@ func TestReviewerVersionHandler_NeverForwardsClientForwardedFor(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized || len(got) != 0 {
 		t.Fatalf("expected 401 and no auth call without internal token, got %d and %d calls", rec.Code, len(got))
+	}
+}
+
+// TestReviewerVersionConfigHandler_AdminOnly: app versions are for admins,
+// reading included (ADR-0033).
+func TestReviewerVersionConfigHandler_AdminOnly(t *testing.T) {
+	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"id":"rev","name":"x","role":"%s"}`, r.Header.Get("X-Reviewer-Token"))
+	}))
+	defer auth.Close()
+	handler := ReviewerVersionConfigHandler("tok", auth.URL, auth.Client(), version.NewStore(nil, ""), adminaudit.NewStore(nil, ""))
+
+	for role, want := range map[string]int{"support": http.StatusForbidden, "manager": http.StatusForbidden, "unknown": http.StatusForbidden, "admin": http.StatusOK} {
+		for _, method := range []string{http.MethodGet, http.MethodPut} {
+			req := httptest.NewRequest(method, "/admin/version", bytes.NewReader([]byte(`{"reason":"release","latest_version":"9.9.9"}`)))
+			req.Header.Set("X-Internal-Token", "tok")
+			req.Header.Set("X-Reviewer-Token", role)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("%s as %s: %d, want %d: %s", method, role, rec.Code, want, rec.Body)
+			}
+		}
 	}
 }

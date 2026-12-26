@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/live_refresh.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/notifications_provider.dart';
 import '../../providers/owner_provider.dart';
 import '../../ui/qd_ui.dart';
 import '../account/account_page.dart';
@@ -36,6 +38,7 @@ class _OwnerShellState extends State<OwnerShell> {
   late int _index = widget.initialIndex;
   late final Set<int> _visited = {_index};
   late final OwnerDataController _data;
+  late final LiveRefresh _live;
 
   @override
   void initState() {
@@ -44,6 +47,12 @@ class _OwnerShellState extends State<OwnerShell> {
       context.read<OwnerProvider>(),
       context.read<AuthProvider>(),
       now: widget.now,
+    );
+    _live = LiveRefresh(
+      notifications: context.read<NotificationsProvider>(),
+      types: kJobEventTypes,
+      onJobEvent: _data.refreshJobs,
+      onReturn: _data.refresh,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _data.refresh();
@@ -61,6 +70,7 @@ class _OwnerShellState extends State<OwnerShell> {
 
   @override
   void dispose() {
+    _live.dispose();
     _data.dispose();
     super.dispose();
   }

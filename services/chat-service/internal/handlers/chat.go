@@ -54,7 +54,7 @@ const (
 var validTicketContextIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_\-\.:]{1,64}$`)
 
 // validBroadcastChannelRegex restricts location broadcast channels to job:<id> or fleet:<id> (#26).
-// Senders: user-service jobs_handlers.go lines ~1732, ~1746, ~2008.
+// Senders: user-service jobs_location_handlers.go.
 // ID format: alphanumeric, dashes, underscores, length 1-128 chars.
 var validBroadcastChannelRegex = regexp.MustCompile(`^(job|fleet):[a-zA-Z0-9_\-]{1,128}$`)
 
@@ -252,6 +252,8 @@ func (c *Chat) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/tickets/accept", c.AdminAcceptTicket)
 	mux.HandleFunc("/chat/admin/tickets/resolve", c.AdminResolveTicket)
 	mux.HandleFunc("/admin/tickets/resolve", c.AdminResolveTicket)
+	mux.HandleFunc("/chat/admin/tickets/transfer", c.AdminTransferTicket)
+	mux.HandleFunc("/admin/tickets/transfer", c.AdminTransferTicket)
 	mux.HandleFunc("/chat/tickets/{id}/attachment", c.UploadTicketAttachment)
 	mux.HandleFunc("/tickets/{id}/attachment", c.UploadTicketAttachment)
 	mux.HandleFunc("/chat/tickets/attachment", c.UploadTicketAttachment)

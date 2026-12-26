@@ -140,6 +140,19 @@ void main() {
       expect(find.text('new@example.com'), findsOneWidget);
     });
 
+    testWidgets('each app says what signing in is for', (tester) async {
+      addTearDown(() => AppClient.debugOverride = null);
+      for (final (client, text) in [
+        (AppClient.customer, 'Sign in to order and follow your orders'),
+        (AppClient.console, "Sign in to run your company's orders and team"),
+        (AppClient.employees, 'Sign in to receive orders and deliver them'),
+      ]) {
+        AppClient.debugOverride = client;
+        await _pump(tester, AuthTestDeps(), LoginPage(key: ValueKey(client)));
+        expect(find.text(text), findsOneWidget);
+      }
+    });
+
     testWidgets('sign-up link opens sign-up, back returns', (tester) async {
       final deps = AuthTestDeps();
       await _pump(tester, deps, const LoginPage());
@@ -170,6 +183,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(deps.auth.calls, ['signup:mona@example.com|Mona Ali|user']);
       expect(find.byType(OtpPage), findsOneWidget);
+    });
+
+    testWidgets('back from the code page keeps the form', (tester) async {
+      final deps = AuthTestDeps();
+      await _pump(tester, deps, const SignupPage());
+      await typeInto(tester, 'signup_name', 'Mona Ali');
+      await typeInto(tester, 'signup_email', 'mona@exmaple.com');
+      await typeInto(tester, 'signup_password', 'long-enough-1');
+      await tester.tap(find.byKey(const Key('signup_submit')));
+      await tester.pumpAndSettle();
+      expect(find.byType(OtpPage), findsOneWidget);
+      await tester.tap(find.byKey(const Key('auth_back')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SignupPage), findsOneWidget);
+      expect(find.text('Mona Ali'), findsOneWidget);
+      expect(find.text('mona@exmaple.com'), findsOneWidget);
     });
 
     testWidgets('console app: signs up a business owner', (tester) async {

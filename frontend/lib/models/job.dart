@@ -69,6 +69,25 @@ class JobLocation {
       };
 }
 
+/// One point of a job's road route.
+typedef JobRoutePoint = ({double latitude, double longitude});
+
+/// Parses `route_points` ([[lat, lng], ...]). A line with a bad point or a
+/// single point is dropped whole: a road with a gap would be a wrong road.
+List<JobRoutePoint> _routePoints(Object? value) {
+  if (value is! List || value.length < 2) return const [];
+  final points = <JobRoutePoint>[];
+  for (final p in value) {
+    if (p case [final num lat, final num lng]
+        when lat.abs() <= 90 && lng.abs() <= 180) {
+      points.add((latitude: lat.toDouble(), longitude: lng.toDouble()));
+    } else {
+      return const [];
+    }
+  }
+  return points;
+}
+
 /// Trimmed string, or null when [value] is not a non-blank string.
 String? _optionalText(Object? value) {
   if (value is! String) return null;
@@ -244,6 +263,11 @@ class Job {
   final int? durationMin;
   final String? distanceSource;
 
+  /// The road from pickup to drop-off, on the single-job response only and
+  /// only when the trip was priced on Google's road distance; empty
+  /// otherwise. Drawn on Google maps, never kept on the device.
+  final List<JobRoutePoint> routePoints;
+
   Job({
     required this.id,
     required this.ownerId,
@@ -281,6 +305,7 @@ class Job {
     this.distanceKm,
     this.durationMin,
     this.distanceSource,
+    this.routePoints = const [],
   });
 
   factory Job.fromJson(Map<String, dynamic> json) {
@@ -346,6 +371,7 @@ class Job {
         _ => null,
       },
       distanceSource: _optionalText(json['distance_source']),
+      routePoints: _routePoints(json['route_points']),
     );
   }
 

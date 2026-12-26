@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/user-service/internal/models"
 	"github.com/project/user-service/internal/store"
 )
@@ -88,6 +90,7 @@ type AdminJobDetailResponse struct {
 	UserID              string                         `json:"user_id"`
 	CustomerName        string                         `json:"customer_name,omitempty"`
 	CustomerPhone       string                         `json:"customer_phone,omitempty"`
+	PhonesMasked        bool                           `json:"phones_masked"`
 	Ratings             []*models.Rating               `json:"ratings"`
 	ReconciliationFlags map[string]any                 `json:"reconciliation_flags"`
 	Notifications       []AdminJobNotificationItem     `json:"notifications"`
@@ -209,9 +212,8 @@ func (u *UserService) AdminListJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -336,16 +338,16 @@ func (u *UserService) AdminListJobs(w http.ResponseWriter, r *http.Request) {
 // AdminJobDetail handles GET /admin/jobs/{id} & GET /users/admin/jobs/{id}.
 // Returns full v2 view with status, sub_status, status_history, addresses, recipient, package,
 // price, payment method, tenant, courier, customer_name, ratings, reconciliation flags, and notifications.
-// Phones are unmasked for support operations and every view is audit-logged with the job id.
+// Managers and admins get the phones unmasked. Support gets them masked and asks
+// AdminRevealJobPhones with a reason. Every view is audit-logged with the job id.
 func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -384,6 +386,13 @@ func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 		courierPhone = u.fetchUserPhone(ctx, job.EmployeeID)
 	}
 	customerPhone := u.fetchUserPhone(ctx, job.UserID)
+	recipient := job.Recipient
+	phonesMasked := !reviewer.Role.AtLeast(reviewerauth.RoleManager)
+	auditDetails := "full detail with unmasked recipient and courier phones"
+	if phonesMasked {
+		courierPhone, customerPhone, recipient = maskPhone(courierPhone), maskPhone(customerPhone), maskedRecipient(recipient)
+		auditDetails = "full detail with masked phones"
+	}
 
 	// Build reconciliation flags map
 	reconFlags := map[string]any{}
@@ -419,7 +428,7 @@ func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	handlerutil.ShipSecurityEvent(ctx, "ADMIN_JOB_VIEWED", "user-service", reviewer.ID, job.OwnerID, fmt.Sprintf("viewed full details for job %s", job.ID), handlerutil.GetClientIP(r))
-	u.recordAdminAudit(r, reviewer.ID, auditJobView, "job", job.ID, "", "full detail with unmasked recipient and courier phones")
+	u.recordAdminAudit(r, reviewer.ID, auditJobView, "job", job.ID, "", auditDetails)
 
 	writeJSON(w, http.StatusOK, AdminJobDetailResponse{
 		ID:                  job.ID,
@@ -430,7 +439,7 @@ func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 		Destination:         job.Destination,
 		CurrentLocation:     job.CurrentLocation,
 		Waypoints:           job.Waypoints,
-		Recipient:           job.Recipient,
+		Recipient:           recipient,
 		PackageDetails:      job.PackageDetails,
 		Package:             job.PackageDetails,
 		Price:               priceMap,
@@ -448,12 +457,59 @@ func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 		UserID:              job.UserID,
 		CustomerName:        job.CustomerName,
 		CustomerPhone:       customerPhone,
+		PhonesMasked:        phonesMasked,
 		Ratings:             ratings,
 		ReconciliationFlags: reconFlags,
 		Notifications:       notifications,
 		CreatedAt:           job.CreatedAt,
 		UpdatedAt:           job.UpdatedAt,
 	})
+}
+
+// AdminRevealJobPhones returns the unmasked customer, courier and recipient
+// phones of one job. The reason is mandatory and audited.
+// POST /admin/jobs/{id}/reveal-phones & POST /users/admin/jobs/{id}/reveal-phones
+func (u *UserService) AdminRevealJobPhones(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "use POST"})
+		return
+	}
+
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
+		return
+	}
+
+	var req AdminJobActionPayload
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if n := len([]rune(reason)); n < 1 || n > 1000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reason is required (1-1000 characters)"})
+		return
+	}
+
+	ctx := r.Context()
+	job := u.store.GetJob(ctx, strings.TrimSpace(r.PathValue("id")))
+	if job == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "job not found"})
+		return
+	}
+
+	phones := map[string]string{"job_id": job.ID, "customer_phone": u.fetchUserPhone(ctx, job.UserID)}
+	if job.EmployeeID != "" {
+		phones["courier_phone"] = u.fetchUserPhone(ctx, job.EmployeeID)
+	}
+	if job.Recipient != nil {
+		phones["recipient_phone"] = job.Recipient.Phone
+	}
+
+	handlerutil.ShipSecurityEvent(ctx, "ADMIN_JOB_PHONES_REVEALED", "user-service", reviewer.ID, job.OwnerID, fmt.Sprintf("revealed the phones of job %s: %s", job.ID, reason), handlerutil.GetClientIP(r))
+	u.recordAdminAudit(r, reviewer.ID, auditJobPhoneReveal, "job", job.ID, reason, "customer, courier and recipient phones")
+
+	writeJSON(w, http.StatusOK, phones)
 }
 
 // AdminJobActionPayload is the request payload for admin job mutations.
@@ -468,15 +524,15 @@ type AdminJobActionPayload struct {
 // AdminCancelJob cancels a non-terminal job on behalf of reviewer/admin.
 // Mutations require a reason (1–1000 chars), perform CAS, audit log + ShipSecurityEvent,
 // and notify the parties like the normal flow.
+// Support can cancel only while no courier has taken the job.
 func (u *UserService) AdminCancelJob(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "use POST"})
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -514,8 +570,16 @@ func (u *UserService) AdminCancelJob(w http.ResponseWriter, r *http.Request) {
 	clientIP := handlerutil.GetClientIP(r)
 	ctx := r.Context()
 
-	cancelledJob, err := u.store.AdminCancelJob(ctx, jobID, reviewer.ID, reason)
+	cancel := u.store.AdminCancelJob
+	if !reviewer.Role.AtLeast(reviewerauth.RoleManager) {
+		cancel = u.store.AdminCancelUnassignedJob
+	}
+	cancelledJob, err := cancel(ctx, jobID, reviewer.ID, reason)
 	if err != nil {
+		if errors.Is(err, store.ErrJobHasCourier) {
+			reviewerauth.Allow(w, r, "user-service", *reviewer, reviewerauth.RoleManager)
+			return
+		}
 		if errors.Is(err, store.ErrJobNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "job not found"})
 			return
@@ -558,9 +622,8 @@ func (u *UserService) AdminCompleteStuckCODJob(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 

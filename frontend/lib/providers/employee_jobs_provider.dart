@@ -55,27 +55,19 @@ class EmployeeJobsProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> simulateAction({
-    required String email,
-    required String action,
-  }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
+  /// Road route of [jobId] for the courier's map (`route_points` of
+  /// `GET /users/jobs/get?id=`; the list response leaves it out). Empty when
+  /// there is none or it cannot be read: the line is an extra on the map, so
+  /// a failure never becomes the page's error.
+  Future<List<JobRoutePoint>> fetchJobRoute(String jobId) async {
     try {
-      await apiClient.post('/auth/employee/action', {
-        'email': email,
-        'action': action,
-      });
+      final res =
+          await apiClient.get('/users/jobs/get', queryParams: {'id': jobId});
+      if (res is Map<String, dynamic>) return Job.fromJson(res).routePoints;
     } catch (e) {
-      debugPrint('Error simulating employee action: $e');
-      _error = friendlyErrorMessage(e);
-      rethrow;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
+      debugPrint('Error fetching the job route: $e');
     }
+    return const [];
   }
 
   Future<void> completeJob(String jobId, {bool cashCollected = false}) =>

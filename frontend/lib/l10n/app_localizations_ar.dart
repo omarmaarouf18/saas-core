@@ -82,9 +82,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enumTxnEscrowRelease => 'صرف ضمان';
 
   @override
-  String get enumTxnPlatformFee => 'رسوم المنصة';
-
-  @override
   String get enumTxnPayout => 'سحب أرباح';
 
   @override
@@ -3236,9 +3233,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ownPlanFeatureTracking => 'مكان المندوب مباشر على طلباتك';
 
   @override
-  String get ownPlanFeatureNoCommission => 'من غير عمولة على طلباتك';
-
-  @override
   String get ownPlanChangeTitle => 'تغيير الباقة';
 
   @override
@@ -3747,6 +3741,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get bookErrUnavailable => 'الطلب مش متاح دلوقتي. جرّب كمان شوية.';
 
   @override
+  String get bookErrNotOffered =>
+      'الخدمة دي مش متاحة دلوقتي. اختار خدمة تانية.';
+
+  @override
   String get bookErrNoCourier => 'مفيش مندوب متاح قريب دلوقتي. جرّب كمان شوية.';
 
   @override
@@ -3882,7 +3880,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.';
+      'اقتراحات العناوين مش متاحة دلوقتي. اتأكد إن العلامة على المكان الصح.';
+
+  @override
+  String get geoPickOrMove =>
+      'اختار العنوان من القايمة، أو حدد مكانه على الخريطة';
 
   @override
   String tripDistanceDuration(String km, String minutes) {
@@ -3992,7 +3994,126 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String remainingToPickup(String km) {
+    return 'فاضل $km كم على نقطة الاستلام';
+  }
+
+  @override
+  String remainingToDropoff(String km) {
+    return 'فاضل $km كم على نقطة الوصول';
+  }
+
+  @override
   String courFromPlace(String place) {
     return 'من $place';
   }
+
+  @override
+  String get authOr => 'أو';
+
+  @override
+  String socialContinueWith(String provider) {
+    return 'كمّل بحساب $provider';
+  }
+
+  @override
+  String socialFailed(String provider) {
+    return 'معرفناش نفتح الدخول بحساب $provider. حاول تاني.';
+  }
+
+  @override
+  String get socialDisabled =>
+      'الدخول بالطريقة دي مش متاح دلوقتي. ادخل بالإيميل وكلمة السر.';
+
+  @override
+  String get socialTokenInvalid => 'معرفناش نتأكد من الدخول. حاول تاني.';
+
+  @override
+  String get socialEmailMissing =>
+      'الحساب ده مفيهوش إيميل متأكد. اعمل حساب بالإيميل بدل كده.';
+
+  @override
+  String get socialCustomersOnly => 'الحساب ده بيدخل بالإيميل وكلمة السر.';
+
+  @override
+  String get socialTicketInvalid => 'الوقت خلص. ارجع وادخل من تاني.';
+
+  @override
+  String get socialNotLinked =>
+      'ده مش الحساب اللي بتدخل بيه. اختار الحساب الصح وحاول تاني.';
+
+  @override
+  String get socialSignupTitle => 'فاضل خطوة واحدة';
+
+  @override
+  String get socialSignupBody => 'اكتب اسمك وموبايلك عشان المندوب يعرف يوصلك.';
+
+  @override
+  String get socialSignupPrivateEmail =>
+      'إيميلك هيفضل مخفي، وApple هتوصلك رسايلنا.';
+
+  @override
+  String get socialNameTaken => 'الاسم ده متاخد. جرّب اسم تاني.';
+
+  @override
+  String get socialPhoneTaken => 'الرقم ده متسجل على حساب تاني.';
+
+  @override
+  String get authPhoneRequired => 'اكتب رقم موبايلك';
+
+  @override
+  String get authPhoneInvalid => 'اكتب رقم زي 01xxxxxxxxx';
+
+  @override
+  String get socialCodeTitle => 'عندك حساب بالإيميل ده';
+
+  @override
+  String socialCodeBody(String provider) {
+    return 'اكتب الكود مرة واحدة عشان نربطه بحساب $provider. بعتناه على';
+  }
+
+  @override
+  String socialConfirmBody(String provider) {
+    return 'حسابك مفيهوش كلمة سر. عشان نتأكد إنه أنت، ادخل بحساب $provider تاني.';
+  }
+
+  @override
+  String socialConfirmTwoFactorBody(String provider) {
+    return 'عشان تقفل التحقق بخطوتين، ادخل بحساب $provider تاني.';
+  }
+
+  @override
+  String socialConfirmUnavailable(String provider) {
+    return 'حسابك مفيهوش كلمة سر، والدخول بحساب $provider مش متاح على الموبايل ده. اخرج من الحساب واعمل كلمة سر من \"نسيت كلمة السر؟\" الأول.';
+  }
+
+  @override
+  String get authLoginSubtitleConsole =>
+      'ادخل على حسابك عشان تدير طلبات شركتك وفريقك';
+
+  @override
+  String get authLoginSubtitleEmployees =>
+      'ادخل على حسابك عشان تستلم الطلبات وتوصّلها';
+
+  @override
+  String get custLocationOffLastPickup =>
+      'مقدرناش نعرف مكانك، فالشركات دي حوالين آخر مكان استلمنا منك فيه. اختار منطقة تانية لو إنت في مكان غيره.';
+
+  @override
+  String get ntfRemoved => 'الإشعار اتمسح';
+
+  @override
+  String get ntfRemoveFailed => 'مقدرناش نمسح الإشعار، فرجّعناه.';
+
+  @override
+  String get ntfClearFailed => 'مقدرناش نمسح الإشعارات، فرجّعناها.';
+
+  @override
+  String get ntfMarkAllFailed => 'مقدرناش نعلّم إنها اتقرت.';
+
+  @override
+  String get chatSending => 'بتتبعت…';
+
+  @override
+  String get chatNotSent => 'متبعتتش. دوس عشان تحاول تاني.';
 }

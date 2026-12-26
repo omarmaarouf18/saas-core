@@ -269,7 +269,7 @@ void main() {
       expect(find.byKey(const Key('addr_search_suggestions')), findsNothing);
       expect(
         find.text(
-            'Address suggestions unavailable — you can type it manually.'),
+            "Address suggestions aren't available now. Make sure the pin is on the place."),
         findsOneWidget,
       );
 
@@ -316,7 +316,7 @@ void main() {
       expect(find.byType(QdBanner), findsNothing);
       expect(
         find.text(
-            'Address suggestions unavailable — you can type it manually.'),
+            "Address suggestions aren't available now. Make sure the pin is on the place."),
         findsOneWidget,
       );
 
@@ -414,7 +414,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-            'اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.'),
+            'اقتراحات العناوين مش متاحة دلوقتي. اتأكد إن العلامة على المكان الصح.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

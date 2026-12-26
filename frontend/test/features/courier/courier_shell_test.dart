@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/courier/courier_shell.dart';
 import 'package:frontend/models/user_profile.dart';
 
+import '../../helpers/app_lifecycle.dart';
 import 'courier_harness.dart';
 
 Future<void> _pumpShell(WidgetTester tester, CourierTestDeps deps,
@@ -85,6 +87,70 @@ void main() {
       deps.notifications.push(notification('n2', type: 'chat'));
       await tester.pumpAndSettle();
       expect(deps.jobs.fetchCalls, 2);
+    });
+
+    testWidgets(
+      'a job offer opens by itself, with no notice over its buttons',
+      (tester) async {
+        final deps = CourierTestDeps();
+        await _pumpShell(tester, deps);
+        expect(find.byKey(const Key('courier_offer')), findsNothing);
+
+        deps.jobs.seed([
+          courierJob(
+            id: 'job-1',
+            status: 'pending_dispatch',
+            offerExpiresAt: courierNow.add(const Duration(seconds: 50)),
+          ),
+        ]);
+        deps.notifications.push(notification('n1', type: 'job_offer'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(deps.jobs.fetchCalls, 2);
+        expect(find.byKey(const Key('courier_offer')), findsOneWidget);
+        expect(
+          find.byKey(const Key('job_alert_dispatch_snackbar')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('courier_offer_accept')).hitTestable(),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('a job offer shows a notice on another tab', (tester) async {
+      final deps = CourierTestDeps();
+      await _pumpShell(tester, deps);
+      await tester.tap(find.text('My jobs'));
+      await tester.pumpAndSettle();
+      deps.jobs.seed([
+        courierJob(
+          id: 'job-1',
+          status: 'pending_dispatch',
+          offerExpiresAt: courierNow.add(const Duration(seconds: 50)),
+        ),
+      ]);
+      deps.notifications.push(notification('n1', type: 'job_offer'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.byKey(const Key('job_alert_dispatch_snackbar')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an offer that is already gone shows no notice',
+        (tester) async {
+      final deps = CourierTestDeps();
+      await _pumpShell(tester, deps);
+      deps.notifications.push(notification('n1', type: 'job_offer'));
+      await tester.pumpAndSettle();
+      expect(deps.jobs.fetchCalls, 2);
+      expect(
+          find.byKey(const Key('job_alert_dispatch_snackbar')), findsNothing);
     });
 
     testWidgets('switching back to a jobs tab refreshes', (tester) async {
@@ -192,5 +258,33 @@ void main() {
       expect(deps.auth.profileCalls, 1);
       expect(find.byKey(const Key('courier_shell')), findsOneWidget);
     });
+  });
+
+  testWidgets('coming back to the app refreshes the jobs', (tester) async {
+    final deps = CourierTestDeps();
+    await _pumpShell(tester, deps);
+    await coverApp(tester);
+    expect(deps.jobs.fetchCalls, 1);
+    await leaveAndReturn(tester);
+    await tester.pumpAndSettle();
+    expect(deps.jobs.fetchCalls, 2);
+  });
+
+  testWidgets('a new alert vibrates three times', (tester) async {
+    final buzzes = <Object?>[];
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') buzzes.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    final deps = CourierTestDeps();
+    await _pumpShell(tester, deps);
+    expect(buzzes, isEmpty);
+    deps.notifications.push(notification('n1'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(buzzes, hasLength(3));
   });
 }

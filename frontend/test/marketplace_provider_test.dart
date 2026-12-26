@@ -337,4 +337,39 @@ void main() {
     expect((body2['location'] as Map).containsKey('address_note'), isFalse);
     expect((body2['destination'] as Map).containsKey('address_note'), isFalse);
   });
+
+  test('a failed fetchCustomerJobs keeps the last good list', () async {
+    var call = 0;
+    final (provider, _) = _makeProvider((req) {
+      if (call++ == 0) {
+        return MockHttpResponse(200, jsonBody: [
+          {'id': 'o1', 'status': 'active'}
+        ]);
+      }
+      return MockHttpResponse(500, jsonBody: {'error': 'boom'});
+    });
+    await provider.fetchCustomerJobs('tk');
+    await provider.fetchCustomerJobs('tk');
+    expect(provider.error, isNotNull);
+    expect(provider.customerJobs.map((j) => j.id), ['o1']);
+    provider.resetCustomerSession();
+    expect(provider.customerJobs, isEmpty);
+  });
+
+  test('fetchJobStatus updates the listed copy', () async {
+    final (provider, _) = _makeProvider((req) => MockHttpResponse(200,
+        jsonBody: req.uri.path.endsWith('/mine')
+            ? [
+                {'id': 'o1', 'status': 'active'}
+              ]
+            : {'id': 'o1', 'status': 'completed'}));
+    await provider.fetchCustomerJobs('tk');
+    var heard = 0;
+    provider.addListener(() => heard++);
+    await provider.fetchJobStatus('o1', 'tk');
+    expect(provider.customerJobs.single.status, 'completed');
+    expect(heard, 1);
+    await provider.fetchJobStatus('o1', 'tk');
+    expect(heard, 1); // nothing changed, nothing to redraw
+  });
 }

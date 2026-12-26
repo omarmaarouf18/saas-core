@@ -106,8 +106,8 @@ func TestLoad(t *testing.T) {
 	if cfg.AdminAPIToken != "admin-token" {
 		t.Errorf("Expected AdminAPIToken to be loaded from ADMIN_API_TOKEN, got %q", cfg.AdminAPIToken)
 	}
-	if len(cfg.Routes) != 4 {
-		t.Errorf("Expected 4 default routes, got %d", len(cfg.Routes))
+	if len(cfg.Routes) != 5 {
+		t.Errorf("Expected 5 default routes, got %d", len(cfg.Routes))
 	}
 	for _, route := range cfg.Routes {
 		if !strings.HasPrefix(route.Target, "https://") {

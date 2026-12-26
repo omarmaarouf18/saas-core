@@ -84,6 +84,9 @@ type TripPrice struct {
 	SuggestedPrice *float64
 	MinPrice       *float64
 	MaxPrice       *float64
+	// RoutePoints is the road route the distance was measured on, empty when
+	// the trip was priced on an estimate. Never part of the quote response.
+	RoutePoints []models.RoutePoint
 }
 
 func (u *UserService) priceTrip(ctx context.Context, svc *models.Service, from, to models.Location) TripPrice {
@@ -115,7 +118,9 @@ func priceTripWithGeoAndLogger(
 
 	route, err := geoClient.ComputeRoute(ctx, from.Latitude, from.Longitude, to.Latitude, to.Longitude)
 	if err == nil {
-		return finishTripPrice(svc, roundDistanceKM(route.DistanceKM()), route.DurationMinutes(), models.DistanceSourceRoad)
+		tp := finishTripPrice(svc, roundDistanceKM(route.DistanceKM()), route.DurationMinutes(), models.DistanceSourceRoad)
+		tp.RoutePoints = routePointsFrom(route)
+		return tp
 	}
 
 	// Key configured but Routes failed: approximate road distance as 1.3x the

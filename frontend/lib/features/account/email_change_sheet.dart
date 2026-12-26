@@ -6,8 +6,10 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
 import '../auth/auth_forms.dart';
+import '../../services/social_sign_in.dart';
 import '../auth/widgets/otp_code_form.dart';
 import 'account_nav.dart';
+import 'social_confirm.dart';
 
 /// Email change in two steps: the new email and the current password (a code
 /// is sent to the new email), then the code on the A-OTP boxes.
@@ -18,7 +20,8 @@ import 'account_nav.dart';
 /// errors show the provider's message, and success (which swaps the
 /// session token in the provider) closes with a notice. New: resend after
 /// the countdown (the same request again) and a check that the new email
-/// differs from the current one.
+/// differs from the current one. An account without a password signs in with
+/// Google or Apple again instead (for a resend too: that proof works once).
 class EmailChangeSheet extends StatefulWidget {
   const EmailChangeSheet({super.key});
 
@@ -50,6 +53,9 @@ class EmailChangeSheet extends StatefulWidget {
 class _EmailChangeSheetState extends State<EmailChangeSheet> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+
+  /// Null: this account confirms with its password.
+  late final _social = SocialConfirm.forUser(context.read<AuthProvider>().user);
   int _step = 1;
   String? _target;
   String? _devOtp;
@@ -76,8 +82,9 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
         value.toLowerCase() == (auth.user?.email ?? '').toLowerCase()) {
       error = l10n.acctSameEmail;
     }
-    final passwordError =
-        _password.text.trim().isEmpty ? l10n.authPasswordRequired : null;
+    final passwordError = _social == null && _password.text.trim().isEmpty
+        ? l10n.authPasswordRequired
+        : null;
     setState(() {
       _emailError = error;
       _passwordError = passwordError;
@@ -86,21 +93,30 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
     if (error != null || passwordError != null) return;
     setState(() => _busy = true);
     try {
-      final dev =
-          await auth.requestEmailChange(value, password: _password.text);
+      final credential = await _social?.ask();
+      if (!mounted || (_social != null && credential == null)) return;
+      final dev = await auth.requestEmailChange(value,
+          password: _social == null ? _password.text : null,
+          social: credential);
       if (!mounted) return;
       setState(() {
         _step = 2;
         _target = value;
         _devOtp = dev;
       });
+    } on SocialSignInFailed catch (e) {
+      if (mounted) {
+        setState(
+            () => _requestError = l10n.socialFailed(e.provider.displayName));
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
-          if (auth.lastErrorStatusCode == 401) {
+          if (auth.lastErrorStatusCode == 401 && _social == null) {
             _passwordError = l10n.acctWrongPassword;
           } else {
-            _requestError = auth.error ?? friendlyErrorMessage(e);
+            _requestError =
+                authErrorText(l10n, auth) ?? friendlyErrorMessage(e);
           }
         });
       }
@@ -127,12 +143,23 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
 
   Future<OtpOutcome> _resend() async {
     final auth = context.read<AuthProvider>();
+    final l10n = context.l10n;
+    final social = _social;
     try {
-      final dev =
-          await auth.requestEmailChange(_target!, password: _password.text);
+      final credential = await social?.ask();
+      if (social != null && credential == null) {
+        // Closed: no code was sent.
+        return OtpOutcome.failure(
+            l10n.socialFailed(social.provider.displayName));
+      }
+      final dev = await auth.requestEmailChange(_target!,
+          password: social == null ? _password.text : null, social: credential);
       return OtpOutcome.success(devOtp: dev);
+    } on SocialSignInFailed catch (e) {
+      return OtpOutcome.failure(l10n.socialFailed(e.provider.displayName));
     } catch (e) {
-      return OtpOutcome.failure(auth.error ?? friendlyErrorMessage(e));
+      return OtpOutcome.failure(
+          authErrorText(l10n, auth) ?? friendlyErrorMessage(e));
     }
   }
 
@@ -214,27 +241,32 @@ class _EmailChangeSheetState extends State<EmailChangeSheet> {
           },
         ),
         const SizedBox(height: QdSpace.x4),
-        QdTextField(
-          key: const Key('email_change_password'),
-          label: l10n.authPasswordLabel,
-          controller: _password,
-          obscure: true,
-          enabled: !_busy,
-          errorText: _passwordError,
-          autofillHints: const [AutofillHints.password],
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _request(),
-          onChanged: (_) {
-            if (_passwordError != null) setState(() => _passwordError = null);
-          },
-        ),
+        if (_social case final social?)
+          Text(social.body(l10n),
+              key: const Key('email_change_social'),
+              style: QdText.body.copyWith(color: c.textPrimary))
+        else
+          QdTextField(
+            key: const Key('email_change_password'),
+            label: l10n.authPasswordLabel,
+            controller: _password,
+            obscure: true,
+            enabled: !_busy,
+            errorText: _passwordError,
+            autofillHints: const [AutofillHints.password],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _request(),
+            onChanged: (_) {
+              if (_passwordError != null) setState(() => _passwordError = null);
+            },
+          ),
         const SizedBox(height: QdSpace.x5),
         QdButton(
           key: const Key('email_change_send'),
           label: l10n.resetSendCode,
           loading: _busy,
           fullWidth: true,
-          onPressed: _request,
+          onPressed: _social?.available == false ? null : _request,
         ),
       ],
     );

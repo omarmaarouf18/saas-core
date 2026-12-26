@@ -9,6 +9,12 @@ import '../../models/job.dart';
 const double kDefaultLatitude = 30.0444;
 const double kDefaultLongitude = 31.2357;
 
+/// A known position this fresh is used at once.
+const Duration kRecentPosition = Duration(minutes: 2);
+
+/// How long to wait for a new position.
+const Duration kLocateLimit = Duration(seconds: 10);
+
 /// A place the customer chose: coordinates, optional address text (job
 /// model v2) and landmark note, and whether it came from the device
 /// location (shown as "Your current location" instead of "Pinned
@@ -151,8 +157,10 @@ class DeviceCustomerLocator extends CustomerLocator {
       final perm = await requestLocationPermission();
       switch (perm) {
         case LocationPermissionResult.granted:
-          final pos = await Geolocator.getCurrentPosition();
-          return LocateResult.found(pos.latitude, pos.longitude);
+          final pos = await _position();
+          return pos == null
+              ? const LocateResult.unavailable()
+              : LocateResult.found(pos.latitude, pos.longitude);
         case LocationPermissionResult.denied:
         case LocationPermissionResult.deniedForever:
           return const LocateResult.denied();
@@ -161,6 +169,27 @@ class DeviceCustomerLocator extends CustomerLocator {
       }
     } catch (_) {
       return const LocateResult.unavailable();
+    }
+  }
+
+  /// A position the phone already has, when it is recent; otherwise a new
+  /// one, within a limit (indoors a GPS fix can take minutes), and the old
+  /// one again when that fails.
+  Future<Position?> _position() async {
+    Position? known;
+    try {
+      known = await Geolocator.getLastKnownPosition();
+    } catch (_) {
+      // Not supported everywhere (web).
+    }
+    if (known != null &&
+        DateTime.now().difference(known.timestamp) < kRecentPosition) {
+      return known;
+    }
+    try {
+      return await Geolocator.getCurrentPosition(timeLimit: kLocateLimit);
+    } catch (_) {
+      return known;
     }
   }
 }

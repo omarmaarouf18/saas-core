@@ -208,8 +208,10 @@ class MarketplaceProvider extends ChangeNotifier {
         },
       );
       if (res is Map) {
-        _bookedJob = Job.fromJson(res as Map<String, dynamic>);
-        return _bookedJob;
+        final job = Job.fromJson(res as Map<String, dynamic>);
+        _bookedJob = job;
+        _updateListed(job);
+        return job;
       }
       return null;
     } catch (e) {
@@ -217,6 +219,41 @@ class MarketplaceProvider extends ChangeNotifier {
       _error = friendlyErrorMessage(e);
       return null;
     }
+  }
+
+  /// Puts a fresher copy of a job into [customerJobs], so the lists say the
+  /// same as the order page. Listeners hear only about visible changes: the
+  /// order page asks every few seconds.
+  void _updateListed(Job job) {
+    final i = _customerJobs.indexWhere((j) => j.id == job.id);
+    if (i == -1) return;
+    final old = _customerJobs[i];
+    _customerJobs = List.of(_customerJobs)..[i] = job;
+    if (old.status != job.status ||
+        old.subStatus != job.subStatus ||
+        old.cancellationRequestStatus != job.cancellationRequestStatus) {
+      notifyListeners();
+    }
+  }
+
+  /// Jobs the customer rated in this session. The API has no "did I rate
+  /// this job" read; it answers "already rated" on a second try, which counts
+  /// as rated.
+  final Set<String> _ratedJobs = {};
+
+  bool isRated(String jobId) => _ratedJobs.contains(jobId);
+
+  void setRated(String jobId, {required bool rated}) {
+    final changed = rated ? _ratedJobs.add(jobId) : _ratedJobs.remove(jobId);
+    if (changed) notifyListeners();
+  }
+
+  /// Forgets the previous account's orders and ratings without telling
+  /// listeners: a new signed-in home starts empty. The caller fetches right
+  /// after.
+  void resetCustomerSession() {
+    _customerJobs = [];
+    _ratedJobs.clear();
   }
 
   Future<Map<String, dynamic>> rateJob({
@@ -408,8 +445,8 @@ class MarketplaceProvider extends ChangeNotifier {
       return _customerJobs;
     } catch (e) {
       debugPrint('Error fetching customer jobs: $e');
+      // The last good list stays (UX_PATTERNS §19); the error says it is old.
       _error = friendlyErrorMessage(e);
-      _customerJobs = [];
       return [];
     } finally {
       _isLoading = false;

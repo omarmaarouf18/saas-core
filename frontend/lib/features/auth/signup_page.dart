@@ -8,6 +8,7 @@ import '../../ui/qd_ui.dart';
 import 'auth_forms.dart';
 import 'otp_page.dart';
 import 'widgets/auth_scaffold.dart';
+import 'widgets/social_buttons.dart';
 
 /// Sign up (A-Signup). The app decides the role (ADR-0030): the customer
 /// app creates a customer (`user`), the console app a business owner. No
@@ -63,8 +64,9 @@ class _SignupPageState extends State<SignupPage> {
 
   Future<void> _submit() async {
     final role = AppClient.current.signupRole;
-    if (role == null || _submitting || !_validate()) return;
     final auth = context.read<AuthProvider>();
+    // Loading: a Google or Apple sign-in runs.
+    if (role == null || _submitting || auth.isLoading || !_validate()) return;
     final email = _email.text.trim();
     setState(() => _submitting = true);
     final devOtp =
@@ -72,7 +74,9 @@ class _SignupPageState extends State<SignupPage> {
     if (!mounted) return;
     setState(() => _submitting = false);
     if (auth.error != null) return; // shown in the banner
-    await Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute(
+    // On top of the form: going back from the code keeps what was typed (a
+    // wrong email can be fixed and sent again).
+    await Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => OtpPage(email: email, devOtp: devOtp),
     ));
   }
@@ -173,6 +177,7 @@ class _SignupPageState extends State<SignupPage> {
           fullWidth: true,
           onPressed: _submit,
         ),
+        SocialButtons(enabled: !_submitting),
       ],
     );
   }

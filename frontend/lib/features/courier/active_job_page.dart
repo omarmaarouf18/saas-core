@@ -4,6 +4,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
+import '../../core/haptics.dart';
+import '../../core/maps/app_map.dart';
+import '../../core/maps/remaining_distance_row.dart';
 import '../../core/pricing/trip_quote.dart';
 import '../../l10n/l10n.dart';
 import '../../models/job.dart';
@@ -40,22 +43,37 @@ class CourierActiveJobPage extends StatefulWidget {
 
 class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
   bool _busy = false;
+  final _footerKey = GlobalKey();
+
+  /// The road the map loaded, for the remaining distance.
+  List<AppLatLng> _route = const [];
 
   Job get job => widget.job;
 
+  @override
+  void didUpdateWidget(CourierActiveJobPage old) {
+    super.didUpdateWidget(old);
+    if (old.job.id != job.id) _route = const [];
+  }
+
+  /// Notices sit above the page's buttons, not on them.
+  double get _footerHeight => _footerKey.currentContext?.size?.height ?? 0;
+
   Future<void> _pickup() async {
-    if (_busy) return;
+    if (_busy || !mounted) return;
+    final notices = CourierNotices.of(context);
     final l10n = context.l10n;
     final ctl = context.read<CourierController>();
     setState(() => _busy = true);
     try {
       await ctl.pickup(job);
-      if (mounted) showCourierNotice(context, l10n.courPickedUpDone);
+      Haptics.done();
+      notices.show(l10n.courPickedUpDone, above: mounted ? _footerHeight : 0);
     } catch (e) {
-      if (!mounted) return;
       final status = e is ApiClientException ? e.statusCode : null;
-      showCourierNotice(context, pickupErrorText(l10n, e),
+      notices.show(pickupErrorText(l10n, e),
           key: const Key('courier_pickup_error'),
+          above: mounted ? _footerHeight : 0,
           actionLabel: status == null || status >= 500 ? l10n.retry : null,
           onAction: _pickup);
     } finally {
@@ -66,6 +84,7 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
   Future<void> _deliver() async {
     final l10n = context.l10n;
     final ctl = context.read<CourierController>();
+    final notices = CourierNotices.of(context);
     final cod = isCod(job);
     final done = await CourierCompleteSheet.show(
       context,
@@ -73,8 +92,10 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
       onConfirm: (actual) =>
           ctl.complete(job, cashCollected: cod, actualAmount: actual),
     );
-    if (done == true && mounted) {
-      showCourierNotice(context, l10n.courDelivered);
+    // Shown on the page that replaced this one.
+    if (done == true) {
+      Haptics.done();
+      notices.show(l10n.courDelivered);
     }
   }
 
@@ -84,7 +105,8 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
     final sent = await CourierCancelRequestSheet.show(context,
         onConfirm: (reason) => ctl.requestCancellation(job, reason));
     if (sent == true && mounted) {
-      showCourierNotice(context, l10n.courCancelSent);
+      CourierNotices.of(context)
+          .show(l10n.courCancelSent, above: _footerHeight);
     }
   }
 
@@ -100,8 +122,8 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
       copyText: coords,
       onCopied: () {
         if (mounted) {
-          showCourierNotice(context, l10n.lnchMapsCopied(coords),
-              key: const Key('courier_coords_copied'));
+          CourierNotices.of(context).show(l10n.lnchMapsCopied(coords),
+              key: const Key('courier_coords_copied'), above: _footerHeight);
         }
       },
     );
@@ -174,6 +196,7 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
                 height: mapHeight,
                 interactive: true,
                 self: pos == null ? null : LatLng(pos.latitude, pos.longitude),
+                onRoute: (route) => setState(() => _route = route),
                 overlays: [
                   PositionedDirectional(
                     top: QdSpace.x4,
@@ -232,6 +255,16 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
                                   style: QdText.secondary
                                       .copyWith(color: c.textSecondary)),
                             ],
+                            if (pos != null &&
+                                isActive(job) &&
+                                action != CourierAction.none)
+                              RemainingDistanceRow(
+                                key: const Key('courier_remaining'),
+                                job: job,
+                                toPickup: action == CourierAction.pickup,
+                                courier: AppLatLng(pos.latitude, pos.longitude),
+                                route: _route,
+                              ),
                             if (others.isNotEmpty) ...[
                               const SizedBox(height: QdSpace.x3),
                               QdBanner(
@@ -290,6 +323,7 @@ class _CourierActiveJobPageState extends State<CourierActiveJobPage> {
                       ),
                     ),
                     Padding(
+                      key: _footerKey,
                       padding: const EdgeInsetsDirectional.fromSTEB(
                           QdSpace.gutter,
                           QdSpace.x2,

@@ -41,6 +41,7 @@ type replayFixture struct {
 	hub   *hub.SSEHub
 	store *replayStore
 	url   string
+	n     *Notification
 }
 
 // newReplayFixture serves the stream to user "cust" (client role, tenant
@@ -60,6 +61,7 @@ func newReplayFixture(t *testing.T) *replayFixture {
 
 	f := &replayFixture{t: t, hub: hub.NewSSEHub(), store: &replayStore{memoryStore: newMemoryStore()}}
 	n := NewNotification(f.hub, f.store, &config.Config{AuthServiceURL: auth.URL, InternalServiceToken: "secret"}, rdb)
+	f.n = n
 	srv := httptest.NewServer(http.HandlerFunc(n.Stream))
 	t.Cleanup(srv.Close)
 
@@ -275,4 +277,34 @@ func TestStream_ReplayIsCappedToNewest(t *testing.T) {
 	}
 	_, next, _ := f.connect(hub.EventCursor{At: base}.String())
 	f.expect(next, slices.Clone(want[5:])...)
+}
+
+// An idle stream carries heartbeats, announced in a header. They are comments
+// without a blank line, so no client takes one for an event.
+func TestStream_IdleStreamSendsHeartbeats(t *testing.T) {
+	f := newReplayFixture(t)
+	f.n.streamHeartbeat = 20 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.Header.Get(streamHeartbeatHeader) == "" {
+		t.Errorf("response has no %s header", streamHeartbeatHeader)
+	}
+
+	lines := bufio.NewScanner(resp.Body)
+	for lines.Scan() && lines.Text() != "" { // the connected event
+	}
+	for range 2 {
+		if !lines.Scan() || lines.Text() != ": heartbeat" {
+			t.Fatalf("idle stream sent %q, want a heartbeat comment (%v)", lines.Text(), lines.Err())
+		}
+	}
 }

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/error_messages.dart';
+import '../../../core/haptics.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/job.dart';
+import '../../../ui/optimistic.dart';
 import '../../../ui/qd_ui.dart';
 import 'job_v2_sections.dart';
 import 'order_controller.dart';
@@ -20,12 +23,27 @@ class OrderCompletedView extends StatelessWidget {
   Future<void> _rate(BuildContext context) async {
     final ctl = context.read<OrderController>();
     final l10n = context.l10n;
-    final done = await CustomerRatingPage.open(context,
-        job: job, courierName: ctl.courierName);
-    if (done == true && context.mounted) {
-      ctl.markRated();
-      showOrderNotice(context, l10n.ordRatedThanks);
-    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ratedUser = ratedPartyOf(job);
+    final rating = await CustomerRatingPage.open(context,
+        job: job, courierName: ctl.courierName, initial: ctl.ratingDraft);
+    if (rating == null || ratedUser == null) return;
+    Haptics.done();
+    // The thank-you line shows now; the server hears about it meanwhile.
+    await runOptimistic(
+      messenger: messenger,
+      retryLabel: l10n.retry,
+      apply: () => ctl.setRated(rated: true),
+      send: () => ctl.sendRating(ratedUser, rating),
+      undo: () => ctl
+        ..ratingDraft = rating
+        ..setRated(rated: false),
+      alreadyDone: (e) {
+        final text = e.toString().toLowerCase();
+        return text.contains('already rated') || text.contains('conflict');
+      },
+      failed: (e) => l10n.rateFailed(friendlyErrorMessage(e)),
+    );
   }
 
   @override

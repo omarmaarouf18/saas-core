@@ -30,7 +30,6 @@ The table below catalogs every registered HTTP endpoint across all 5 backend mic
 | `auth-service` | `POST /auth/reset-password` | `a.ResetPassword` | Mobile App | `lib/providers/auth_provider.dart:275` | N/A |
 | `auth-service` | `POST /auth/refresh` | `a.Refresh` | Mobile App | `lib/core/api_client.dart:435` | N/A |
 | `auth-service` | `POST /auth/employee/toggle` | `a.ToggleEmployee` | Mobile App | `lib/providers/owner_provider.dart:143` | N/A |
-| `auth-service` | `POST /auth/employee/action` | `a.SimulateEmployeeAction` | Mobile App | `lib/providers/employee_jobs_provider.dart:61` | N/A |
 | `auth-service` | `GET /auth/audit-log` | `a.GetAuditLog` | Mobile App | `lib/providers/owner_provider.dart:206` | N/A |
 | `auth-service` | `GET /auth/employees` | `a.GetEmployees` | Mobile App | `lib/providers/owner_provider.dart:171` | N/A |
 | `auth-service` | `GET /auth/user` | `a.GetUser` | Mobile App / Internal | `lib/providers/auth_provider.dart:79` | N/A |

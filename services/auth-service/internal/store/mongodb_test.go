@@ -9,6 +9,7 @@ import (
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/otpcrypto"
 	"github.com/project/auth-service/internal/testmongo"
+	"github.com/project/shared/infra/reviewerauth"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -294,6 +295,7 @@ func TestMongoDB_Reviewers(t *testing.T) {
 		ID:    "rev-1",
 		Token: "secret-reviewer-token-123",
 		Name:  "Omar Reviewer",
+		Role:  reviewerauth.RoleAdmin,
 	}
 	if err := s.AddReviewer(ctx, rev); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
