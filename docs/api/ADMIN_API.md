@@ -35,7 +35,7 @@ Downstream services authenticate requests via `auth-service` at `GET /auth/revie
 ```json
 {"error": "insufficient_role", "code": "insufficient_role", "required_role": "manager", "message": "this action needs the manager level"}
 ```
-A reviewer stored without a level, or with an unknown one, counts as `support`. Admins manage staff through [`/admin/team`](#14-console-team); No endpoint gives admin access: only `onboard-reviewer`, shipped in the auth-service image and run on the server, adds or renews an admin.
+A reviewer stored without a level, or with an unknown one, counts as `support`. Admins manage staff through [`/admin/team`](#14-console-team). No endpoint gives admin access: only `onboard-reviewer`, shipped in the auth-service image and run on the server, adds or renews an admin.
 
 ### 1.3 Rate Limiting Architecture
 `authenticateReviewer` in auth-service (used by `/auth/reviewer/verify` and every reviewer endpoint) counts failed attempts on three keys:
@@ -1082,7 +1082,6 @@ Admins add console staff, change their level, stop them and renew their tokens (
 - **Service**: `auth-service`
 - **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
 - **Tokens** work for 90 days from `token_issued_at`. A token from before this rule starts its 90 days at its first use. The response that creates a token is the only place it ever appears.
-- **`confirm_id`** must repeat the member's id whenever the result is a working admin: adding one, promoting to `admin`, or renewing the token of a stopped admin. Otherwise `400 confirmation_required`.
 - **Admin access is given on the server only**: adding an admin, promoting to `admin` and renewing another admin's token answer `403 admin_server_only`, whoever asks and whatever was approved. `onboard-reviewer` does these.
 - **One admin always remains**: admins cannot stop themselves or change their own level (`409 own_account`), and a change that would still leave no working admin is undone (`409 last_admin`).
 - A level change, a stop and a renewal also close the member's open chats.
