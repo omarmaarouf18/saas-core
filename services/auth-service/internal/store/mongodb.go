@@ -535,14 +535,18 @@ func (s *MongoDB) GetByUsername(ctx context.Context, username string) *models.Us
 	return &user
 }
 
-// GetByID retrieves a user by ID (_id). Returns nil if not found.
-func (s *MongoDB) GetByID(ctx context.Context, id string) *models.User {
+// GetByID retrieves a user by ID (_id), or nil and no error if there is none.
+// An error means the database could not answer.
+func (s *MongoDB) GetByID(ctx context.Context, id string) (*models.User, error) {
 	var user models.User
 	err := s.users.FindOne(ctx, bson.M{"_id": id}).Decode(&user)
-	if err != nil {
-		return nil
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
 	}
-	return &user
+	if err != nil {
+		return nil, fmt.Errorf("store: get user: %w", err)
+	}
+	return &user, nil
 }
 
 // ---------------------------------------------------------------------------

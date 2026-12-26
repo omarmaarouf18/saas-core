@@ -101,7 +101,7 @@ func TestConfirmEmailChange_RevokesOldSessions(t *testing.T) {
 	if claims.Email != newEmail {
 		t.Errorf("expected fresh token email %q, got %q", newEmail, claims.Email)
 	}
-	if got := mongoStore.GetByID(context.Background(), user.ID); got == nil || got.Email != newEmail {
+	if got := userByID(t, mongoStore, user.ID); got == nil || got.Email != newEmail {
 		t.Errorf("expected email %q in DB, got %+v", newEmail, got)
 	}
 }
@@ -130,7 +130,7 @@ func TestConfirmEmailChange_RevokeFailure_FailsClosed(t *testing.T) {
 	if !hasSecurityEvent(events(), "EMAIL_CHANGE_REVOKE_FAILED") {
 		t.Errorf("expected EMAIL_CHANGE_REVOKE_FAILED security event, got %+v", events())
 	}
-	if got := mongoStore.GetByID(ctx, user.ID); got == nil || got.Email != user.Email {
+	if got := userByID(t, mongoStore, user.ID); got == nil || got.Email != user.Email {
 		t.Fatalf("expected email to stay %q after revoke failure, got %+v", user.Email, got)
 	}
 	if mongoStore.GetPendingEmailChange(ctx, user.ID) == nil {
@@ -145,7 +145,7 @@ func TestConfirmEmailChange_RevokeFailure_FailsClosed(t *testing.T) {
 	if retry.Code != http.StatusOK {
 		t.Fatalf("expected retry to succeed with 200, got %d. Body: %s", retry.Code, retry.Body.String())
 	}
-	if got := mongoStore.GetByID(ctx, user.ID); got == nil || got.Email != newEmail {
+	if got := userByID(t, mongoStore, user.ID); got == nil || got.Email != newEmail {
 		t.Errorf("expected email %q after retry, got %+v", newEmail, got)
 	}
 	if _, err := jwtutil.ValidateToken(oldToken); err == nil {

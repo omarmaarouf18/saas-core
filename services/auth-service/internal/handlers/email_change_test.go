@@ -193,7 +193,7 @@ func TestEmailChange_FullLifecycleAndSecurity(t *testing.T) {
 	}
 
 	// Verify database state updated
-	dbUser := s.GetByID(ctx, userA.ID)
+	dbUser := userByID(t, s, userA.ID)
 	if dbUser.Email != newEmail {
 		t.Errorf("expected user email in DB to be %s, got %s", newEmail, dbUser.Email)
 	}
@@ -402,7 +402,7 @@ func TestEmailChange_ConcurrentConfirmRace(t *testing.T) {
 	}
 
 	// Verify database updated to new email
-	dbUser := s.GetByID(ctx, user.ID)
+	dbUser := userByID(t, s, user.ID)
 	if dbUser.Email != newEmail {
 		t.Errorf("expected user email to be %s, got %s", newEmail, dbUser.Email)
 	}

@@ -81,7 +81,7 @@ func TestMongoDB_ServiceOperations(t *testing.T) {
 	}
 
 	// 3. ListServices (returns []models.ServiceWithPrice)
-	svcs := s.ListServices(ctx, "distance", true, 37.7750, -122.4195, 10.0, 0, 0)
+	svcs := must(s.ListServices(ctx, "distance", true, 37.7750, -122.4195, 10.0, 0, 0))
 	if len(svcs) == 0 {
 		t.Errorf("ListServices returned 0 items")
 	}
@@ -204,7 +204,7 @@ func TestMongoDB_WalletAndEscrow(t *testing.T) {
 	}
 
 	// 5. GetLedger (returns []models.TransactionLedger)
-	ledger := s.GetLedger(ctx, tenantID, 0, 0)
+	ledger := must(s.GetLedger(ctx, tenantID, 0, 0))
 	if len(ledger) == 0 {
 		t.Errorf("GetLedger returned 0 items")
 	}
@@ -231,7 +231,7 @@ func TestMongoDB_SubscriptionsAndRatings(t *testing.T) {
 		t.Fatalf("UpsertSubscription failed: %v", err)
 	}
 
-	gotSub := s.GetSubscription(ctx, "tenant-sub-1")
+	gotSub := must(s.GetSubscription(ctx, "tenant-sub-1"))
 	if gotSub == nil || gotSub.Tier != models.PlanPaid {
 		t.Errorf("GetSubscription failed: %v", gotSub)
 	}

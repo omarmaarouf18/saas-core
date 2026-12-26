@@ -898,7 +898,10 @@ func (u *UserService) requireTier(ctx context.Context, tenantID string, min mode
 	if u.store == nil {
 		return nil
 	}
-	sub := u.store.GetSubscription(ctx, tenantID)
+	sub, err := u.store.GetSubscription(ctx, tenantID)
+	if err != nil {
+		return err
+	}
 
 	if min == models.PlanPaid {
 		if sub.IsClosed(time.Now().UTC()) {

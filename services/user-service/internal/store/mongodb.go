@@ -451,7 +451,7 @@ func (s *MongoDB) AdminRemoveServicePhoto(ctx context.Context, serviceID string)
 }
 
 // ListServices uses MongoDB $nearSphere for proximity filtering instead of linear Haversine scan.
-func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, refLat, refLon, maxDistKm float64, limit, offset int64) []models.ServiceWithPrice {
+func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, refLat, refLon, maxDistKm float64, limit, offset int64) ([]models.ServiceWithPrice, error) {
 	limit, offset = clampPage(limit, offset, 50, 200)
 	var filter bson.M
 	notHidden := bson.A{
@@ -482,15 +482,13 @@ func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, 
 	opts := options.Find().SetLimit(limit).SetSkip(offset)
 	cursor, err := s.services.Find(ctx, filter, opts)
 	if err != nil {
-		log.Printf("[USER-STORE] ListServices error: %v", err)
-		return nil
+		return nil, fmt.Errorf("store: list services: %w", err)
 	}
 	defer cursor.Close(ctx)
 
 	var svcs []models.Service
 	if err := cursor.All(ctx, &svcs); err != nil {
-		log.Printf("[USER-STORE] ListServices decode: %v", err)
-		return nil
+		return nil, fmt.Errorf("store: decode services: %w", err)
 	}
 
 	var result []models.ServiceWithPrice
@@ -518,7 +516,7 @@ func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, 
 			}
 		}
 	}
-	return result
+	return result, nil
 }
 
 // ListServicesOpenOnly returns ListServices results excluding services whose
@@ -530,10 +528,10 @@ func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, 
 // accepted per ADR-0024 (closed tenants are expected to be rare; pushing the
 // tenant set into the Mongo filter would cost an unbounded subscriptions scan
 // per listing request). The unfiltered ListServices remains for owner/debug use.
-func (s *MongoDB) ListServicesOpenOnly(ctx context.Context, sortBy string, nearBy bool, refLat, refLon, maxDistKm float64, limit, offset int64) []models.ServiceWithPrice {
-	all := s.ListServices(ctx, sortBy, nearBy, refLat, refLon, maxDistKm, limit, offset)
-	if len(all) == 0 {
-		return all
+func (s *MongoDB) ListServicesOpenOnly(ctx context.Context, sortBy string, nearBy bool, refLat, refLon, maxDistKm float64, limit, offset int64) ([]models.ServiceWithPrice, error) {
+	all, err := s.ListServices(ctx, sortBy, nearBy, refLat, refLon, maxDistKm, limit, offset)
+	if err != nil || len(all) == 0 {
+		return all, err
 	}
 	now := time.Now().UTC()
 	closed := make(map[string]bool, len(all))
@@ -541,14 +539,18 @@ func (s *MongoDB) ListServicesOpenOnly(ctx context.Context, sortBy string, nearB
 	for _, svc := range all {
 		isClosed, seen := closed[svc.TenantID]
 		if !seen {
-			isClosed = s.GetSubscription(ctx, svc.TenantID).IsClosed(now)
+			sub, err := s.GetSubscription(ctx, svc.TenantID)
+			if err != nil {
+				return nil, err
+			}
+			isClosed = sub.IsClosed(now)
 			closed[svc.TenantID] = isClosed
 		}
 		if !isClosed {
 			open = append(open, svc)
 		}
 	}
-	return open
+	return open, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1683,22 +1685,22 @@ func clampPage(limit, offset, def, max int64) (int64, int64) {
 	return limit, offset
 }
 
-func (s *MongoDB) GetLedger(ctx context.Context, tenantID string, limit, offset int64) []models.TransactionLedger {
+func (s *MongoDB) GetLedger(ctx context.Context, tenantID string, limit, offset int64) ([]models.TransactionLedger, error) {
 	if s == nil || s.ledger == nil {
-		return nil
+		return nil, nil
 	}
 	limit, offset = clampPage(limit, offset, DefaultLedgerPage, MaxLedgerPage)
 	opts := options.Find().SetSort(bson.D{{Key: "timestamp", Value: -1}}).SetLimit(limit).SetSkip(offset)
 	cursor, err := s.ledger.Find(ctx, bson.M{"tenant_id": tenantID}, opts)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("store: list ledger entries: %w", err)
 	}
 	defer cursor.Close(ctx)
 	var entries []models.TransactionLedger
 	if err := cursor.All(ctx, &entries); err != nil {
-		log.Printf("[ERROR] failed to decode ledger entries: %v", err)
+		return nil, fmt.Errorf("store: decode ledger entries: %w", err)
 	}
-	return entries
+	return entries, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1748,14 +1750,18 @@ func haversineKm(lat1, lon1, lat2, lon2 float64) float64 {
 	return R * 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 }
 
-// GetSubscription returns the subscription for a tenant.
-func (s *MongoDB) GetSubscription(ctx context.Context, tenantID string) *models.Subscription {
+// GetSubscription returns the subscription for a tenant, or nil and no error
+// if the tenant has none. An error means the database could not answer.
+func (s *MongoDB) GetSubscription(ctx context.Context, tenantID string) (*models.Subscription, error) {
 	var sub models.Subscription
 	err := s.subscriptions.FindOne(ctx, bson.M{"tenant_id": tenantID}).Decode(&sub)
-	if err != nil {
-		return nil
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
 	}
-	return &sub
+	if err != nil {
+		return nil, fmt.Errorf("store: get subscription: %w", err)
+	}
+	return &sub, nil
 }
 
 // GetSubscriptionByID returns the subscription by its document ID.

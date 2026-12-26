@@ -51,7 +51,7 @@ func TestSavedAddresses_StructuredDetails_RoundTrip(t *testing.T) {
 	}
 
 	// 2. Verify stored state in DB
-	dbUser := s.GetByID(context.Background(), userID)
+	dbUser := userByID(t, s, userID)
 	if dbUser == nil {
 		t.Fatalf("user not found in DB")
 	}
@@ -229,7 +229,7 @@ func TestSavedAddresses_StructuredDetails_OldRecordStillLoads(t *testing.T) {
 		t.Fatalf("failed to seed old user: %v", err)
 	}
 
-	loaded := s.GetByID(context.Background(), "usr-old-rec-1")
+	loaded := userByID(t, s, "usr-old-rec-1")
 	if loaded == nil || len(loaded.SavedAddresses) != 1 {
 		t.Fatalf("failed to load user with old address from DB")
 	}
@@ -275,7 +275,7 @@ func TestSavedAddresses_StructuredDetails_Sanitization(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", putRec.Code, putRec.Body.String())
 	}
 
-	dbUser := s.GetByID(context.Background(), userID)
+	dbUser := userByID(t, s, userID)
 	if dbUser == nil || len(dbUser.SavedAddresses) != 1 {
 		t.Fatalf("user not found or invalid saved addresses")
 	}

@@ -68,7 +68,11 @@ func (a *Auth) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "missing or invalid authorization", err)
 		return
 	}
-	user := a.store.GetByID(r.Context(), claims.UserID)
+	user, err := a.store.GetByID(r.Context(), claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "user not found"})
 		return
@@ -179,7 +183,12 @@ func accountIDs(accounts []*models.User) []string {
 func (a *Auth) reopenClosedAccount(w http.ResponseWriter, r *http.Request, user *models.User) (restored, ok bool) {
 	ctx := r.Context()
 	if user.Role == models.RoleEmployee {
-		if owner := a.store.GetByID(ctx, user.OwnerID); owner != nil && owner.DeleteAfter != nil {
+		owner, err := a.store.GetByID(ctx, user.OwnerID)
+		if err != nil {
+			writeStoreUnavailable(w, r, err)
+			return false, false
+		}
+		if owner != nil && owner.DeleteAfter != nil {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "the business account is closed. please contact your tenant owner."})
 			return false, false
 		}

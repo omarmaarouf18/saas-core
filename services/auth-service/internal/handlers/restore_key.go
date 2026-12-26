@@ -57,7 +57,11 @@ func (a *Auth) restoreKeyUser(w http.ResponseWriter, r *http.Request) *models.Us
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "missing or invalid authorization", err)
 		return nil
 	}
-	user := a.store.GetByID(r.Context(), claims.UserID)
+	user, err := a.store.GetByID(r.Context(), claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return nil
+	}
 	if user == nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "user not found"})
 		return nil
@@ -290,7 +294,11 @@ func (a *Auth) LoginWithRestoreKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := a.store.GetByID(ctx, key.UserID)
+	user, err := a.store.GetByID(ctx, key.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		refuse(errors.New("user not found"))
 		return
