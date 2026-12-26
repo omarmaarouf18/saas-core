@@ -157,15 +157,7 @@ func (s *Store) UpdateConfig(ctx context.Context, newConfig PlatformVersions) (P
 	newConfig.ID = "global"
 	newConfig.UpdatedAt = time.Now().UTC()
 
-	// Validate semver strings
-	if _, err := ParseSemVer(newConfig.LatestVersion); err != nil {
-		return PlatformVersions{}, fmt.Errorf("invalid latest_version: %w", err)
-	}
-	if _, err := ParseSemVer(newConfig.MinimumSupportedVersion); err != nil {
-		return PlatformVersions{}, fmt.Errorf("invalid minimum_supported_version: %w", err)
-	}
-
-	if err := ValidateDownloadURL(newConfig.DownloadURL); err != nil {
+	if err := Validate(newConfig); err != nil {
 		return PlatformVersions{}, err
 	}
 
@@ -198,4 +190,15 @@ func (s *Store) UpdateConfig(ctx context.Context, newConfig PlatformVersions) (P
 	s.mu.Unlock()
 
 	return newConfig, nil
+}
+
+// Validate reports why c cannot be saved.
+func Validate(c PlatformVersions) error {
+	if _, err := ParseSemVer(c.LatestVersion); err != nil {
+		return fmt.Errorf("invalid latest_version: %w", err)
+	}
+	if _, err := ParseSemVer(c.MinimumSupportedVersion); err != nil {
+		return fmt.Errorf("invalid minimum_supported_version: %w", err)
+	}
+	return ValidateDownloadURL(c.DownloadURL)
 }

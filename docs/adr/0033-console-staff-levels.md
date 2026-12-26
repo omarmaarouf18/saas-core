@@ -54,18 +54,25 @@ The first admin is always made on the server with `onboard-reviewer`, which the 
 
 A reviewer token works for 90 days, then an admin renews it. A token from before this rule starts its 90 days at its first use, so nobody is locked out by the deploy. The console is told the expiry with every verify answer and warns its user.
 
+### 6. Approval requests
+
+Support can ask management for an action above their level. The manager carries it out with their own token, so a request never carries access; it records who asked, why and who decided.
+
+A notification to everyone, a forced app version and giving admin access (adding, promoting, or renewing another admin's token) take two admins. The owning service asks auth-service right before acting (`reviewerauth.RequireSecondAdmin`) and refuses when it gets no answer. The second admin repeats the action with the request's id; the values must be the same, and a request works once. While only one admin can sign in, the action needs only its confirmation and its audit record, so a team with one admin is not locked out.
+
+Loosening the version policy needs no second admin, so a wrong forced version can be undone at once.
+
 ---
 
 ## Consequences
+
+- One admin can still stop the other and then act alone. Stopping must stay possible for one person, because it answers a stolen token; it is audited.
+- A request is used up before the action runs. If the action then fails, it has to be requested again, which is the safe side of the two.
 
 - **Rollout**: existing reviewers become `support` when this deploys, the owner included. Set the levels first (`docs/DEPLOYMENT.md`, "Console staff levels"); services from before this change ignore the field.
 - Subscription activation now requires a `reason`, so the console version that sends one must be live first. The older services ignore it.
 - Production chat is the weft port, which has its own ticket handlers. The ticket rules reach production only when weft enforces them too.
 - A manager sees the records of people who are support today. When a support reviewer is promoted, their earlier records leave the managers' view.
-
-## Follow-up
-
-Approval requests from support to management, and a second admin's approval for a broadcast to everyone, a forced app version and a promotion to admin.
 
 ## Alternatives Considered
 

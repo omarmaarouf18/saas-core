@@ -65,6 +65,10 @@ func validateDeepLink(link string) bool {
 // authenticateReviewer validates X-Internal-Token and a reviewer token
 // verified by auth-service (ADR-0021/ADR-0023).
 func (n *Notification) authenticateReviewer(r *http.Request) (*reviewerauth.Identity, error) {
+	return n.reviewerVerifier().Authenticate(r)
+}
+
+func (n *Notification) reviewerVerifier() reviewerauth.Verifier {
 	client := n.httpClient
 	if client == nil {
 		client = http.DefaultClient
@@ -73,7 +77,7 @@ func (n *Notification) authenticateReviewer(r *http.Request) (*reviewerauth.Iden
 		AuthServiceURL: n.authServiceURL,
 		InternalToken:  n.internalServiceToken,
 		Client:         client,
-	}.Authenticate(r)
+	}
 }
 
 // requireReviewer authenticates the reviewer and checks that they hold
@@ -107,6 +111,8 @@ type AdminSendNotificationRequest struct {
 	DryRun              bool                `json:"dry_run,omitempty"`
 	TestUserID          string              `json:"test_user_id,omitempty"`
 	ConfirmAudienceSize int                 `json:"confirm_audience_size,omitempty"`
+	// ApprovalID is the other admin's request this send approves.
+	ApprovalID string `json:"approval_id,omitempty"`
 }
 
 type AudienceLookupResult struct {
@@ -322,6 +328,20 @@ func (n *Notification) AdminSendNotification(w http.ResponseWriter, r *http.Requ
 			})
 			return
 		}
+	}
+
+	// Everyone takes two admins (ADR-0033). The audience size is left out: it
+	// changes while the request waits, and each admin confirms the one they see.
+	if kind == "everyone" && !isTestSend && !n.reviewerVerifier().RequireSecondAdmin(w, r, reviewerauth.Approval{
+		Action: auditNotificationSend, TargetType: "notification_send", TargetID: "everyone", Reason: reason, RequestID: strings.TrimSpace(req.ApprovalID),
+		Params: map[string]any{
+			"audience":  map[string]string{"kind": kind},
+			"title":     TextBilingual{AR: titleAR, EN: titleEN},
+			"body":      TextBilingual{AR: bodyAR, EN: bodyEN},
+			"deep_link": deepLink,
+		},
+	}) {
+		return
 	}
 
 	// 10. Audit log

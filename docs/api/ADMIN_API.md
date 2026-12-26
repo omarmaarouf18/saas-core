@@ -782,6 +782,10 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `team.role_change` | auth-service | `POST /admin/team/{id}/role` |
 | `team.stop` | auth-service | `POST /admin/team/{id}/stop` |
 | `team.token_renew` | auth-service | `POST /admin/team/{id}/token` |
+| `approval.request` | auth-service | `POST /admin/approvals`, or an admin action that takes two admins |
+| `approval.approve` | auth-service | `POST /admin/approvals/{id}/approve`, or the second admin's action |
+| `approval.reject` | auth-service | `POST /admin/approvals/{id}/reject` |
+| `approval.cancel` | auth-service | `POST /admin/approvals/{id}/cancel` |
 
 Records written before this change are not migrated: earlier KYC reviews and suspensions remain in auth-service's employee `audit_log` (served by `/auth/audit-log`) and in the security event log stream.
 
@@ -858,7 +862,7 @@ Returns the active minimum supported version, latest release version, and mandat
 ---
 
 ### `PUT /admin/version` (also `POST`)
-Updates the mobile client version policy. `reason` is required (1-1000 characters). Fields left empty keep their current value; `enforce_minimum_version` is changed only when present. Both versions must be semver; `download_url` must be an `https` URL on `github.com` or `play.google.com` (SEC-02).
+Updates the mobile client version policy. `reason` is required (1-1000 characters). Fields left empty keep their current value; `enforce_minimum_version` is changed only when present. Turning enforcement on, or raising the minimum while it is on, waits for [a second admin](#15-approval-requests). Both versions must be semver; `download_url` must be an `https` URL on `github.com` or `play.google.com` (SEC-02).
 
 - **Service**: `api-gateway`
 - **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
@@ -952,6 +956,7 @@ Dispatches administrative announcements to users across in-app message lists and
   - `/tickets/{id}`
 - `dry_run` (bool, default `false`): When `true`, resolves audience size without creating a send job or dispatching messages.
 - `confirm_audience_size` (int, optional): When `kind == "everyone"` or resolved audience size is $\ge 1,000$, this field is mandatory and must match the exact resolved count.
+- `approval_id` (string, optional): The other admin's request this send approves. A send to `everyone` waits for [a second admin](#15-approval-requests); dry runs and test sends do not.
 - `test_user_id` (string, optional): "Send test to me" mode. Dispatches the notification solely to the specified user ID to preview formatting before full broadcast.
 - `idempotency_key` (string, optional): Deduplicates accidental double-clicks. Replays return the existing job.
 
@@ -1078,6 +1083,7 @@ Admins add console staff, change their level, stop them and renew their tokens (
 - **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
 - **Tokens** work for 90 days from `token_issued_at`. A token from before this rule starts its 90 days at its first use. The response that creates a token is the only place it ever appears.
 - **`confirm_id`** must repeat the member's id whenever the result is a working admin: adding one, promoting to `admin`, or renewing the token of a stopped admin. Otherwise `400 confirmation_required`.
+- **Two admins**: adding an admin, promoting to `admin` and renewing another admin's token wait for [a second admin](#15-approval-requests).
 - **One admin always remains**: admins cannot stop themselves or change their own level (`409 own_account`), and a change that would still leave no working admin is undone (`409 last_admin`).
 - A level change, a stop and a renewal also close the member's open chats.
 - **Errors** are `{"error": code, "code": code, "message": "..."}`.
@@ -1109,3 +1115,46 @@ Replaces the token; the old one stops working. For a stopped member this ends th
 - **Request Body**: `reason`. **Response `200 OK`**: `{"member": member, "token": "..."}`.
 - **Errors**: `400 invalid_reason`; `404 not_found`.
 - **Audit**: `team.token_renew`, `REVIEWER_TOKEN_RENEWED`.
+
+---
+
+## 15. Approval Requests
+
+A request is a console action that waits for someone else (ADR-0033). It expires after 7 days. auth-service stores requests in `approval_requests`.
+
+A request has `id`, `action` (the audit name), `target_type`, `target_id`, `params` (object), `reason`, `level` (the lowest level that may decide: `manager` or `admin`), `requester_id`, `requester_name`, `status` (`pending`, `approved`, `rejected`, `cancelled` or `expired`), `created_at`, `expires_at` and, once decided, `decided_by`, `decision_note`, `decided_at`.
+
+- **Permissions**: `X-Internal-Token` and a Reviewer Token of the level given with each endpoint.
+- **Errors** are `{"error": code, "code": code, "message": "..."}`.
+
+### 15.1 Support asks management
+A manager approves by carrying the action out through its own endpoint, with their own token, and then marking the request approved. Approving grants the requester nothing.
+
+### `GET /admin/approvals`
+**Level**: support. **Query**: `status`, `page`, `limit` (default 20, at most 100). **Response**: `{"approvals": [request], "total": N, "page": 1, "limit": 20}`, newest first. Everyone sees their own requests, managers also those at level `manager`, admins all.
+
+### `POST /admin/approvals`
+**Level**: support. Managers and admins get `409 not_needed`.
+- **Request Body**: `action`, `target_id`, `params` (object, at most 16 KiB: the body the action's endpoint takes), `reason` (1-1000 characters).
+- **Actions**: `account.suspend`, `account.reactivate`, `job.cancel`, `job.complete_stuck_cod`, `reconciliation.resolve`, `service.hide`, `service.unhide`, `service.photo_remove`, `subscription.activate`, `subscription.revoke`, `ticket.transfer`.
+- **Response `201 Created`**: `{"approval": request}`.
+- **Errors**: `400 invalid_action`, `invalid_target`, `invalid_params`, `invalid_reason`; `409 not_needed`, `already_requested`.
+
+### `POST /admin/approvals/{id}/approve` and `POST /admin/approvals/{id}/reject`
+**Level**: manager, or admin when the request's `level` is `admin`.
+- **Request Body**: `note` (mandatory when rejecting, 1-1000 characters). **Response `200 OK`**: `{"approval": request}`.
+- **Errors**: `400 invalid_reason`; `404 not_found`; `409 own_request`, `not_pending`, `needs_execution` (a request between admins is approved only by carrying out the action).
+
+### `POST /admin/approvals/{id}/cancel`
+**Level**: support, the requester only. **Errors**: `404 not_found`; `409 not_pending`.
+
+### 15.2 Two admins
+These wait for a second admin: a notification to `everyone`, forcing an app version, and giving admin access (adding an admin, promoting to `admin`, renewing another admin's token). While only one admin can sign in, they need no approval.
+
+1. The first call does nothing and answers `409 approval_required` with `request_id`. Repeating it returns the same request.
+2. Another admin calls the same endpoint with the same values (`params` of the request, and `target_id` for the team) and `approval_id`. This uses the request up.
+
+An `approval_id` that is unknown, used, expired, the caller's own or for other values answers `409 approval_invalid`. If the action itself then fails, it needs a new request.
+
+### `POST /admin/approvals/guard`
+**Level**: admin. Internal: the services call it with the admin's token (`reviewerauth.RequireSecondAdmin`) right before such an action. Answers `{"allowed": bool, "waiting_id": "..."}`. A service that cannot reach it refuses the action with `503`.

@@ -387,6 +387,23 @@ type ReviewerVersionUpdateRequest struct {
 	EnforceMinimumVersion   *bool  `json:"enforce_minimum_version,omitempty"`
 	DownloadURL             string `json:"download_url"`
 	Reason                  string `json:"reason"`
+	// ApprovalID is the other admin's request this change approves.
+	ApprovalID string `json:"approval_id,omitempty"`
+}
+
+// forcesUpdate reports whether next locks out app versions that current lets
+// in. Loosening the policy does not, so one admin can undo a mistake. next
+// must be valid; an unreadable current minimum counts as forcing.
+func forcesUpdate(current, next version.PlatformVersions) bool {
+	if !next.EnforceMinimumVersion {
+		return false
+	}
+	was, err := version.ParseSemVer(current.MinimumSupportedVersion)
+	if err != nil || !current.EnforceMinimumVersion {
+		return true
+	}
+	minimum, err := version.ParseSemVer(next.MinimumSupportedVersion)
+	return err != nil || was.LessThan(minimum)
 }
 
 // ReviewerVersionConfigHandler handles reviewer console access to read and update version policy (ADR-0023).
@@ -502,6 +519,26 @@ func ReviewerVersionConfigHandler(internalToken, authServiceURL string, authClie
 			if err := version.ValidateDownloadURL(newConfig.DownloadURL); err != nil {
 				handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
+			}
+
+			// Forcing an update takes two admins (ADR-0033).
+			if forcesUpdate(current, newConfig) {
+				if err := version.Validate(newConfig); err != nil {
+					handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+					return
+				}
+				guard := reviewerauth.Verifier{AuthServiceURL: authBase, InternalToken: internalToken, Client: client}
+				if !guard.RequireSecondAdmin(w, r, reviewerauth.Approval{
+					Action: adminaudit.ActionVersionUpdate, TargetType: "version_policy", TargetID: "global", Reason: reason, RequestID: strings.TrimSpace(req.ApprovalID),
+					Params: map[string]any{
+						"latest_version":            newConfig.LatestVersion,
+						"minimum_supported_version": newConfig.MinimumSupportedVersion,
+						"enforce_minimum_version":   newConfig.EnforceMinimumVersion,
+						"download_url":              newConfig.DownloadURL,
+					},
+				}) {
+					return
+				}
 			}
 
 			updated, err := versionStore.UpdateConfig(r.Context(), newConfig)

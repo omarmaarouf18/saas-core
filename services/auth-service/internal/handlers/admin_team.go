@@ -55,6 +55,8 @@ type teamRequest struct {
 	Reason string `json:"reason"`
 	// ConfirmID repeats the staff ID when the result is a working admin.
 	ConfirmID string `json:"confirm_id"`
+	// ApprovalID is the other admin's request this call approves.
+	ApprovalID string `json:"approval_id"`
 }
 
 // AdminListTeam handles GET /admin/team: every console staff member.
@@ -123,6 +125,20 @@ func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 	if !ok || !confirmedAdmin(w, role, id, req) {
 		return
 	}
+	if role == reviewerauth.RoleAdmin {
+		_, err := a.store.GetReviewerByID(r.Context(), id)
+		if err == nil {
+			writeTeamError(w, http.StatusConflict, "id_taken", "this id is already used")
+			return
+		}
+		if !errors.Is(err, mongo.ErrNoDocuments) {
+			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
+			return
+		}
+		if !a.secondAdminForTeam(w, r, admin, auditTeamAdd, id, req, map[string]string{"id": id, "name": name, "role": string(role)}) {
+			return
+		}
+	}
 	token, err := jwtutil.GenerateSecureToken()
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
@@ -162,6 +178,10 @@ func (a *Auth) AdminSetTeamRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !confirmedAdmin(w, role, target.ID, req) {
+		return
+	}
+	if role == reviewerauth.RoleAdmin &&
+		!a.secondAdminForTeam(w, r, admin, auditTeamRole, target.ID, req, map[string]string{"role": string(role)}) {
 		return
 	}
 	ctx := r.Context()
@@ -224,6 +244,12 @@ func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 	if target.StoppedAt != nil && !confirmedAdmin(w, target.Role, target.ID, req) {
 		return
 	}
+	// Whoever renews a token sees it. Alone, an admin could take over a
+	// colleague's account this way and approve their own requests.
+	if target.Role == reviewerauth.RoleAdmin && target.ID != admin.ID &&
+		!a.secondAdminForTeam(w, r, admin, auditTeamToken, target.ID, req, map[string]string{}) {
+		return
+	}
 	token, err := jwtutil.GenerateSecureToken()
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
@@ -242,6 +268,13 @@ func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 	a.recordTeamChange(r, admin.ID, auditTeamToken, "REVIEWER_TOKEN_RENEWED", target.ID, req.Reason, details)
 	target.TokenIssuedAt, target.StoppedAt, target.StoppedBy = &now, nil, ""
 	writeTeamToken(w, http.StatusOK, teamMember(target, now), token)
+}
+
+// secondAdminForTeam is requireSecondAdmin for a change to the team.
+func (a *Auth) secondAdminForTeam(w http.ResponseWriter, r *http.Request, admin *models.Reviewer, action, targetID string, req *teamRequest, params map[string]string) bool {
+	return a.requireSecondAdmin(w, r, admin, reviewerauth.Approval{
+		Action: action, TargetType: "reviewer", TargetID: targetID, Reason: req.Reason, RequestID: strings.TrimSpace(req.ApprovalID), Params: params,
+	})
 }
 
 // teamMutation authenticates an admin and reads the body with its mandatory
