@@ -15,13 +15,14 @@
 
 ## Changes per commit (message only — NO SHAs)
 1. `feat(auth): the app decides the role of a Google or Apple sign-up (#12)`
+2. `docs: Google clients of the Console and Employees apps (#12)`
 
 ## Verification
 - `make check` before the commit — PASS
 - New server tests run the whole flow (first step, second step, stored user, session) for each app, against MongoDB and Redis with a fake provider
 
 ## Unverified
-- A real Google sign-in in Console and Employees: their Android clients do not exist in Google Cloud yet. Until then Google closes its sheet as if cancelled.
+- A real Google sign-in in Console and Employees. Their six Android clients were made in Google Cloud on 2026-12-26.
 
 ## Follow-ups / out-of-lane findings
 - Deploy the server before the apps: an old server refuses owners and makes customers out of Console sign-ups.

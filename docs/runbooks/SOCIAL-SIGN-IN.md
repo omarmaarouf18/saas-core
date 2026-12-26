@@ -14,7 +14,7 @@ are only named, with the place they live in.
 | | Server | App | Tried on a phone |
 |---|---|---|---|
 | Google, Android, customer app | on in production | on since 3.0.0+85 | yes, by the owner: account made, customer home opened |
-| Google, Android, Console and Employees | in code | in code; needs their Android clients (section 4) | no |
+| Google, Android, Console and Employees | in code | in code, Google Cloud is ready | no |
 | Google, iPhone | on in production | off (shown only together with Apple) | no |
 | Apple, iPhone | off, `503 social_disabled` | off | no |
 
@@ -117,10 +117,15 @@ External, status Testing.
 |---|---|---|
 | Web, `Waddify server` | the audience of every token; server and app use this ID | `172254376657-mn2sr6hr3n6taagip4fg0mvi1bvui53s.apps.googleusercontent.com` |
 | iOS | `app.waddify` | `172254376657-ofm5604m2g32o3ia5th2a2i1fs4ng463.apps.googleusercontent.com` |
-| `Waddify Android (Play)` | Play's app-signing key | `D4:5B:CB:D1:10:65:88:6E:52:E0:C9:1F:FB:87:97:93:42:76:2F:9A` |
-| `Waddify Android (Play, first key)` | Play's previous key | `D2:47:80:D9:87:23:45:20:97:E6:27:AD:16:DE:2A:44:EF:41:52:8E` |
-| `Waddify Android (APK, upload key)` | the APKs of `build-apk.yml` | `0A:DB:B6:E8:F3:CD:F3:EA:50:D8:FF:C4:A1:12:D7:59:AF:AE:10:0C` |
-| Android, **missing** | `app.waddify.console` and `app.waddify.employees`: one client each for the upload key (the SHA-1 above), and for each app's own Play app-signing key (Play Console → App signing) | to be made |
+| `Waddify Android (Play)` | `app.waddify`, Play's app-signing key | `D4:5B:CB:D1:10:65:88:6E:52:E0:C9:1F:FB:87:97:93:42:76:2F:9A` |
+| `Waddify Android (Play, first key)` | same, Play's previous key | `D2:47:80:D9:87:23:45:20:97:E6:27:AD:16:DE:2A:44:EF:41:52:8E` |
+| `Waddify Android (APK, upload key)` | same, the APKs of `build-apk.yml` | `0A:DB:B6:E8:F3:CD:F3:EA:50:D8:FF:C4:A1:12:D7:59:AF:AE:10:0C` |
+| `Waddify Console Android (Play)` | `app.waddify.console`, Play's key | `5D:EA:74:7C:72:C4:69:DE:15:9B:BE:5C:96:03:AD:FD:18:2A:0E:A5` |
+| `Waddify Console Android (Play, first key)` | same, Play's previous key | `44:A4:4F:00:EC:94:91:B0:15:27:52:CA:40:59:6C:F4:AA:B4:28:2F` |
+| `Waddify Console Android (APK, upload key)` | same, `build-apk.yml` | the upload key above |
+| `Waddify Employees Android (Play)` | `app.waddify.employees`, Play's key | `7F:90:0A:43:34:D3:1E:0D:8E:13:E6:AB:41:E3:56:35:A5:A0:00:4D` |
+| `Waddify Employees Android (Play, first key)` | same, Play's previous key | `23:BC:6A:FC:D8:0D:09:A8:9F:64:E2:09:73:B4:8E:BA:43:2D:97:36` |
+| `Waddify Employees Android (APK, upload key)` | same, `build-apk.yml` | the upload key above |
 | Android, trial | `app.waddify.trial`, builds for the laptop server | in the console |
 
 An Android client only has to exist: its ID is used nowhere. The web client has a
