@@ -149,7 +149,10 @@ func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 		reqBad, _ := http.NewRequest(http.MethodPost, server.URL+"/chat/internal/broadcast-location", bytes.NewReader(badBytes))
 		reqBad.Header.Set("Content-Type", "application/json")
 		reqBad.Header.Set("X-Internal-Token", testInternalToken)
-		respBad, _ := http.DefaultClient.Do(reqBad)
+		respBad, err := http.DefaultClient.Do(reqBad)
+		if err != nil {
+			t.Fatal(err)
+		}
 		defer respBad.Body.Close()
 		if respBad.StatusCode != http.StatusBadRequest {
 			t.Errorf("Expected HTTP 400 for missing employee_id, got %d", respBad.StatusCode)
@@ -157,7 +160,10 @@ func TestContract_UserToChat_BroadcastLocation(t *testing.T) {
 
 		// Case C: Negative Validation - Missing X-Internal-Token
 		reqNoToken, _ := http.NewRequest(http.MethodPost, server.URL+"/chat/internal/broadcast-location", bytes.NewReader(bodyBytes))
-		respNoToken, _ := http.DefaultClient.Do(reqNoToken)
+		respNoToken, err := http.DefaultClient.Do(reqNoToken)
+		if err != nil {
+			t.Fatal(err)
+		}
 		defer respNoToken.Body.Close()
 		if respNoToken.StatusCode != http.StatusForbidden {
 			t.Errorf("Expected HTTP 403 for missing token, got %d", respNoToken.StatusCode)

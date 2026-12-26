@@ -14,6 +14,8 @@
 - The server writes `: heartbeat` on every open stream every 30 s and announces it in `X-Heartbeat-Seconds`. The app treats
   three missing heartbeats as a dead connection. Without the header, as with an older server, it waits as before.
 - The heartbeat is one comment line without a blank line, because older apps turn a blank line into an empty event.
+- `go vet` warned about responses used before their error was checked in two contract tests. They now check first.
+- The `.env.example` comment on the payment bypass now says what the code does.
 
 ## Verification
 - `make check`: PASS before each commit.

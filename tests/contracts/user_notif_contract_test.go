@@ -177,7 +177,10 @@ func TestContract_UserToNotif_Send(t *testing.T) {
 		reqNoTenant, _ := http.NewRequest(http.MethodPost, server.URL+"/notifications/send", bytes.NewReader(badBytes))
 		reqNoTenant.Header.Set("Content-Type", "application/json")
 		reqNoTenant.Header.Set("X-Internal-Token", testInternalToken)
-		respNoTenant, _ := http.DefaultClient.Do(reqNoTenant)
+		respNoTenant, err := http.DefaultClient.Do(reqNoTenant)
+		if err != nil {
+			t.Fatal(err)
+		}
 		defer respNoTenant.Body.Close()
 		if respNoTenant.StatusCode != http.StatusBadRequest {
 			t.Errorf("Expected HTTP 400 for missing tenant_id, got %d", respNoTenant.StatusCode)
@@ -327,7 +330,10 @@ func TestContract_UserToNotif_BroadcastJobAlert(t *testing.T) {
 		reqBad, _ := http.NewRequest(http.MethodPost, server.URL+"/notifications/broadcast/job-alert", bytes.NewReader(badBytes))
 		reqBad.Header.Set("Content-Type", "application/json")
 		reqBad.Header.Set("X-Internal-Token", testInternalToken)
-		respBad, _ := http.DefaultClient.Do(reqBad)
+		respBad, err := http.DefaultClient.Do(reqBad)
+		if err != nil {
+			t.Fatal(err)
+		}
 		defer respBad.Body.Close()
 		if respBad.StatusCode != http.StatusBadRequest {
 			t.Errorf("Expected HTTP 400 for missing job_id, got %d", respBad.StatusCode)
