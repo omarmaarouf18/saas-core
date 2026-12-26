@@ -2,6 +2,13 @@
 
 This file tracks historical entries for the primary category: **Infrastructure & Tooling Changelog**.
 
+## Critical and Warning Alerts (ALERT-LEVELS, #45)
+
+- **Implementation Detail**: `hostcheck.sh` pings one healthchecks.io check for critical problems and one for warnings, and also watches OTP email, gateway 5xx answers and certificate expiry. Alerts go to Telegram. The accounts and the install on the VM are owner steps in `docs/runbooks/MONITORING.md`.
+- **Commit SHA**: ``e8beaf004299f2c6ad851b90ee7743a7cf2aba42``
+- **Verification**: per worklog (`infrastructure/deploy/monitor/test/hostcheck-local.sh`; nothing ran on the production VM).
+- **Worklog**: [docs/worklog/ALERT-LEVELS.md](../worklog/ALERT-LEVELS.md)
+
 ## Production Release and Deploy Without GitHub (CONTINUITY)
 
 - **Implementation Detail**: `make release` pushes to GitLab and GitHub, and `.github/workflows/mirror-gitlab.yml` is the safety net. When GitHub is down, `scripts/continuity/deploy-direct.sh` deploys from the laptop by running the steps of `infrastructure/deploy/deploy.yml`, and `scripts/continuity/snapshot.sh` keeps encrypted copies of the repositories. Runbook: `docs/runbooks/GITHUB-DOWN.md`.

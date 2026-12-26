@@ -18,7 +18,7 @@ For instructions on connecting Flutter apps running on physical devices, Android
 
 ## Manual KYC Approval Process (Ops Runbook)
 
-To maintain security and avoid exposing administrative endpoints that could be targeted by attackers, Know Your Customer (KYC) approval for tenant owners is deliberately **not** automated or exposed via in-app API endpoints.
+Reviewers approve and reject documents in the operations console (`kyc-reviewer-console`, manager level and up). The app has no approval endpoint, on purpose. The steps below are the fallback for a local stack, or when the console is down.
 
 ### Method 1: Using the Ops CLI Tool (Recommended)
 We provide a safe, validated CLI tool to manage owner KYC documents. The tool looks up the user by email, verifies that their role is owner, checks that their current KYC status is exactly `pending_super_admin_approval`, and prompts for confirmation before applying changes.
@@ -72,7 +72,7 @@ If the CLI tool is unavailable, approvals can be handled manually by an operatio
 
 ## Manual Tenant Subscription Activation Process (Ops Runbook)
 
-To prevent unverified upgrades and unauthorized access to premium features, transitioning a tenant's subscription to the `"paid"` tier is deliberately **not** automated or self-service via the API. Instead, upgrades must be requested via the app (which flags the subscription as `"pending_payment"`) and then manually activated by an operations engineer once out-of-band payment is confirmed.
+To prevent unverified upgrades and unauthorized access to premium features, transitioning a tenant's subscription to the `"paid"` tier is deliberately **not** automated or self-service via the API. Upgrades are requested in the app (which flags the subscription as `"pending_payment"`), and a manager activates them in the console's subscriptions queue, with a reason, once the payment is confirmed. The database steps below are the fallback, and leave no audit record.
 
 ### MongoDB Configuration Details
 * **Database**: `user_db` (`USER_MONGO_DATABASE`)
@@ -109,37 +109,17 @@ To prevent unverified upgrades and unauthorized access to premium features, tran
 
 ---
 
-## KYB/KYE Reviewer Onboarding Process (Ops Runbook)
+## Console Staff Onboarding (Ops Runbook)
 
-To minimize the attack surface of the running services, onboarding a KYB/KYE reviewer is deliberately **not** exposed via any HTTP API endpoint. Instead, reviewers are created out-of-band using a standalone CLI tool that connects directly to MongoDB.
+Console staff are `support`, `manager` or `admin` ([ADR-0033](docs/adr/0033-console-staff-levels.md)). An admin adds and stops them, changes their level and renews their 90-day tokens on the console's team page.
 
-### Step-by-Step Onboarding Instructions
+The first admin, and an admin when nobody can sign in any more, comes from the `onboard-reviewer` command. In production it is inside the auth-service container ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), "Console staff levels"). Against a local stack:
 
-1. **Locate the CLI Tool**: The tool is located at `services/auth-service/cmd/onboard-reviewer`.
-2. **Run the Onboarding Command**:
-   Execute the tool with the reviewer ID and display name as parameters and point the `MONGO_URI` environment variable to the target MongoDB instance:
-   ```bash
-   MONGO_URI="mongodb://localhost:27017" go run ./services/auth-service/cmd/onboard-reviewer --id=reviewer_omar --name="Omar Maarouf"
-   ```
-3. **Confirm Onboarding**:
-   If run interactively, the tool will prompt for confirmation:
-   ```text
-   Are you sure you want to onboard reviewer "reviewer_omar" (Omar Maarouf)? (y/N):
-   ```
-   Type `y` or `yes` to proceed. (Use the `--yes` flag to bypass this confirmation in non-interactive pipelines).
-4. **Retrieve the Token**:
-   The tool will generate a cryptographically secure token and output it to stdout exactly once:
-   ```text
-   Successfully onboarded reviewer "reviewer_omar"!
-   ----------------------------------------------------------------------
-   Generated Reviewer Token: <64-hex-token-shown-once>
-   ----------------------------------------------------------------------
-   WARNING: This token is displayed ONLY ONCE. Copy it now.
-   ```
-5. **Secure the Token**: Hand this token over to the reviewer out-of-band.
+```bash
+MONGO_URI="mongodb://localhost:27017" go run ./services/auth-service/cmd/onboard-reviewer --id=reviewer_omar --name="Omar Maarouf" --role=admin
+```
 
-> [!WARNING]
-> **Token Retrieval**: The generated token is displayed **only once** upon creation. It cannot be retrieved again from the database (it is a secret). If lost, the reviewer must be re-created with a new ID.
+It asks for confirmation (`--yes` skips that) and shows the token **once**. Hand it over out-of-band. A lost or expired token is replaced with `--renew-token --id=<reviewer-id>`.
 
 ---
 
@@ -147,10 +127,10 @@ To minimize the attack surface of the running services, onboarding a KYB/KYE rev
 
 One Flutter codebase (`frontend/`) builds three apps ([ADR-0030](docs/adr/0030-three-client-apps-from-one-codebase.md)). Page-level status: [docs/frontend/STATUS.md](docs/frontend/STATUS.md).
 
-*   **Waddify (customers)**: service directory, booking with a typed address and a price quote, price negotiation for rides, live order tracking, chat, ratings, and support tickets.
+*   **Waddify (customers)**: service directory, booking with a typed address and a price quote, price negotiation for rides, live order tracking with the road route, chat, ratings, support tickets, and sign-in with Google or Apple when configured.
 *   **Waddify Console (owners)**: today's overview, orders, payment review, team and fleet map, service setup, activity log, wallet, and plan.
 *   **Waddify Employees (couriers)**: job offers, the current job with live location, price negotiation, cash collection, and job history.
-*   **Reviewer / Admin Role**: *Excluded from consumer app per [ADR-0013](docs/adr/0013-support-agent-console-as-separate-client-application.md)*. Administrative review tools, KYB/KYE queues, and support ticket resolution are intentionally separated into a dedicated admin console application to prevent information leakage via mobile binary decompilation.
+*   **Reviewer / Admin Role**: *Excluded from consumer app per [ADR-0013](docs/adr/0013-support-agent-console-as-separate-client-application.md)*. Administrative review tools, KYB/KYE queues, and support ticket resolution are intentionally separated into the operations console (`kyc-reviewer-console`) to prevent information leakage via mobile binary decompilation.
 
 ---
 
