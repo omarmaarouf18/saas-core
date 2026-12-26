@@ -35,7 +35,7 @@ Downstream services authenticate requests via `auth-service` at `GET /auth/revie
 ```json
 {"error": "insufficient_role", "code": "insufficient_role", "required_role": "manager", "message": "this action needs the manager level"}
 ```
-A reviewer stored without a level, or with an unknown one, counts as `support`. Admins manage staff through [`/admin/team`](#14-console-team); `onboard-reviewer`, shipped in the auth-service image, adds the first admin and is the way back in.
+A reviewer stored without a level, or with an unknown one, counts as `support`. Admins manage staff through [`/admin/team`](#14-console-team). No endpoint gives admin access: only `onboard-reviewer`, shipped in the auth-service image and run on the server, adds or renews an admin.
 
 ### 1.3 Rate Limiting Architecture
 `authenticateReviewer` in auth-service (used by `/auth/reviewer/verify` and every reviewer endpoint) counts failed attempts on three keys:
@@ -1082,8 +1082,7 @@ Admins add console staff, change their level, stop them and renew their tokens (
 - **Service**: `auth-service`
 - **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
 - **Tokens** work for 90 days from `token_issued_at`. A token from before this rule starts its 90 days at its first use. The response that creates a token is the only place it ever appears.
-- **`confirm_id`** must repeat the member's id whenever the result is a working admin: adding one, promoting to `admin`, or renewing the token of a stopped admin. Otherwise `400 confirmation_required`.
-- **Two admins**: adding an admin, promoting to `admin` and renewing another admin's token wait for [a second admin](#15-approval-requests).
+- **Admin access is given on the server only**: adding an admin, promoting to `admin` and renewing another admin's token answer `403 admin_server_only`, whoever asks and whatever was approved. `onboard-reviewer` does these.
 - **One admin always remains**: admins cannot stop themselves or change their own level (`409 own_account`), and a change that would still leave no working admin is undone (`409 last_admin`).
 - A level change, a stop and a renewal also close the member's open chats.
 - **Errors** are `{"error": code, "code": code, "message": "..."}`.
@@ -1095,14 +1094,14 @@ Admins add console staff, change their level, stop them and renew their tokens (
 `{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired` or `stopped`) and, when known, `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.
 
 ### `POST /admin/team`
-- **Request Body**: `id` (3 to 40 lowercase letters, digits, `-` or `_`), `name` (1-80 characters), `role`, `reason` (1-1000 characters).
+- **Request Body**: `id` (3 to 40 lowercase letters, digits, `-` or `_`), `name` (1-80 characters), `role` (`support` or `manager`), `reason` (1-1000 characters).
 - **Response `201 Created`**: `{"member": member, "token": "..."}`.
-- **Errors**: `400 invalid_id`, `invalid_name`, `invalid_role`, `invalid_reason`; `409 id_taken`.
+- **Errors**: `400 invalid_id`, `invalid_name`, `invalid_role`, `invalid_reason`; `403 admin_server_only`; `409 id_taken`.
 - **Audit**: `team.add`, `REVIEWER_ADDED`.
 
 ### `POST /admin/team/{id}/role`
-- **Request Body**: `role`, `reason`. **Response `200 OK`**: `{"member": member}`.
-- **Errors**: `400 invalid_role`, `invalid_reason`; `404 not_found`; `409 same_level`, `own_account`, `last_admin`.
+- **Request Body**: `role` (`support` or `manager`), `reason`. **Response `200 OK`**: `{"member": member}`.
+- **Errors**: `400 invalid_role`, `invalid_reason`; `403 admin_server_only`; `404 not_found`; `409 same_level`, `own_account`, `last_admin`.
 - **Audit**: `team.role_change`, `REVIEWER_ROLE_CHANGED`.
 
 ### `POST /admin/team/{id}/stop`
@@ -1111,9 +1110,9 @@ Admins add console staff, change their level, stop them and renew their tokens (
 - **Audit**: `team.stop`, `REVIEWER_STOPPED`.
 
 ### `POST /admin/team/{id}/token`
-Replaces the token; the old one stops working. For a stopped member this ends the stop. Admins may renew their own.
+Replaces the token; the old one stops working. For a stopped member this ends the stop. Admins may renew their own token, not another admin's.
 - **Request Body**: `reason`. **Response `200 OK`**: `{"member": member, "token": "..."}`.
-- **Errors**: `400 invalid_reason`; `404 not_found`.
+- **Errors**: `400 invalid_reason`; `403 admin_server_only`; `404 not_found`.
 - **Audit**: `team.token_renew`, `REVIEWER_TOKEN_RENEWED`.
 
 ---
@@ -1149,10 +1148,10 @@ A manager approves by carrying the action out through its own endpoint, with the
 **Level**: support, the requester only. **Errors**: `404 not_found`; `409 not_pending`.
 
 ### 15.2 Two admins
-These wait for a second admin: a notification to `everyone`, forcing an app version, and giving admin access (adding an admin, promoting to `admin`, renewing another admin's token). While only one admin can sign in, they need no approval.
+These wait for a second admin: a notification to `everyone` and forcing an app version. While only one admin can sign in, they need no approval.
 
 1. The first call does nothing and answers `409 approval_required` with `request_id`. Repeating it returns the same request.
-2. Another admin calls the same endpoint with the same values (`params` of the request, and `target_id` for the team) and `approval_id`. This uses the request up.
+2. Another admin calls the same endpoint with the same values (`params` of the request) and `approval_id`. This uses the request up.
 
 An `approval_id` that is unknown, used, expired, the caller's own or for other values answers `409 approval_invalid`. If the action itself then fails, it needs a new request.
 

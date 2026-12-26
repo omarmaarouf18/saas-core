@@ -1,6 +1,6 @@
 # ADR-0033: Console Staff Levels (Support, Manager, Admin)
 
-- **Status**: Accepted (owner decision, 2026-12-25)
+- **Status**: Accepted (owner decision, 2026-12-25; sections 4 and 6 amended 2026-12-26: admin access is given on the server only)
 - **Date**: 2026-12-25
 - **Related**: ADR-0023 (Modular Operations Console Expansion). This record replaces its permanent boundary 2 (uniform operator permission model) and narrows boundary 1 (no provisioning from the console). ADR-0021, ADR-0022.
 
@@ -34,7 +34,7 @@ A reviewer is `support`, `manager` or `admin`. Each level can do everything the 
 | Notifications | | one user or one tenant | a whole role or everyone |
 | Audit log | their own actions | also those of support | everyone's |
 | App versions | | | read and change |
-| Console team | | | add, stop, change a level, renew a token |
+| Console team | | | add, stop, change a level, renew a token; never gives admin access |
 
 ### 2. The owning service enforces the level
 
@@ -48,7 +48,7 @@ A reviewer stored without a level, or with an unknown value, counts as `support`
 
 ### 4. Who sets levels
 
-The first admin is always made on the server with `onboard-reviewer`, which the auth-service image ships. Admins add, stop and re-level staff and renew tokens through `/admin/team`, each time with a reason and an audit record. An admin cannot stop or re-level themselves, so one always remains; the command is the way back in if every admin is locked out.
+Admins are made only on the server, with `onboard-reviewer`, which the auth-service image ships. No endpoint adds an admin, promotes anyone to admin or shows a new token of another admin, not even with a second admin's approval: whoever gets hold of one admin token must not be able to make more admins with it. Admins add, stop and re-level staff and renew tokens through `/admin/team`, each time with a reason and an audit record. An admin cannot stop or re-level themselves, so one always remains; the command is the way back in for an admin who is stopped or whose token ran out.
 
 ### 5. Tokens expire
 
@@ -58,7 +58,7 @@ A reviewer token works for 90 days, then an admin renews it. A token from before
 
 Support can ask management for an action above their level. The manager carries it out with their own token, so a request never carries access; it records who asked, why and who decided.
 
-A notification to everyone, a forced app version and giving admin access (adding, promoting, or renewing another admin's token) take two admins. The owning service asks auth-service right before acting (`reviewerauth.RequireSecondAdmin`) and refuses when it gets no answer. The second admin repeats the action with the request's id; the values must be the same, and a request works once. While only one admin can sign in, the action needs only its confirmation and its audit record, so a team with one admin is not locked out.
+A notification to everyone and a forced app version take two admins. The owning service asks auth-service right before acting (`reviewerauth.RequireSecondAdmin`) and refuses when it gets no answer. The second admin repeats the action with the request's id; the values must be the same, and a request works once. While only one admin can sign in, the action needs only its confirmation and its audit record, so a team with one admin is not locked out.
 
 Loosening the version policy needs no second admin, so a wrong forced version can be undone at once.
 
@@ -66,6 +66,7 @@ Loosening the version policy needs no second admin, so a wrong forced version ca
 
 ## Consequences
 
+- An admin whose token expired, or who was stopped, needs someone with access to the server. An admin who can still sign in renews their own token from the console.
 - One admin can still stop the other and then act alone. Stopping must stay possible for one person, because it answers a stolen token; it is audited.
 - A request is used up before the action runs. If the action then fails, it has to be requested again, which is the safe side of the two.
 

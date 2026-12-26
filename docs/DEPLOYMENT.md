@@ -479,7 +479,7 @@ docker exec -it saas-auth-service /bin/onboard-reviewer --id=<new-id> --name="<n
 docker exec saas-auth-service /bin/onboard-reviewer --renew-token --id=<reviewer-id>
 ```
 
-Tokens work for 90 days. Admins renew them, add staff and stop them from the console's team page. The command is for the first admin, and for `--renew-token` when no admin can sign in any more.
+Tokens work for 90 days. Admins manage support and managers from the console's team page. Nothing in the console gives admin access: making someone an admin, and `--renew-token` for an admin who can no longer sign in, are done with this command only.
 
 **Before the first release with levels**, set the owner's level in the database, otherwise nobody is an admin until the command above runs. The running services ignore the field, so this is safe to do early:
 

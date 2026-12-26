@@ -243,25 +243,6 @@ func (a *Auth) AdminApprovalGuard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, verdict)
 }
 
-// requireSecondAdmin is reviewerauth.RequireSecondAdmin for this service's
-// own actions.
-func (a *Auth) requireSecondAdmin(w http.ResponseWriter, r *http.Request, admin *models.Reviewer, action reviewerauth.Approval) bool {
-	raw, err := json.Marshal(action.Params)
-	var params string
-	if err == nil {
-		params, err = canonicalParams(raw)
-	}
-	var verdict reviewerauth.ApprovalVerdict
-	if err == nil {
-		verdict, err = a.secondAdmin(r, admin, action, params)
-	}
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
-		return false
-	}
-	return verdict.Proceed(w)
-}
-
 // secondAdmin decides whether admin may carry out action now. With a request
 // ID it uses up another admin's request for exactly this. Without one, it
 // allows the action when no other admin can sign in, and otherwise leaves it
