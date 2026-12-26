@@ -40,6 +40,9 @@ import (
 	"github.com/project/shared/infra/tlsutil"
 )
 
+// notificationStreamPath is the one route that stays open (SSE).
+const notificationStreamPath = "/api/v1/notifications/stream"
+
 func main() {
 	// --check-env: validate config and exit without starting the server.
 	// Used by the CD pipeline pre-flight to verify env vars before deployment.
@@ -184,7 +187,7 @@ func main() {
 	sseLimiter := middleware.NewRateLimiter(sseRl, cfg.TrustedProxyIPs)
 	versionGated := middleware.VersionGate(versionStore)(mux)
 	rateLimited := middleware.RateLimitWithOverrides(limiter, map[string]*middleware.RateLimiter{
-		"/api/v1/notifications/stream": sseLimiter,
+		notificationStreamPath: sseLimiter,
 	})(versionGated)
 	maxBounded := handlerutil.MaxBytesMiddleware(1 << 20)(rateLimited)
 	logged := middleware.Logging(cfg.AllowedOrigin)(maxBounded)
@@ -205,27 +208,16 @@ func main() {
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	// Graceful shutdown.
-	go func() {
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		<-sigCh
-		log.Println("[GATEWAY] Shutting down...")
-
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("[ERROR] server shutdown error: %v", err)
-		}
-	}()
+	server.Handler = handlerutil.BreakOnShutdown(server, notificationStreamPath, logged)
 
 	tlsConfig, err := servertls.Config(cfg.ExternalTLSCertPath, cfg.ExternalTLSKeyPath, cfg.TLSCertPath, cfg.TLSKeyPath, cfg.TLSCAPath)
 	if err != nil {
 		log.Fatalf("[GATEWAY] TLS setup failed: %v", err)
 	}
 	server.TLSConfig = tlsConfig
-	if err := server.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := handlerutil.ServeTLS(stopCtx, server); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
 }

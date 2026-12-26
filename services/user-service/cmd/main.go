@@ -139,24 +139,17 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	go func() {
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		<-sigCh
-		log.Println("[USER] Shutting down...")
-		shutdownCtx, sc := context.WithTimeout(context.Background(), 10*time.Second)
-		defer sc()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("[ERROR] server shutdown error: %v", err)
-		}
-		if err := mongoStore.Close(shutdownCtx); err != nil {
-			log.Printf("[ERROR] mongo store close error: %v", err)
-		}
-	}()
-
 	log.Printf("User Service listening on %s (HTTPS, MongoDB-backed)", addr)
-	if err := server.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := handlerutil.ServeTLS(stopCtx, server); err != nil {
 		log.Fatalf("Server error: %v", err)
+	}
+
+	closeCtx, cancelClose := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelClose()
+	if err := mongoStore.Close(closeCtx); err != nil {
+		log.Printf("[ERROR] mongo store close error: %v", err)
 	}
 }
 
