@@ -31,7 +31,9 @@ services:
   # Data Stores
   # ---------------------------------------------------------------------------
   mongo:
-    image: mongo:7
+    # Exact version and digest: with a floating tag every deploy's pull could
+    # upgrade and restart the database. Upgrade it on purpose, after a backup.
+    image: mongo:7.0.50@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
     container_name: saas-mongo
     logging: *default-logging
     mem_limit: 400m
