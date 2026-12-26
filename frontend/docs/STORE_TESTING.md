@@ -11,10 +11,11 @@ to production or submits for App Store review.
 | Internal testing | `internal` track | internal testers (App Store Connect users) | automatic on every push to `main` of the mobile repo |
 | Closed testing | closed track (default `alpha`) | external tester groups (beta review on the first build of each version) | manual: **Store testing (promote to closed)** |
 
-The GitHub-release APK channel (`build-apk.yml`, `app-release.json`) is
-unchanged and still debug-signed. A phone that has the side-loaded APK must
-**uninstall it** before installing the store build (different signing key,
-same application ID).
+The GitHub-release APK channel (`build-apk.yml`, `app-release.json`) signs with
+the upload key (section 2.1) and fails without it. Older releases were signed
+with a debug key that changed on every run, so a phone that has one must
+**uninstall it** once before installing the new APK. Play signs with its own key, so
+moving between the side-loaded APK and the store build also needs an uninstall.
 
 ---
 
