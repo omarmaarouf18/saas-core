@@ -190,9 +190,9 @@ jobs:
           # installs only. Guarded by "Verify app-release.json channel" below
           # and scripts/test_apk_channel.sh in saas-core.
           echo "apk_url=${BASE}/app-release.apk" >> "$GITHUB_OUTPUT"
-          echo "apk_url_armeabi_v7a=${BASE}/app-armeabi-v7a-release.apk" >> "$GITHUB_OUTPUT"
-          echo "apk_url_arm64_v8a=${BASE}/app-arm64-v8a-release.apk" >> "$GITHUB_OUTPUT"
-          echo "apk_url_x86_64=${BASE}/app-x86_64-release.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_url_armeabi_v7a=${BASE}/waddify-armeabi-v7a.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_url_arm64_v8a=${BASE}/waddify-arm64-v8a.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_url_x86_64=${BASE}/waddify-x86_64.apk" >> "$GITHUB_OUTPUT"
           echo "apk_url_universal=${BASE}/app-release.apk" >> "$GITHUB_OUTPUT"
           echo "base=${BASE}" >> "$GITHUB_OUTPUT"
           SIZE_MB=$(du -m dist/waddify.apk | cut -f1)
