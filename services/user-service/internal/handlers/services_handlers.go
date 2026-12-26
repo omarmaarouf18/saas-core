@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,39 +38,7 @@ func (u *UserService) ListServices(w http.ResponseWriter, r *http.Request) {
 		if id == "" {
 			id = q.Get("service_id")
 		}
-		svc := u.store.GetServiceByID(ctx, id)
-		if svc == nil || svc.OwnerClosed {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
-			return
-		}
-		if isLocalPath(svc.PhotoURL) {
-			svc.PhotoURL = ""
-		}
-		if svc.IsHidden {
-			// Hidden from marketplace: only the owner or reviewer sees it
-			callerToken := resolveOwnerAuthToken(r, q.Get("owner_token"), q.Get("owner_id"))
-			isOwner := false
-			if callerToken != "" {
-				if ownerID, err := resolveTokenWithRole(callerToken, "owner"); err == nil && ownerID == svc.TenantID {
-					isOwner = true
-				} else if callerToken == svc.TenantID {
-					isOwner = true
-				}
-			}
-			if u.internalServiceToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(u.internalServiceToken)) == 1 {
-				isOwner = true
-			}
-			if !isOwner {
-				writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
-				return
-			}
-			svc.HiddenNotice = "hidden by support: " + svc.HiddenReason
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"count":    1,
-			"service":  svc,
-			"services": []*models.Service{svc},
-		})
+		u.writeSingleService(w, r, id)
 		return
 	}
 
@@ -111,6 +78,7 @@ func (u *UserService) ListServices(w http.ResponseWriter, r *http.Request) {
 	// ADR-0024: the public listing excludes closed tenants' services server-side
 	// (missing/unpaid/expired subscription); customers need no client-side logic.
 	services := u.store.ListServicesOpenOnly(ctx, sortBy, nearBy, refLat, refLon, radius, limit, offset)
+	services = u.withoutSuspendedOwners(ctx, services)
 	for i := range services {
 		if isLocalPath(services[i].PhotoURL) {
 			services[i].PhotoURL = ""
