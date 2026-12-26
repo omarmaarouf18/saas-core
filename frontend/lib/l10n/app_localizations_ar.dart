@@ -82,9 +82,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enumTxnEscrowRelease => 'صرف ضمان';
 
   @override
-  String get enumTxnPlatformFee => 'رسوم المنصة';
-
-  @override
   String get enumTxnPayout => 'سحب أرباح';
 
   @override
@@ -3236,9 +3233,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ownPlanFeatureTracking => 'مكان المندوب مباشر على طلباتك';
 
   @override
-  String get ownPlanFeatureNoCommission => 'من غير عمولة على طلباتك';
-
-  @override
   String get ownPlanChangeTitle => 'تغيير الباقة';
 
   @override
@@ -3886,7 +3880,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.';
+      'اقتراحات العناوين مش متاحة دلوقتي. اتأكد إن العلامة على المكان الصح.';
+
+  @override
+  String get geoPickOrMove =>
+      'اختار العنوان من القايمة، أو حدد مكانه على الخريطة';
 
   @override
   String tripDistanceDuration(String km, String minutes) {

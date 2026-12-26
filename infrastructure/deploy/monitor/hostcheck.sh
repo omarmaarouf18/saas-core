@@ -6,9 +6,18 @@
 # 5 minutes. Install: infrastructure/deploy/monitor/install.sh. Runbook:
 # docs/runbooks/MONITORING.md.
 #
-# What it checks; every failure is collected into one line, and the run pings
-# a healthchecks.io-compatible dead-man URL (the bare URL when all checks
-# pass, /fail with the reason as the body when one fails):
+# What it checks. Findings have two levels, each with its own
+# healthchecks.io-compatible dead-man URL (ALERT-LEVELS), so the owner can
+# route them to a loud and a quiet channel. Every run pings both: the bare URL
+# when that level has no findings, /fail with the reasons as the body when it
+# has. Without a WARN_PING_FILE the warnings go to the critical URL instead.
+#   critical (PING_FILE): customers are affected now, or are about to be
+#     - a container is not running or not healthy, seen twice RECHECK_DELAY
+#       seconds apart so that a deploy in progress does not alert
+#     - / is at least DISK_CRIT_PCT full (MongoDB stops when it fills up)
+#     - OTP emails fail and none got through (nobody can sign in)
+#   warning (WARN_PING_FILE): everything else below
+#
 #   1. disk: usage of / below DISK_MAX_PCT (85% of ~8 GB)
 #   2. memory: MemAvailable above MEM_MIN_MB (80 MB; only ~380 MB is free)
 #   3. every container of the COMPOSE project is running, and every one of
@@ -21,9 +30,15 @@
 #      absent (the backup also pings its own dead-man check at each run and
 #      failure, see docs/runbooks/BACKUP-RESTORE.md; this check also catches
 #      a backup that never runs at all)
+#   6. OTP emails: failed sends in the last OTP_WINDOW, counted in the
+#      auth-service log
+#   7. server errors: 5xx answers in the last HTTP_WINDOW, counted in the
+#      gateway log
+#   8. the public TLS certificates are valid for CERT_MIN_DAYS more days
+# Only counts leave the logs of 6 and 7: they hold customer emails and paths.
 #
-# Secrets: the ping URL is a secret. It lives in the root-only PING_FILE
-# (first line) and reaches curl through a stdin config (-K -, like the SAS
+# Secrets: both ping URLs are secrets. They live in the root-only ping files
+# (first line) and reach curl through a stdin config (-K -, like the SAS
 # in backup.sh), never on a command line and never in a log — only the ping
 # suffix is logged. A missing, empty or https-less ping file disables the
 # feature with one log line; a failed ping is a WARN and never fails the
@@ -32,7 +47,7 @@
 # code would only add noise; the ping tells the owner how the host is.
 # One short line always lands in the journal:
 #   hostcheck: ok: disk 12%, mem 310MB, 9 containers, healthchecks ok, no restart loop, backup marker absent
-#   hostcheck: FAIL: disk / usage 91% >= 85%; container saas-auth-service health=unhealthy
+#   hostcheck: FAIL: CRITICAL: container saas-auth-service health=unhealthy; WARNING: disk / usage 91% >= 85%
 set -euo pipefail
 
 # Refuse xtrace: it would print every command line, and arguments of the
@@ -48,31 +63,46 @@ export LC_ALL=C
 
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-saas-core-deploy}"
 DISK_MAX_PCT="${DISK_MAX_PCT:-85}"
+DISK_CRIT_PCT="${DISK_CRIT_PCT:-95}"
 MEM_MIN_MB="${MEM_MIN_MB:-80}"
+RECHECK_DELAY="${RECHECK_DELAY:-60}"
+AUTH_CONTAINER="${AUTH_CONTAINER:-saas-auth-service}"
+GATEWAY_CONTAINER="${GATEWAY_CONTAINER:-saas-api-gateway}"
+OTP_WINDOW="${OTP_WINDOW:-30m}"
+OTP_FAIL_MIN="${OTP_FAIL_MIN:-3}"
+HTTP_WINDOW="${HTTP_WINDOW:-10m}"
+HTTP_5XX_MIN="${HTTP_5XX_MIN:-20}"
+# The names in the Caddyfile, asked of the local Caddy. Empty: check off.
+CERT_HOSTS="${CERT_HOSTS-api.logiclinkeg.tech kyc.logiclinkeg.tech}"
+CERT_ADDR="${CERT_ADDR:-127.0.0.1:443}"
+CERT_MIN_DAYS="${CERT_MIN_DAYS:-10}"
 PING_FILE="${PING_FILE:-/etc/quickdelivery-monitor/ping}"
+WARN_PING_FILE="${WARN_PING_FILE:-/etc/quickdelivery-monitor/ping-warning}"
 STATE_DIR="${STATE_DIR:-/var/lib/quickdelivery-monitor}"
 BACKUP_STATE_DIR="${BACKUP_STATE_DIR:-/var/lib/quickdelivery-backup}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-5}"
 MAX_TIME="${MAX_TIME:-10}"
 
-REASON=""
+CRIT=""
+WARN=""
 PING_URL=""
 
 log() { printf 'hostcheck: %s\n' "$1"; }
 
-fail_add() { # fail_add <one-line reason>; reasons are built only from
-	# this script's own words, container- or backup-state text, never secrets
-	REASON="${REASON}${REASON:+; }$1"
-}
+# Reasons are built only from this script's own words, counts, and container-
+# or backup-state text, never secrets.
+crit_add() { CRIT="${CRIT}${CRIT:+; }$1"; }
+fail_add() { WARN="${WARN}${WARN:+; }$1"; }
 
-read_ping_url() { # read_ping_url: sets PING_URL, disabled branch logs one line
-	[ -f "$PING_FILE" ] || {
-		log "ping disabled ($PING_FILE does not exist; docs/runbooks/MONITORING.md)"
+read_ping_url() { # read_ping_url <file>: sets PING_URL, disabled branch logs one line
+	PING_URL=""
+	[ -f "$1" ] || {
+		log "ping disabled ($1 does not exist; docs/runbooks/MONITORING.md)"
 		return 0
 	}
-	PING_URL="$(head -n 1 "$PING_FILE" | tr -d '\r\n\t ')"
+	PING_URL="$(head -n 1 "$1" | tr -d '\r\n\t ')"
 	[ -n "$PING_URL" ] || {
-		log "ping disabled ($PING_FILE is empty)"
+		log "ping disabled ($1 is empty)"
 		return 0
 	}
 	case "$PING_URL" in */) PING_URL="${PING_URL%/}" ;; esac
@@ -80,7 +110,7 @@ read_ping_url() { # read_ping_url: sets PING_URL, disabled branch logs one line
 	https://*) : ;;
 	http://127.0.0.1:[0-9]*) : ;;
 	*)
-		log "ping disabled ($PING_FILE holds a URL this script will not use)"
+		log "ping disabled ($1 holds a URL this script will not use)"
 		PING_URL=""
 		;;
 	esac
@@ -102,7 +132,9 @@ ping_hc() { # ping_hc <suffix: ""|/fail> <body>; best effort, never fails
 # --- 1. disk -------------------------------------------------------------------
 diskpct="$(df -P / | awk 'NR==2 { sub(/%$/, "", $5); print $5 }' 2>/dev/null || true)"
 if [ -n "$diskpct" ] && [ "$diskpct" -ge 0 ] 2>/dev/null; then
-	if [ "$diskpct" -ge "$DISK_MAX_PCT" ]; then
+	if [ "$diskpct" -ge "$DISK_CRIT_PCT" ]; then
+		crit_add "disk / usage $diskpct% >= $DISK_CRIT_PCT%"
+	elif [ "$diskpct" -ge "$DISK_MAX_PCT" ]; then
 		fail_add "disk / usage $diskpct% >= $DISK_MAX_PCT%"
 	fi
 else
@@ -124,23 +156,44 @@ fi
 # field value ever contains: <name>|<project>|<hc yes/no>|<health or "none">|
 # <RestartCount>|<State.Status>. The health field is never empty, so the
 # column count is stable even for containers without a healthcheck.
-mapfile -t inspect_rows < <(
-	docker ps -aq 2>/dev/null | xargs -r docker inspect \
-		--format '{{.Name}}|{{index .Config.Labels "com.docker.compose.project"}}|{{if .Config.Healthcheck}}hc{{else}}no{{end}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.RestartCount}}|{{.State.Status}}' 2>/dev/null |
-		awk -F'|' -v proj="$COMPOSE_PROJECT" '$2 == proj { sub(/^\//, "", $1); OFS=" "; print $1, $3, $4, $5, $6 }'
-) || true
-N_CONTAINERS=${#inspect_rows[@]}
-if [ "$N_CONTAINERS" -eq 0 ]; then
-	fail_add "no containers found for compose project $COMPOSE_PROJECT (docker unreachable or the stack is gone)"
-else
-	declare -A restart_now=()
+inspect_stack() { # sets inspect_rows
+	mapfile -t inspect_rows < <(
+		docker ps -aq 2>/dev/null | xargs -r docker inspect \
+			--format '{{.Name}}|{{index .Config.Labels "com.docker.compose.project"}}|{{if .Config.Healthcheck}}hc{{else}}no{{end}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.RestartCount}}|{{.State.Status}}' 2>/dev/null |
+			awk -F'|' -v proj="$COMPOSE_PROJECT" '$2 == proj { sub(/^\//, "", $1); OFS=" "; print $1, $3, $4, $5, $6 }'
+	) || true
+}
+
+stack_problems() { # one line per container that is not running or not healthy
+	local row name is_hc health restarts state_status
+	if [ "${#inspect_rows[@]}" -eq 0 ]; then
+		echo "no containers found for compose project $COMPOSE_PROJECT (docker unreachable or the stack is gone)"
+		return 0
+	fi
 	for row in "${inspect_rows[@]}"; do
 		read -r name is_hc health restarts state_status <<<"$row"
 		if [ "$state_status" != "running" ]; then
-			fail_add "container $name is $state_status"
+			echo "container $name is $state_status"
 		elif [ "$is_hc" = "hc" ] && [ "$health" != "healthy" ]; then
-			fail_add "container $name health=${health:-none}"
+			echo "container $name health=${health:-none}"
 		fi
+	done
+}
+
+inspect_stack
+if [ -n "$(stack_problems)" ]; then
+	sleep "$RECHECK_DELAY"
+	inspect_stack
+fi
+while IFS= read -r problem; do
+	[ -z "$problem" ] || crit_add "$problem"
+done < <(stack_problems)
+
+N_CONTAINERS=${#inspect_rows[@]}
+if [ "$N_CONTAINERS" -gt 0 ]; then
+	declare -A restart_now=()
+	for row in "${inspect_rows[@]}"; do
+		read -r name _ _ restarts _ <<<"$row"
 		restart_now["$name"]="$restarts"
 	done
 	mkdir -p "$STATE_DIR"
@@ -166,13 +219,62 @@ if [ -f "$backup_marker" ]; then
 	fail_add "backup FAILED marker present: $(head -c 120 "$backup_marker" | tr -s ' \n' ' ')"
 fi
 
+# --- 6. OTP emails ---------------------------------------------------------------
+# One mistyped address also fails, so a few failures are needed, and it is
+# critical only when no email got through in the same window.
+count_log() { # count_log <container> <window> <regex>
+	docker logs --since "$2" "$1" 2>&1 | grep -cE "$3" || true
+}
+otp_failed="$(count_log "$AUTH_CONTAINER" "$OTP_WINDOW" '^[0-9/]+ [0-9:.]+ \[RESEND\] Error dispatching OTP email')"
+if [ "$otp_failed" -ge "$OTP_FAIL_MIN" ]; then
+	otp_sent="$(count_log "$AUTH_CONTAINER" "$OTP_WINDOW" '^[0-9/]+ [0-9:.]+ \[RESEND\] OTP email successfully dispatched')"
+	if [ "$otp_sent" -eq 0 ]; then
+		crit_add "OTP emails: $otp_failed failed, none sent in $OTP_WINDOW"
+	else
+		fail_add "OTP emails: $otp_failed failed, $otp_sent sent in $OTP_WINDOW"
+	fi
+fi
+
+# --- 7. server errors --------------------------------------------------------------
+# Anchored at the end of the line: the path before it is client-controlled.
+http_5xx="$(count_log "$GATEWAY_CONTAINER" "$HTTP_WINDOW" '\[TRAFFIC\] .* → 5[0-9][0-9] \([^ ]*\)$')"
+if [ "$http_5xx" -ge "$HTTP_5XX_MIN" ]; then
+	fail_add "gateway answered $http_5xx requests with 5xx in $HTTP_WINDOW"
+fi
+
+# --- 8. public TLS certificates ------------------------------------------------------
+for host in $CERT_HOSTS; do
+	cert="$(timeout 10 openssl s_client -connect "$CERT_ADDR" -servername "$host" </dev/null 2>/dev/null |
+		openssl x509 2>/dev/null || true)"
+	if [ -z "$cert" ]; then
+		fail_add "certificate of $host could not be read"
+	elif ! openssl x509 -noout -checkend "$((CERT_MIN_DAYS * 86400))" <<<"$cert" >/dev/null 2>&1; then
+		fail_add "certificate of $host expires in less than $CERT_MIN_DAYS days"
+	fi
+done
+
 # --- result: ping, then log the outcome (the log is neutral: ok or findings) ------
-read_ping_url
-if [ -z "$REASON" ]; then
-	log "ok: disk ${diskpct:-?}%, mem ${mem_mb:-?}MB, $N_CONTAINERS containers of $COMPOSE_PROJECT, healthchecks ok, no restart loop, backup marker absent"
-	ping_hc "" "ok: disk ${diskpct:-?}%, mem ${mem_mb:-?}MB free, $N_CONTAINERS containers healthy"
+summary="disk ${diskpct:-?}%, mem ${mem_mb:-?}MB, $N_CONTAINERS containers of $COMPOSE_PROJECT"
+if [ -z "$CRIT$WARN" ]; then
+	log "ok: $summary, healthchecks ok, no restart loop, backup marker absent"
 else
-	log "FAIL: $REASON"
-	ping_hc /fail "host not healthy: $REASON"
+	log "FAIL: ${CRIT:+CRITICAL: $CRIT}${CRIT:+${WARN:+; }}${WARN:+WARNING: $WARN}"
+fi
+
+ping_level() { # ping_level <reasons>, to the PING_URL just read
+	if [ -z "$1" ]; then
+		ping_hc "" "ok: $summary"
+	else
+		ping_hc /fail "host not healthy: $1"
+	fi
+}
+if [ -f "$WARN_PING_FILE" ]; then
+	read_ping_url "$PING_FILE"
+	ping_level "$CRIT"
+	read_ping_url "$WARN_PING_FILE"
+	ping_level "$WARN"
+else
+	read_ping_url "$PING_FILE"
+	ping_level "$CRIT${CRIT:+${WARN:+; }}$WARN"
 fi
 exit 0

@@ -60,3 +60,4 @@ When adding a new ADR, use the following template:
 *   [ADR-0029: Rebrand from Quick Delivery to Waddify](0029-rebrand-to-waddify.md) — Accepted
 *   [ADR-0030: Three client apps from one Flutter codebase](0030-three-client-apps-from-one-codebase.md) — Accepted
 *   [ADR-0032: Google Maps Platform for Maps, Address Search, and Road Distance](0032-google-maps-platform.md) — Accepted (replaces the map tile choice of ADR-0008; ADR-0031 is reserved)
+*   [ADR-0033: Console Staff Levels (Support, Manager, Admin)](0033-console-staff-levels.md) — Accepted (replaces the uniform permission model of ADR-0023)

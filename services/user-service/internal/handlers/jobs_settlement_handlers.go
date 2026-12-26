@@ -268,15 +268,13 @@ func (u *UserService) CompleteJob(w http.ResponseWriter, r *http.Request) {
 			_ = u.store.ReleaseCourierLock(ctx, job.OwnerID, job.EmployeeID, job.ID)
 		}
 
-		log.Printf("[USER] COD Job %s completed: actual_cash_collected=%.2f logged (0%% platform commission)", job.ID, cashAmount)
+		log.Printf("[USER] COD Job %s completed: actual_cash_collected=%.2f logged", job.ID, cashAmount)
 		u.notifyCustomerJobDelivered(job)
 		resp := map[string]any{
-			"message":              "COD job completed and collection recorded (0% platform commission)",
+			"message":              "COD job completed and collection recorded",
 			"job_id":               job.ID,
 			"total_amount":         cashAmount,
 			"cash_amount_recorded": cashAmount,
-			"platform_fee":         0.0,
-			"platform_fee_pct":     0.0,
 		}
 		if distanceReview != nil {
 			resp["distance_review"] = distanceReview
@@ -294,10 +292,10 @@ func (u *UserService) CompleteJob(w http.ResponseWriter, r *http.Request) {
 	// jobs' escrow (ADR-0002 wallet isolation) and eliminates stranded funds.
 	amount = job.LockedEscrowAmount
 
-	// Release escrow with profit splitting (Non-COD flow). The completion
+	// Release the escrow to the owner (Non-COD flow). The completion
 	// entry rides the same atomic update as the status flip (ADR-0028 §2.3);
 	// the redundant UpdateJobStatus(completed) below is entry-free.
-	if err := u.store.ReleaseEscrowWithSplit(ctx, job.OwnerID, job.ID, amount, models.JobStatusHistoryEntry{
+	if err := u.store.ReleaseEscrow(ctx, job.OwnerID, job.ID, amount, models.JobStatusHistoryEntry{
 		Status:    models.JobStatusCompleted,
 		At:        time.Now().UTC(),
 		ActorRole: completionActorRole,
@@ -317,19 +315,11 @@ func (u *UserService) CompleteJob(w http.ResponseWriter, r *http.Request) {
 		_ = u.store.ReleaseCourierLock(ctx, job.OwnerID, job.EmployeeID, job.ID)
 	}
 
-	// The response must reflect the ACTUAL fund movement. ReleaseEscrowWithSplit
-	// credits 100% of the released amount (ADR-0017 zero-commission model);
-	// deriving a percentage-based fee/net split from mutable platform_config
-	// here previously displayed a phantom fee that was never deducted.
-	fee := 0.0
-	net := amount
-
-	log.Printf("[USER] Job %s completed: released=%.2f fee=0.00 net_to_tenant=%.2f (zero-commission release)", job.ID, amount, net)
+	// The response reports the amount that actually moved: the released escrow.
+	log.Printf("[USER] Job %s completed: escrow released=%.2f", job.ID, amount)
 	u.notifyCustomerJobDelivered(job)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"message": "job completed — escrow released (0% platform commission)",
+		"message": "job completed — escrow released",
 		"job_id":  job.ID, "total_amount": amount,
-		"platform_fee": fee, "platform_fee_pct": 0.0,
-		"net_to_tenant": net,
 	})
 }

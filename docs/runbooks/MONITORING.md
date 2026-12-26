@@ -23,11 +23,24 @@ backup's own dead-man section is in
 | :--- | :--- | :--- | :--- |
 | 1. External uptime | public endpoints from outside the VM | UptimeRobot or Better Stack (free tier), poll every 5 min | VM/network down, TLS broken, Caddy dead — the whole site unreachable even while the inside "looks fine" |
 | 2. Backup dead-man | the daily backup run | healthchecks.io check, pinged by `backup.sh` on /start, success and /fail | backup that never runs, hangs or dies: VM fine but backups silently broken |
-| 3. Host health | the VM from the inside every 5 min | healthchecks.io check, pinged by `hostcheck.sh` on success /fail | disk filling up, memory starvation, containers unhealthy/stopped/restarting in a loop, a failed backup while it happens |
+| 3. Host health | the VM from the inside every 5 min | two healthchecks.io checks (critical and warning), pinged by `hostcheck.sh` on success /fail | see *Critical and warning alerts* |
 
 Layer 1 sees what a customer sees. Layers 2 and 3 see what dashboards of
 layer 1 cannot: a backup job that dies overnight, or a crash-looping
 container behind a Caddy that still answers.
+
+## Critical and warning alerts
+
+`hostcheck.sh` sorts what it finds into two levels and pings one check for
+each, so that a full night's sleep is only interrupted by the first kind:
+
+| Check | Goes red when |
+| :--- | :--- |
+| `qd-critical` | a container is stopped or unhealthy (seen twice, 60 s apart, so a deploy does not alert), / is 95 % full, OTP emails fail and none got through in 30 min, or the VM stopped pinging |
+| `qd-warning` | / is 85 % full, memory is low, a container restarted, the backup failed, some OTP emails fail, the gateway answered 20 or more requests with 5xx in 10 min, a public TLS certificate ends in less than 10 days |
+
+Without a warning ping URL the warnings go to `qd-critical` too, so an
+install from before this split keeps working.
 
 ## Accounts and checks to create
 
@@ -38,27 +51,31 @@ the VM only, root-only, by the install scripts.**
 
 ### healthchecks.io (free: 20 checks)
 
-Create two checks:
+Create three checks:
 
 1. **Check `qd-backup`** — *Settings* → Period **1 day**, Grace period
    **2 h**. The backup runs daily at 03:30 Africa/Cairo with up to 20 min
    random delay, so any day without a success ping (and without a /fail)
    alerts you within grace after ~26 h. Alternative: set the schedule as cron
    `30 3 * * *`, timezone Africa/Cairo; keep grace 1-2 h.
-2. **Check `qd-hostcheck`** — Period **5 min**, Grace **10 min**. hostcheck
+2. **Check `qd-critical`** — Period **5 min**, Grace **10 min**. hostcheck
    runs every 5 minutes (+30 s jitter) and pings the bare URL on success and
    `/fail` when a check fails, so most host problems alert within minutes;
-   the grace covers missed runs while the VM reboots.
+   the grace covers missed runs while the VM reboots. (An existing
+   `qd-hostcheck` check can be renamed to this.)
+3. **Check `qd-warning`** — same period and grace.
 
-For both checks open the check's **ping URL** page (the plain `https://hc-ping.com/<uuid>`
+For each check open the check's **ping URL** page (the plain `https://hc-ping.com/<uuid>`
 line, no suffix and no trailing slash — the scripts append `/start` and
-`/fail` themselves). Note the URLs in the password manager as "backup ping"
-and "hostcheck ping".
+`/fail` themselves). Note the URLs in the password manager as "backup ping",
+"critical ping" and "warning ping".
 
-Alert delivery: *How it works → Notifications* — email is configured on
-signup; to get it on the phone, add a **Pushover**, **Telegram** or **ntfy**
-integration and select it for both checks (free tier allows the
-integrations; their accounts and tokens live in the password manager too).
+Alert delivery (owner decision: Telegram). healthchecks.io has a ready bot,
+so there is no bot or token of our own. Make two Telegram groups, a loud one
+for critical alerts and a muted one for the rest. In healthchecks.io add the
+**Telegram** integration once per group, then on each check's page switch on
+only its group: the loud one for `qd-critical`, the muted one for
+`qd-warning` and `qd-backup`. Email is configured on signup.
 There is no SMTP on the VM, which is exactly why the delivery is external.
 
 ### UptimeRobot or Better Stack (free tier)
@@ -70,8 +87,7 @@ Two HTTPS monitors, each with a 5-minute interval:
 | `qd-api-health` | `https://api.logiclinkeg.tech/health` | HTTP 200 |
 | `qd-kyc` | `https://kyc.logiclinkeg.tech/` | HTTP 200 |
 
-Add the same alert channels (email + phone app integration) as for
-healthchecks.io.
+UptimeRobot's free tier has no Telegram: alerts come by email and its phone app.
 
 ## Install on the VM
 
@@ -92,13 +108,14 @@ On the VM (whole copy; everything as root):
 ```bash
 sudo ~/quickdelivery-backup/install.sh --set-ping    # paste the backup ping URL
 sudo ~/quickdelivery-backup/install.sh              # installs/updates and runs one backup now
-sudo ~/quickdelivery-monitor/install.sh --set-ping  # paste the hostcheck ping URL
+sudo ~/quickdelivery-monitor/install.sh --set-ping          # paste the critical ping URL
+sudo ~/quickdelivery-monitor/install.sh --set-ping-warning  # paste the warning ping URL
 sudo ~/quickdelivery-monitor/install.sh             # installs/updates, enables the timer, runs one check
 ```
 
 Both `install.sh` scripts store the URL root-only (mode 600) in
-`/etc/quickdelivery-backup/ping` and `/etc/quickdelivery-monitor/ping` and
-are idempotent: re-run them after every repo update. The ping files are
+`/etc/quickdelivery-backup/ping`, `/etc/quickdelivery-monitor/ping` and
+`/etc/quickdelivery-monitor/ping-warning`, and are idempotent: re-run them after every repo update. The ping files are
 never touched by a plain install: an existing one stays.
 
 Confirm each one worked — each journal shows one outcome line:
@@ -109,9 +126,9 @@ journalctl -n 5 -o cat _SYSTEMD_UNIT=quickdelivery-monitor.service   # hostcheck
 systemctl list-timers quickdelivery-backup.timer quickdelivery-monitor.timer
 ```
 
-The healthchecks.io pages of both checks now show pings. In the backup
+The healthchecks.io pages of the checks now show pings. In the backup
 check a successful run appears as a *latest ping* of the plain URL
-preceded by a `/start` line; in the hostcheck check the bare URL is the
+preceded by a `/start` line; in the other two the bare URL is the
 ping of every passing 5-min run.
 
 To switch the dead-man feature off on either side, delete the ping file:
@@ -153,7 +170,7 @@ rusty.
    docker stop saas-user-service
    ```
 
-   Expected: the next hostcheck (within 5 min) pings `<hostcheck-url>/fail`
+   Expected: the next hostcheck (within 5 min, plus the 60 s recheck) pings `<critical-url>/fail`
    with body `host not healthy: container saas-user-service is exited`, the
    check page shows the body on the *ping details* view and the alert
    arrives. Then:
@@ -167,7 +184,7 @@ rusty.
    A threshold stage without touching real disk/memory: add a one-line
    override in `/etc/quickdelivery-monitor/hostcheck.env` (root, mode 600,
    e.g. `DISK_MAX_PCT=71`), `sudo systemctl start
-   quickdelivery-monitor.service`, confirm the alert, then delete the line
+   quickdelivery-monitor.service`, confirm the alert on `qd-warning`, then delete the line
    and run the check again.
 
 3. **Backup dead-man (the silence detector).** In healthchecks.io UI,
@@ -216,7 +233,7 @@ fails*; short version:
    (step 7) on the newest local/off-host run as soon as possible to be sure
    the last good backup is REALLY good.
 
-### `qd-hostcheck` check is red
+### `qd-critical` or `qd-warning` check is red
 
 Read the failure reason on the check's *ping details* page (the `/fail` body
 is one line, `host not healthy: <reasons joined with "; ">`), then:
@@ -229,9 +246,12 @@ is one line, `host not healthy: <reasons joined with "; ">`), then:
 | `container <name> is exited` | `docker logs --tail 100 <name>`; if the logs look stale rather than crashing, `docker start <name>`; if the compose service is broken: `docker compose -p saas-core-deploy up -d <service>` from the deploy dir |
 | `container <name> RestartCount a -> b (restart loop?)` | `docker events --since -10m --filter container=<name>`, `docker logs` between those times; a crash loop usually needs an app-level fix (env/config/dependency). If the loop has been building for minutes, restart once and watch |
 | `no containers found for compose project saas-core-deploy` | Docker daemon gone or the whole stack being removed: `systemctl status docker`, then `docker compose -p saas-core-deploy up -d` from `infrastructure/deploy/` (the deploy flow) |
+| `OTP emails: N failed, …` | Users cannot get sign-in codes. `docker logs --since 1h saas-auth-service 2>&1 \| grep RESEND` shows the reason: an invalid key, the Resend quota, or an unverified sender domain. Check the Resend dashboard. These lines hold customer emails: do not paste them anywhere |
+| `gateway answered N requests with 5xx …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '→ 5[0-9][0-9]'` shows the routes; then the log of the service behind them |
+| `certificate of <host> expires in less than 10 days` / `could not be read` | Caddy renews by itself well before that, so renewal is failing: `docker logs --since 24h saas-caddy 2>&1 \| grep -i -E 'renew\|obtain\|error'`. Usual causes: DNS no longer points to the VM, or port 80/443 is closed |
 | `backup FAILED marker present: …` | The last backup run failed: see *When a backup fails* in BACKUP-RESTORE.md; the marker disappears on the next success |
 
-The threshold names and defaults (`DISK_MAX_PCT`, `MEM_MIN_MB`) are
+The threshold names and defaults (`DISK_MAX_PCT`, `MEM_MIN_MB`, `OTP_FAIL_MIN`, `HTTP_5XX_MIN`, …) are
 documented at the top of
 [hostcheck.sh](../../infrastructure/deploy/monitor/hostcheck.sh); tune them
 in `/etc/quickdelivery-monitor/hostcheck.env` only after confirming with
@@ -239,7 +259,7 @@ in `/etc/quickdelivery-monitor/hostcheck.env` only after confirming with
 
 ## Cost
 
-All three layers are on free tiers: healthchecks.io free = 20 checks (2
+All three layers are on free tiers: healthchecks.io free = 20 checks (3
 used), UptimeRobot free = 50 monitors (2 used), Better Stack free = 10
 monitors. Keep it that way for now; if you ever outgrow them, self-hosting
 healthchecks.io on the tiny VM costs more RAM than it is worth — the free

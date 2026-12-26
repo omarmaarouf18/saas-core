@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/project/auth-service/internal/models"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // peerTLS is the connection state of a caller whose client certificate the
@@ -41,7 +42,7 @@ func TestChatServiceCertificateStandsInForInternalToken(t *testing.T) {
 		t.Fatalf("create user: %v", err)
 	}
 	const reviewerToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	if err := mongoStore.AddReviewer(ctx, &models.Reviewer{ID: "rev-chat-cert", Name: "Chat Cert Reviewer", Token: reviewerToken}); err != nil {
+	if err := mongoStore.AddReviewer(ctx, &models.Reviewer{ID: "rev-chat-cert", Name: "Chat Cert Reviewer", Token: reviewerToken, Role: reviewerauth.RoleAdmin}); err != nil {
 		t.Fatalf("add reviewer: %v", err)
 	}
 

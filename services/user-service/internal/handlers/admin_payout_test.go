@@ -55,7 +55,7 @@ func setupAdminPayoutTestEnvironment(t *testing.T) (*UserService, *store.MongoDB
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-payout-admin","name":"Payout Ops Admin"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-payout-admin","name":"Payout Ops Admin","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)

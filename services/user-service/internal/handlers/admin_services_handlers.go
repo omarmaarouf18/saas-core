@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/user-service/internal/models"
 	"github.com/project/user-service/internal/store"
 )
@@ -88,9 +89,8 @@ func (u *UserService) AdminListServices(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -141,9 +141,8 @@ func (u *UserService) AdminHideService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -213,9 +212,8 @@ func (u *UserService) AdminUnhideService(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -283,9 +281,8 @@ func (u *UserService) AdminRemoveServicePhoto(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 

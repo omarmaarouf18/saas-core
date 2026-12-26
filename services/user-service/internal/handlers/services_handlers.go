@@ -498,17 +498,11 @@ func (u *UserService) GetPlatformConfig(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "use GET"})
 		return
 	}
-	cfg := u.store.GetPlatformConfig(r.Context())
-	if cfg == nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no platform config"})
-		return
-	}
 	// PAY-COD-ONLY: the app reads digital_payments_enabled to decide whether
 	// to offer anything but cash on delivery.
-	writeJSON(w, http.StatusOK, struct {
-		*models.PlatformConfig
-		DigitalPaymentsEnabled bool `json:"digital_payments_enabled"`
-	}{cfg, u.digitalPaymentsAvailable()})
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"digital_payments_enabled": u.digitalPaymentsAvailable(),
+	})
 }
 
 func isValidCoordinate(lat, lon float64) bool {

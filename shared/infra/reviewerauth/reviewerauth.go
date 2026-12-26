@@ -34,10 +34,12 @@ var (
 	ErrUnavailable = errors.New("reviewer verification unavailable")
 )
 
-// Identity is a verified reviewer.
+// Identity is a verified reviewer. Role is always a known level: an answer
+// without one is read as RoleSupport.
 type Identity struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	Role Role   `json:"role"`
 }
 
 // Doer is satisfied by *http.Client and *resilience.ResilienceClient.
@@ -124,5 +126,6 @@ func (v Verifier) verify(ctx context.Context, reviewerToken, consoleClientIP str
 	if identity.ID == "" {
 		return nil, fmt.Errorf("%w: empty reviewer id", ErrUnavailable)
 	}
+	identity.Role = identity.Role.Normalize()
 	return &identity, nil
 }

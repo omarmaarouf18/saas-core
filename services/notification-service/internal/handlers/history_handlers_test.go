@@ -266,7 +266,7 @@ func (m *memoryStore) ListAdminAudit(ctx context.Context, f store.AdminAuditFilt
 	out := []store.AdminAuditRecord{}
 	for i := len(m.adminAudit) - 1; i >= 0; i-- {
 		rec := m.adminAudit[i]
-		if (f.ActorID != "" && rec.ActorID != f.ActorID) || (f.Action != "" && rec.Action != f.Action) || (f.TargetID != "" && rec.TargetID != f.TargetID) {
+		if (len(f.ActorIDs) > 0 && !slices.Contains(f.ActorIDs, rec.ActorID)) || (f.Action != "" && rec.Action != f.Action) || (f.TargetID != "" && rec.TargetID != f.TargetID) {
 			continue
 		}
 		out = append(out, rec)

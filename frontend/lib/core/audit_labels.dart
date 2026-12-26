@@ -3,8 +3,8 @@ import '../l10n/app_localizations.dart';
 /// Human-readable labels for backend audit action codes.
 ///
 /// The audit-log endpoint returns machine codes (`ACCOUNT_SUSPENDED`,
-/// `KYC_REVIEWED`, ...) plus free-form employee-typed actions
-/// ("Arrived at Pickup"). Screens must never render the raw uppercase code:
+/// `KYC_REVIEWED`, ...). Older entries may hold free text typed by an employee
+/// ("Arrived at Pickup"), which the server no longer accepts. Screens must never render the raw uppercase code:
 /// known codes map to localized labels below, everything else falls back to
 /// [humanizeAuditAction], which sentence-cases the code instead of shouting
 /// it in uppercase.
@@ -21,7 +21,7 @@ String auditActionLabel(AppLocalizations l10n, String rawAction) {
     default:
       final trimmed = rawAction.trim();
       if (trimmed.isEmpty) return l10n.unknownActionLabel;
-      // Free-form employee-typed actions are already human prose — pass
+      // Older free-form employee-typed actions are already human prose — pass
       // through untouched. Only machine codes (underscores / all-caps)
       // get humanized.
       if (trimmed.contains('_') || trimmed == trimmed.toUpperCase()) {
