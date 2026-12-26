@@ -80,12 +80,6 @@ Job? currentJob(Iterable<Job> jobs) {
   return current.first;
 }
 
-/// Running jobs besides the one shown (the old screen listed them all).
-int otherCurrentCount(Iterable<Job> jobs) {
-  final n = jobs.where(isCurrent).length;
-  return n > 1 ? n - 1 : 0;
-}
-
 /// The availability switch is locked while a job is active (as before).
 bool hasActiveJob(Iterable<Job> jobs) => jobs.any(isActive);
 

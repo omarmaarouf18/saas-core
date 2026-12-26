@@ -1758,7 +1758,7 @@ func TestAuth_ExtraGaps(t *testing.T) {
 			req.Header.Set("X-Internal-Token", a.internalServiceToken)
 			req.Header.Set("X-Reviewer-Token", "invalid-token-123")
 			a.limiter.ResetReviewer(a.getClientIP(req))
-			a.limiter.ResetReviewer(hashToken("invalid-token-123"))
+			a.limiter.ResetReviewer("tok_prefix:" + hashTokenPrefix("invalid-token-123"))
 			_, err := a.authenticateReviewer(req)
 			if err == nil || err.Error() != "invalid reviewer token" {
 				t.Errorf("expected 'invalid reviewer token' error, got: %v", err)

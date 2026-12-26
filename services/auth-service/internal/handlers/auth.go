@@ -2897,11 +2897,6 @@ func (a *Auth) dispatchAccountStatusNotification(targetUser *models.User, newSta
 	}()
 }
 
-func hashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
-
 func hashTokenPrefix(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	hexStr := hex.EncodeToString(sum[:])

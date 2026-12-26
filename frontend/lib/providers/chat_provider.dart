@@ -30,14 +30,12 @@ class ChatProvider extends ChangeNotifier {
   Timer? _reconnectTimer;
   int _reconnectDelaySeconds = 2;
   String? _currentChannel;
-  String? _currentJobId;
   String? _currentToken;
 
   // Customer tickets state
   List<SupportTicket> _customerTickets = [];
   bool _isLoadingTickets = false;
   String? _ticketsError;
-  int _ticketsTotal = 0;
 
   // A6: guards notifyListeners() after disposal — the screen-level teardown
   // mixin defers disconnect() to the end of the frame, which can land AFTER
@@ -52,13 +50,10 @@ class ChatProvider extends ChangeNotifier {
   bool get isLoadingHistory => _isLoadingHistory;
   String? get error => _error;
   String? get subscriptionError => _subscriptionError;
-  String? get currentChannel => _currentChannel;
-  String? get currentJobId => _currentJobId;
 
   List<SupportTicket> get customerTickets => _customerTickets;
   bool get isLoadingTickets => _isLoadingTickets;
   String? get ticketsError => _ticketsError;
-  int get ticketsTotal => _ticketsTotal;
 
   ChatProvider(this.apiClient);
 
@@ -106,11 +101,6 @@ class ChatProvider extends ChangeNotifier {
 
   void connectAndSubscribeChannel(String channel, String token) {
     _currentChannel = channel;
-    if (channel.startsWith('job:')) {
-      _currentJobId = channel.substring('job:'.length);
-    } else {
-      _currentJobId = null;
-    }
     _currentToken = token;
     _reconnectTimer?.cancel();
 
@@ -284,7 +274,6 @@ class ChatProvider extends ChangeNotifier {
         final tickets = rawList
             .map((t) => SupportTicket.fromJson(t as Map<String, dynamic>))
             .toList();
-        _ticketsTotal = res['total'] as int? ?? tickets.length;
         if (refresh || page == 1) {
           _customerTickets = tickets;
         } else {
@@ -400,7 +389,6 @@ class ChatProvider extends ChangeNotifier {
     _isConnected = false;
     _isConnecting = false;
     _currentChannel = null;
-    _currentJobId = null;
     _currentToken = null;
     _messages = [];
   }
