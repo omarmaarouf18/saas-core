@@ -2128,6 +2128,17 @@ func (s *MongoDB) CancelJob(ctx context.Context, id string, reason string, hist 
 // If the job holds locked escrow, it is refunded to the tenant's withdrawable balance.
 // Courier locks are released, cancellation requests cleared, and status history stamped.
 func (s *MongoDB) AdminCancelJob(ctx context.Context, jobID, reviewerID, reason string) (*models.Job, error) {
+	return s.adminCancelJob(ctx, jobID, reviewerID, reason, false)
+}
+
+// AdminCancelUnassignedJob is AdminCancelJob for a job no courier has taken
+// yet; otherwise it returns ErrJobHasCourier. The check is part of the
+// update, so a courier accepting at the same moment wins.
+func (s *MongoDB) AdminCancelUnassignedJob(ctx context.Context, jobID, reviewerID, reason string) (*models.Job, error) {
+	return s.adminCancelJob(ctx, jobID, reviewerID, reason, true)
+}
+
+func (s *MongoDB) adminCancelJob(ctx context.Context, jobID, reviewerID, reason string, unassignedOnly bool) (*models.Job, error) {
 	var job models.Job
 	if err := s.jobs.FindOne(ctx, bson.M{"_id": jobID}).Decode(&job); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
@@ -2138,6 +2149,11 @@ func (s *MongoDB) AdminCancelJob(ctx context.Context, jobID, reviewerID, reason 
 
 	if job.Status == models.JobStatusCompleted || job.Status == models.JobStatusCancelled {
 		return nil, ErrJobAlreadyTerminal
+	}
+	// Escrow is locked when a courier takes the job, so locked funds mean the
+	// same thing as an assigned courier.
+	if unassignedOnly && (job.EmployeeID != "" || job.LockedEscrowAmount > 0) {
+		return nil, ErrJobHasCourier
 	}
 
 	now := time.Now().UTC()
@@ -2165,6 +2181,9 @@ func (s *MongoDB) AdminCancelJob(ctx context.Context, jobID, reviewerID, reason 
 				models.JobStatusAwaitingPriceResponse,
 				models.JobStatusEscrowReconciliationRequired,
 			}},
+		}
+		if unassignedOnly {
+			filter["employee_id"] = bson.M{"$in": bson.A{"", nil}}
 		}
 		res, err := s.jobs.UpdateOne(ctx, filter, bson.M{
 			"$set": bson.M{
@@ -2493,6 +2512,18 @@ func (s *MongoDB) RejectPayoutRequest(ctx context.Context, payoutID, reason stri
 	}
 
 	return nil
+}
+
+// GetPayoutRequest returns one payout request, or ErrPayoutNotFound.
+func (s *MongoDB) GetPayoutRequest(ctx context.Context, payoutID string) (*models.PayoutRequest, error) {
+	var p models.PayoutRequest
+	if err := s.payoutRequests.FindOne(ctx, bson.M{"_id": payoutID}).Decode(&p); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, ErrPayoutNotFound
+		}
+		return nil, fmt.Errorf("store: find payout request %s: %w", payoutID, err)
+	}
+	return &p, nil
 }
 
 // AdminListPayoutRequests returns payout requests across all tenants with optional status filter and pagination.

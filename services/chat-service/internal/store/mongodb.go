@@ -23,6 +23,10 @@ import (
 // ErrTicketAlreadyResolved indicates that the ticket has already reached resolved status.
 var ErrTicketAlreadyResolved = errors.New("ticket is already resolved")
 
+// ErrTicketNotOwn is returned by AdminResolveOwnTicket for a ticket that is
+// not assigned to the reviewer.
+var ErrTicketNotOwn = errors.New("ticket is not assigned to this reviewer")
+
 type SupportAgent struct {
 	ID              string `bson:"_id" json:"agent_id"`
 	Status          string `bson:"status" json:"status"` // "available", "busy", "offline"
@@ -487,12 +491,25 @@ func (s *MongoDB) ListCustomerTickets(ctx context.Context, customerID string, pa
 
 // AdminResolveTicket atomically marks a ticket as resolved with mandatory notes and releases agent (ADR-0023).
 func (s *MongoDB) AdminResolveTicket(ctx context.Context, ticketID, resolutionNote, reviewerID string) (*ComplaintTicket, error) {
+	return s.adminResolveTicket(ctx, ticketID, resolutionNote, reviewerID, false)
+}
+
+// AdminResolveOwnTicket is AdminResolveTicket for a ticket assigned to
+// reviewerID; otherwise it returns ErrTicketNotOwn.
+func (s *MongoDB) AdminResolveOwnTicket(ctx context.Context, ticketID, resolutionNote, reviewerID string) (*ComplaintTicket, error) {
+	return s.adminResolveTicket(ctx, ticketID, resolutionNote, reviewerID, true)
+}
+
+func (s *MongoDB) adminResolveTicket(ctx context.Context, ticketID, resolutionNote, reviewerID string, ownOnly bool) (*ComplaintTicket, error) {
 	now := time.Now().UTC()
 
 	// CAS: only tickets not already resolved can be resolved
 	filter := bson.M{
 		"_id":    ticketID,
 		"status": bson.M{"$ne": "resolved"},
+	}
+	if ownOnly {
+		filter["assigned_reviewer"] = reviewerID
 	}
 	update := bson.M{
 		"$set": bson.M{
@@ -512,6 +529,9 @@ func (s *MongoDB) AdminResolveTicket(ctx context.Context, ticketID, resolutionNo
 			if err := s.tickets.FindOne(ctx, bson.M{"_id": ticketID}).Decode(&existing); err == nil {
 				if existing.Status == "resolved" {
 					return nil, fmt.Errorf("%w: %s", ErrTicketAlreadyResolved, ticketID)
+				}
+				if ownOnly && existing.AssignedReviewer != reviewerID {
+					return nil, fmt.Errorf("%w: %s", ErrTicketNotOwn, ticketID)
 				}
 				return nil, fmt.Errorf("ticket %s was concurrently modified", ticketID)
 			}

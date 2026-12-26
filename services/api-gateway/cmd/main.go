@@ -36,6 +36,7 @@ import (
 	"github.com/project/shared/infra/handlerutil"
 	"github.com/project/shared/infra/ratelimit"
 	"github.com/project/shared/infra/resilience"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/shared/infra/tlsutil"
 )
 
@@ -446,12 +447,12 @@ func ReviewerVersionConfigHandler(internalToken, authServiceURL string, authClie
 			return
 		}
 
-		var revIdentity struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		}
+		var revIdentity reviewerauth.Identity
 		if err := json.NewDecoder(authResp.Body).Decode(&revIdentity); err != nil {
 			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "invalid auth response", err)
+			return
+		}
+		if !reviewerauth.Allow(w, r, "api-gateway", revIdentity, reviewerauth.RoleAdmin) {
 			return
 		}
 

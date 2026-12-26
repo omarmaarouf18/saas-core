@@ -41,6 +41,7 @@ func setupAdminNotificationTestContext(t *testing.T) (*Notification, *memoryStor
 				_ = json.NewEncoder(w).Encode(map[string]string{
 					"id":   "rev-operator-1",
 					"name": "Operator Sarah",
+					"role": "admin",
 				})
 				return
 			}

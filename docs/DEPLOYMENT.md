@@ -469,6 +469,25 @@ Follow these steps on the production VM to configure or rotate the console edge 
    - With valid HTTP basic auth: browser opens the Reviewer Console login screen prompting for `X-Reviewer-Token`.
    - If `KYC_CONSOLE_BASIC_AUTH_HASH` is blanked or unset: Caddy answers `503 Service Unavailable` immediately (fail-closed).
 
+##### Console staff levels (ADR-0033)
+Every reviewer is `support`, `manager` or `admin`; one without a level counts as `support`. The auth-service image ships the command that sets them:
+
+```bash
+docker exec saas-auth-service /bin/onboard-reviewer --list
+docker exec saas-auth-service /bin/onboard-reviewer --set-role --id=<reviewer-id> --role=admin
+docker exec -it saas-auth-service /bin/onboard-reviewer --id=<new-id> --name="<name>" --role=support
+```
+
+**Before the first release with levels**, set the owner's level in the database, otherwise nobody is an admin until the command above runs. The running services ignore the field, so this is safe to do early:
+
+```bash
+docker exec saas-mongo sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet auth_db --eval "
+  db.reviewers.updateOne({_id: \"<reviewer-id>\"}, {\$set: {role: \"admin\"}});
+  db.reviewers.find({}, {token: 0})"'
+```
+
+Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one. Deploy a console version that sends a reason with subscription activation before this release: the service refuses an activation without one.
+
 ##### Console service URLs (internal network)
 The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
 

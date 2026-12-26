@@ -1,7 +1,12 @@
-// Package main implements a standalone CLI tool to onboard KYB/KYE reviewers.
-// Usage:
+// Package main implements a standalone CLI tool to onboard console staff and
+// set their level: support, manager or admin (ADR-0033).
 //
-//	MONGO_URI=mongodb://localhost:27017 go run ./services/auth-service/cmd/onboard-reviewer --id=reviewer_omar --name="Omar Maarouf"
+// Usage, with MONGO_URI set. The production image ships it as
+// /bin/onboard-reviewer:
+//
+//	onboard-reviewer --id=reviewer_sara --name="Sara" --role=support
+//	onboard-reviewer --set-role --id=reviewer_sara --role=manager
+//	onboard-reviewer --list
 package main
 
 import (
@@ -9,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"strings"
@@ -17,27 +23,39 @@ import (
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func main() {
 	var reviewerID string
 	var reviewerName string
-	var yesFlag bool
+	var roleName string
+	var setRole, list, yesFlag bool
 
 	flag.StringVar(&reviewerID, "id", "", "The unique identifier of the reviewer (required)")
 	flag.StringVar(&reviewerName, "name", "", "The display name of the reviewer (required)")
+	flag.StringVar(&roleName, "role", "", "The staff level: support, manager or admin (required)")
+	flag.BoolVar(&setRole, "set-role", false, "Change the level of an existing reviewer instead of adding one")
+	flag.BoolVar(&list, "list", false, "Print every reviewer with their level and exit")
 	flag.BoolVar(&yesFlag, "yes", false, "Confirm and bypass the interactive prompt")
 	flag.Parse()
 
-	if reviewerID == "" {
-		flag.Usage()
-		log.Fatal("Error: --id flag is required")
-	}
-
-	if reviewerName == "" {
-		flag.Usage()
-		log.Fatal("Error: --name flag is required")
+	var role reviewerauth.Role
+	if !list {
+		if reviewerID == "" {
+			flag.Usage()
+			log.Fatal("Error: --id flag is required")
+		}
+		if reviewerName == "" && !setRole {
+			flag.Usage()
+			log.Fatal("Error: --name flag is required")
+		}
+		var err error
+		if role, err = reviewerauth.ParseRole(roleName); err != nil {
+			flag.Usage()
+			log.Fatalf("Error: --role: %v", err)
+		}
 	}
 
 	mongoURI := os.Getenv("MONGO_URI")
@@ -63,6 +81,20 @@ func main() {
 		_ = mongoStore.Close(context.Background())
 	}()
 
+	if list {
+		if err := printReviewers(ctx, mongoStore, os.Stdout); err != nil {
+			log.Fatalf("Error: %v", err)
+		}
+		return
+	}
+
+	if setRole {
+		if err := changeRole(ctx, mongoStore, reviewerID, role, os.Stdout); err != nil {
+			log.Fatalf("Error: %v", err)
+		}
+		return
+	}
+
 	// Safety check: check if reviewer already exists
 	existingRev, err := mongoStore.GetReviewerByID(ctx, reviewerID)
 	if err == nil && existingRev != nil {
@@ -73,7 +105,7 @@ func main() {
 
 	// Interactive confirmation if --yes is not set
 	if !yesFlag {
-		fmt.Printf("Are you sure you want to onboard reviewer %q (%s)? (y/N): ", reviewerID, reviewerName)
+		fmt.Printf("Are you sure you want to onboard reviewer %q (%s) as %s? (y/N): ", reviewerID, reviewerName, role)
 		var response string
 		_, _ = fmt.Scanln(&response)
 		response = strings.ToLower(strings.TrimSpace(response))
@@ -94,6 +126,7 @@ func main() {
 		ID:    reviewerID,
 		Token: token,
 		Name:  reviewerName,
+		Role:  role,
 	}
 
 	if err := mongoStore.AddReviewer(ctx, rev); err != nil {
@@ -101,10 +134,41 @@ func main() {
 	}
 
 	// Print the token EXACTLY ONCE to stdout
-	fmt.Printf("\nSuccessfully onboarded reviewer %q!\n", reviewerID)
+	fmt.Printf("\nSuccessfully onboarded reviewer %q as %s!\n", reviewerID, role)
 	fmt.Println("----------------------------------------------------------------------")
 	fmt.Printf("Generated Reviewer Token: %s\n", token)
 	fmt.Println("----------------------------------------------------------------------")
 	fmt.Println("WARNING: This token is displayed ONLY ONCE. Copy it now.")
 	fmt.Println("It cannot be retrieved again; if lost, the reviewer must be re-created.")
+}
+
+// changeRole sets the level of an existing reviewer. Their token keeps
+// working and the new level applies to their next request.
+func changeRole(ctx context.Context, s *store.MongoDB, id string, role reviewerauth.Role, out io.Writer) error {
+	rev, err := s.GetReviewerByID(ctx, id)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return fmt.Errorf("no reviewer with ID %q", id)
+	}
+	if err != nil {
+		return fmt.Errorf("read reviewer %q: %w", id, err)
+	}
+	if err := s.SetReviewerRole(ctx, id, role); err != nil {
+		return fmt.Errorf("set the level of %q: %w", id, err)
+	}
+	_, err = fmt.Fprintf(out, "Reviewer %q: %s, was %s\n", id, role, rev.Role.Normalize())
+	return err
+}
+
+// printReviewers lists the console staff, never their tokens.
+func printReviewers(ctx context.Context, s *store.MongoDB, out io.Writer) error {
+	reviewers, err := s.ListReviewers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, rev := range reviewers {
+		if _, err := fmt.Fprintf(out, "%s\t%s\t%s\n", rev.Role.Normalize(), rev.ID, rev.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }

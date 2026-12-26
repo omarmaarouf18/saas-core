@@ -59,7 +59,7 @@ func TestAuthenticate_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Authenticate: %v", err)
 	}
-	if *id != (Identity{ID: "rev-1", Name: "Sara"}) {
+	if *id != (Identity{ID: "rev-1", Name: "Sara", Role: RoleSupport}) {
 		t.Errorf("identity = %+v", *id)
 	}
 	if auth.path != "/auth/reviewer/verify" {

@@ -76,6 +76,18 @@ func (n *Notification) authenticateReviewer(r *http.Request) (*reviewerauth.Iden
 	}.Authenticate(r)
 }
 
+// requireReviewer authenticates the reviewer and checks that they hold
+// minimum or a higher level (ADR-0033). When it returns false it has already
+// answered the request.
+func (n *Notification) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*reviewerauth.Identity, bool) {
+	reviewer, err := n.authenticateReviewer(r)
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+		return nil, false
+	}
+	return reviewer, reviewerauth.Allow(w, r, "notification-service", *reviewer, minimum)
+}
+
 type TextBilingual struct {
 	AR string `json:"ar"`
 	EN string `json:"en"`
@@ -153,9 +165,8 @@ func (n *Notification) AdminSendNotification(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	reviewer, err := n.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := n.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -233,6 +244,13 @@ func (n *Notification) AdminSendNotification(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	req.Audience.Kind = kind
+
+	// A whole role or everyone is for admins. A test send reaches one user
+	// whatever the audience is.
+	if (kind == "role" || kind == "everyone") && req.TestUserID == "" &&
+		!reviewerauth.Allow(w, r, "notification-service", *reviewer, reviewerauth.RoleAdmin) {
+		return
+	}
 
 	// 5. Idempotency key check
 	if req.IdempotencyKey != "" && storeUsable(n.store) {
@@ -447,9 +465,8 @@ func (n *Notification) AdminListNotificationSends(w http.ResponseWriter, r *http
 		return
 	}
 
-	reviewer, err := n.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := n.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -486,9 +503,8 @@ func (n *Notification) AdminGetNotificationSend(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	reviewer, err := n.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := n.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 

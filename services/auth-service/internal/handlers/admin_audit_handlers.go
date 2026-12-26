@@ -8,14 +8,17 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // AdminGetAuditLogs handles GET /admin/audit and GET /auth/admin/audit (ADR-0023).
@@ -31,9 +34,8 @@ func (a *Auth) AdminGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -49,6 +51,16 @@ func (a *Auth) AdminGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	if actor == "" {
 		actor = strings.TrimSpace(q.Get("employee_id"))
+	}
+
+	actors, allowed, err := a.auditActors(ctx, reviewer, actor)
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
+		return
+	}
+	if !allowed {
+		reviewerauth.Allow(w, r, "auth-service", reviewerauth.Identity{ID: reviewer.ID, Role: reviewer.Role}, reviewerauth.RoleAdmin)
+		return
 	}
 
 	action := strings.TrimSpace(q.Get("action"))
@@ -122,7 +134,7 @@ func (a *Auth) AdminGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filter := store.AdminAuditFilter{
-		ActorID:  actor,
+		ActorIDs: actors,
 		Action:   action,
 		TargetID: targetID,
 		From:     startDate,
@@ -169,6 +181,31 @@ func (a *Auth) AdminGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 		Limit:   limit,
 		Sources: sources,
 	})
+}
+
+// auditActors narrows an audit query to the actors the reviewer may see:
+// support sees their own records, a manager also those of support, an admin
+// everyone's (an empty list). allowed is false when requested, the actor
+// filter of the query, is outside that.
+func (a *Auth) auditActors(ctx context.Context, reviewer *models.Reviewer, requested string) (actors []string, allowed bool, err error) {
+	if reviewer.Role.AtLeast(reviewerauth.RoleAdmin) {
+		if requested == "" {
+			return nil, true, nil
+		}
+		return []string{requested}, true, nil
+	}
+	visible := []string{reviewer.ID}
+	if reviewer.Role.AtLeast(reviewerauth.RoleManager) {
+		support, err := a.store.ListSupportReviewerIDs(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		visible = append(visible, support...)
+	}
+	if requested == "" {
+		return visible, true, nil
+	}
+	return []string{requested}, slices.Contains(visible, requested), nil
 }
 
 const (
@@ -234,8 +271,8 @@ func (a *Auth) fetchAdminAuditSource(ctx context.Context, endpoint string, f sto
 	defer cancel()
 	q := url.Values{}
 	q.Set("limit", strconv.FormatInt(window, 10))
-	if f.ActorID != "" {
-		q.Set("actor_id", f.ActorID)
+	for _, id := range f.ActorIDs {
+		q.Add("actor_id", id)
 	}
 	if f.Action != "" {
 		q.Set("action", f.Action)
