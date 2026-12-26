@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/haptics.dart';
+import '../../core/api_error_codes.dart';
 import '../../core/pricing/trip_quote.dart';
 import '../../l10n/l10n.dart';
 import '../../models/marketplace_service.dart';
@@ -154,6 +155,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           : _dropoff ??
               PickedPlace(
                   latitude: _pickup.latitude, longitude: _pickup.longitude),
+      lookUpInitial: pickup,
     );
     if (picked == null || !mounted) return;
     _clearError(BookingField.route);
@@ -224,10 +226,14 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           _quoteLoading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       if (seq == _quoteSeq) {
         setState(() {
+          // Say it now, not after the customer fills in the whole order.
+          if (stableErrorCode(e) == kServiceNotOffered) {
+            _error = bookingBannerText(context.l10n, e);
+          }
           _quote = null;
           _quoteFailed = true;
           _quoteLoading = false;

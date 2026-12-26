@@ -17,6 +17,7 @@ import (
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"golang.org/x/crypto/bcrypt"
@@ -238,7 +239,7 @@ const sec07bReviewerToken = "sec07b-reviewer-token-0123456789abcdef"
 
 func seedReviewer(t *testing.T, mongoStore *store.MongoDB) *models.Reviewer {
 	t.Helper()
-	rev := &models.Reviewer{ID: "rev-sec07b", Name: "SEC-07b Reviewer", Token: sec07bReviewerToken}
+	rev := &models.Reviewer{ID: "rev-sec07b", Name: "SEC-07b Reviewer", Token: sec07bReviewerToken, Role: reviewerauth.RoleAdmin}
 	if err := mongoStore.AddReviewer(context.Background(), rev); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
 	}

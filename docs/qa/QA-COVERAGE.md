@@ -83,7 +83,7 @@ Every endpoint was audited against pre-existing test suites (excluding `tests/e2
 | 11 | `auth-service` | `POST` | `/auth/reset-password` | `ResetPassword` | Canonical | services/auth-service/internal/handlers/auth_test.go:2989 (`TestResetPassword_Success`) | ✅ Yes |
 | 12 | `auth-service` | `POST` | `/auth/refresh` | `Refresh` | Canonical | services/auth-service/internal/handlers/auth_test.go:508 (`TestAuthHandlers`) | ✅ Yes |
 | 13 | `auth-service` | `POST` | `/auth/employee/toggle` | `ToggleEmployee` | Canonical | services/auth-service/internal/handlers/auth_paid_tier_gating_test.go:135 (`TestToggleEmployee_PaidTierGating`) | ✅ Yes |
-| 14 | `auth-service` | `POST` | `/auth/employee/action` | `SimulateEmployeeAction` | Canonical | services/auth-service/internal/handlers/account_suspension_test.go:252 (`TestVerifyEmployeeAssignment_SuspendedChecks`) | ✅ Yes |
+| 14 | `auth-service` | `POST` | `/auth/employee/action` | `SimulateEmployeeAction` | Removed | Endpoint removed (#15) | — |
 | 15 | `auth-service` | `GET` | `/auth/audit-log` | `GetAuditLog` | Canonical | services/auth-service/internal/handlers/account_suspension_test.go:669 (`TestSuspendAndReactivateLifecycle`) | ✅ Yes |
 | 16 | `auth-service` | `GET` | `/auth/employees` | `GetEmployees` | Canonical | services/auth-service/internal/handlers/auth_test.go:2438 (`TestGetEmployees`) | ✅ Yes |
 | 17 | `auth-service` | `GET` | `/auth/user` | `GetUser` | Canonical | services/auth-service/internal/handlers/auth_test.go:471 (`TestAuthHandlers`) | ✅ Yes |
@@ -519,7 +519,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 | 11 | `auth-service` | `POST` | `/auth/reset-password` | `contract_auth_test.go` | Invalid OTP/token (400), happy path (200) | ✅ PASS |
 | 12 | `auth-service` | `POST` | `/auth/refresh` | `contract_auth_test.go` | Invalid refresh token (401), valid rotation (200) | ✅ PASS |
 | 13 | `auth-service` | `POST` | `/auth/employee/toggle` | `contract_auth_test.go` | Missing employee (404), unauthorized (403), toggle (200) | ✅ PASS |
-| 14 | `auth-service` | `POST` | `/auth/employee/action` | `contract_auth_test.go` | Role check, simulated action dispatch (200) | ✅ PASS |
+| 14 | `auth-service` | `POST` | `/auth/employee/action` | — | Endpoint removed (#15) | — |
 | 15 | `auth-service` | `GET` | `/auth/audit-log` | `contract_auth_test.go` | Owner/reviewer auth guard, pagination clamping (200) | ✅ PASS |
 | 16 | `auth-service` | `GET` | `/auth/employees` | `contract_auth_test.go` | Tenant roster query, pagination, schema verification (200) | ✅ PASS |
 | 17 | `auth-service` | `GET` | `/auth/user` | `contract_auth_test.go` | Token auth, profile schema + device_tokens array (200) | ✅ PASS |
@@ -573,7 +573,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 | 65 | `user-service` | `POST` | `/users/wallet/payout/request`| `contract_user_test.go`| Insufficient funds rejection, payout lock creation (200) | ✅ PASS |
 | 66 | `user-service` | `GET` | `/users/wallet/payout/requests`| `contract_user_test.go`| Payout requests list, status filtering (200) | ✅ PASS |
 | 67 | `user-service` | `GET` | `/users/ledger` | `contract_user_test.go` | Double-entry ledger audit trail query (200) | ✅ PASS |
-| 68 | `user-service` | `GET` | `/users/platform/config` | `contract_user_test.go` | Base rates, commission fee config retrieval (200) | ✅ PASS |
+| 68 | `user-service` | `GET` | `/users/platform/config` | `contract_user_test.go` | Client config with the digital payments flag (200) | ✅ PASS |
 | 69 | `user-service` | `POST` | `/users/subscription` | `contract_user_test.go` | Paid-tier plan upgrade, billing cycle update (200) | ✅ PASS |
 | 70 | `user-service` | `GET` | `/users/subscription/internal`| `contract_user_test.go`| Inter-service tier validation (200 OK vs 402 Required) | ✅ PASS |
 | 71 | `user-service` | `POST` | `/users/jobs/rate` | `contract_user_test.go` | Double-blind rating submission, duplicate check (201) | ✅ PASS |

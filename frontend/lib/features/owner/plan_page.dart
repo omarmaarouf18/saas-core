@@ -210,7 +210,6 @@ class _OwnerPlanPageState extends State<OwnerPlanPage> {
               l10n.ownPlanFeatureListed,
               l10n.ownPlanFeatureService,
               l10n.ownPlanFeatureTracking,
-              l10n.ownPlanFeatureNoCommission,
             ])
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(

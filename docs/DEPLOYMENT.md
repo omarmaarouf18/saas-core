@@ -469,6 +469,28 @@ Follow these steps on the production VM to configure or rotate the console edge 
    - With valid HTTP basic auth: browser opens the Reviewer Console login screen prompting for `X-Reviewer-Token`.
    - If `KYC_CONSOLE_BASIC_AUTH_HASH` is blanked or unset: Caddy answers `503 Service Unavailable` immediately (fail-closed).
 
+##### Console staff levels (ADR-0033)
+Every reviewer is `support`, `manager` or `admin`; one without a level counts as `support`. The auth-service image ships the command that sets them:
+
+```bash
+docker exec saas-auth-service /bin/onboard-reviewer --list
+docker exec saas-auth-service /bin/onboard-reviewer --set-role --id=<reviewer-id> --role=admin
+docker exec -it saas-auth-service /bin/onboard-reviewer --id=<new-id> --name="<name>" --role=support
+docker exec saas-auth-service /bin/onboard-reviewer --renew-token --id=<reviewer-id>
+```
+
+Tokens work for 90 days. Admins renew them, add staff and stop them from the console's team page. The command is for the first admin, and for `--renew-token` when no admin can sign in any more.
+
+**Before the first release with levels**, set the owner's level in the database, otherwise nobody is an admin until the command above runs. The running services ignore the field, so this is safe to do early:
+
+```bash
+docker exec saas-mongo sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet auth_db --eval "
+  db.reviewers.updateOne({_id: \"<reviewer-id>\"}, {\$set: {role: \"admin\"}});
+  db.reviewers.find({}, {token: 0})"'
+```
+
+Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one. Deploy a console version that sends a reason with subscription activation before this release: the service refuses an activation without one.
+
 ##### Console service URLs (internal network)
 The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
 
@@ -817,31 +839,7 @@ notification channel `qd_default`, which the app creates.
 
 ## 11. Database Migrations & Data Model Corrections
 
-### 11.1 ADR-0017 Zero-Commission Data Model Migration (`platform_config`)
-
-When deploying the zero-commission subscription revenue model (ADR-0017), existing production data in the `platform_config` collection must be updated to set `platform_fee_percentage` to `0.0`. `user-service` owns `platform_config` and connects to database `${USER_MONGO_DATABASE:-user_db}` (per Finding #8 database-per-service separation).
-
-Execute the following `mongosh` script against the production MongoDB container:
-
-```bash
-docker compose exec mongo mongosh -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "${USER_MONGO_DATABASE:-user_db}" --eval '
-  db.platform_config.updateOne(
-    { _id: "global" },
-    { $set: { platform_fee_percentage: 0.0, updated_at: new Date() } },
-    { upsert: true }
-  );
-'
-```
-
-Verify migration result:
-```bash
-docker compose exec mongo mongosh -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "${USER_MONGO_DATABASE:-user_db}" --eval '
-  db.platform_config.find({ _id: "global" });
-'
-```
-Expected output: `{ _id: "global", platform_fee_percentage: 0, platform_wallet_id: "platform-central" }`.
-
-### 11.2 KYB/KYE Document Encryption at Rest Migration (`encrypt-documents`)
+### 11.1 KYB/KYE Document Encryption at Rest Migration (`encrypt-documents`)
 
 When upgrading host storage to application-level AES-256-GCM document encryption at rest, any existing unencrypted plaintext identity documents stored on local disk under `STORAGE_BASE_DIR` (e.g. `./data/documents`) must be encrypted in place using `DOCUMENT_ENCRYPTION_KEY`.
 

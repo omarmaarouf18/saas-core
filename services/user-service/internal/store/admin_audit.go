@@ -31,7 +31,8 @@ type AdminAuditRecord struct {
 
 // AdminAuditFilter narrows ListAdminAudit. Empty fields match everything.
 type AdminAuditFilter struct {
-	ActorID  string
+	// ActorIDs matches records of any of these reviewers.
+	ActorIDs []string
 	Action   string
 	TargetID string
 	From     *time.Time
@@ -62,8 +63,8 @@ func (s *MongoDB) AppendAdminAudit(ctx context.Context, rec *AdminAuditRecord) e
 // the total number of matching records.
 func (s *MongoDB) ListAdminAudit(ctx context.Context, f AdminAuditFilter, limit int64) ([]AdminAuditRecord, int64, error) {
 	filter := bson.M{}
-	if f.ActorID != "" {
-		filter["actor_id"] = f.ActorID
+	if len(f.ActorIDs) > 0 {
+		filter["actor_id"] = bson.M{"$in": f.ActorIDs}
 	}
 	if f.Action != "" {
 		filter["action"] = f.Action

@@ -242,12 +242,6 @@ abstract class AppLocalizations {
   /// **'Escrow release'**
   String get enumTxnEscrowRelease;
 
-  /// No description provided for @enumTxnPlatformFee.
-  ///
-  /// In en, this message translates to:
-  /// **'Platform fee'**
-  String get enumTxnPlatformFee;
-
   /// No description provided for @enumTxnPayout.
   ///
   /// In en, this message translates to:
@@ -5855,12 +5849,6 @@ abstract class AppLocalizations {
   /// FE-OWNER-2b read-only wallet and plan pages.
   ///
   /// In en, this message translates to:
-  /// **'No commission on your orders'**
-  String get ownPlanFeatureNoCommission;
-
-  /// FE-OWNER-2b read-only wallet and plan pages.
-  ///
-  /// In en, this message translates to:
   /// **'Changing your plan'**
   String get ownPlanChangeTitle;
 
@@ -6752,6 +6740,12 @@ abstract class AppLocalizations {
   /// **'Ordering is unavailable right now. Try again in a bit.'**
   String get bookErrUnavailable;
 
+  /// HIDDEN-SERVICE-BOOKING: service_not_offered.
+  ///
+  /// In en, this message translates to:
+  /// **'This service isn\'t available right now. Choose another one.'**
+  String get bookErrNotOffered;
+
   /// FE-BE-GAPS item 6: employee_location_unavailable.
   ///
   /// In en, this message translates to:
@@ -6977,8 +6971,14 @@ abstract class AppLocalizations {
   /// ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited.
   ///
   /// In en, this message translates to:
-  /// **'Address suggestions unavailable — you can type it manually.'**
+  /// **'Address suggestions aren\'t available now. Make sure the pin is on the place.'**
   String get geoFallbackManual;
+
+  /// ADDR-PIN-LINK: the typed address is not the pin's address, so it cannot be confirmed or saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the address from the list, or set its place on the map'**
+  String get geoPickOrMove;
 
   /// ROAD-DISTANCE: road distance and duration display, e.g. 12.4 km · 25 min.
   ///

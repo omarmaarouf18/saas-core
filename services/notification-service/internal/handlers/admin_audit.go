@@ -73,12 +73,12 @@ func (n *Notification) recordAdminAudit(r *http.Request, actorID, action, target
 }
 
 // parseAdminAuditQuery reads the filter and limit shared by every
-// /internal/admin-audit endpoint: actor_id, action, target_id, from, to
+// /internal/admin-audit endpoint: actor_id (repeatable), action, target_id, from, to
 // (RFC 3339) and limit (1..1000, default 100).
 func parseAdminAuditQuery(r *http.Request) (store.AdminAuditFilter, int64, bool) {
 	q := r.URL.Query()
 	f := store.AdminAuditFilter{
-		ActorID:  strings.TrimSpace(q.Get("actor_id")),
+		ActorIDs: handlerutil.QueryList(q, "actor_id"),
 		Action:   strings.TrimSpace(q.Get("action")),
 		TargetID: strings.TrimSpace(q.Get("target_id")),
 	}

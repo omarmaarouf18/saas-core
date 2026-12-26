@@ -1,0 +1,74 @@
+# ADR-0033: Console Staff Levels (Support, Manager, Admin)
+
+- **Status**: Accepted (owner decision, 2026-12-25)
+- **Date**: 2026-12-25
+- **Related**: ADR-0023 (Modular Operations Console Expansion). This record replaces its permanent boundary 2 (uniform operator permission model) and narrows boundary 1 (no provisioning from the console). ADR-0021, ADR-0022.
+
+---
+
+## Context
+
+ADR-0023 gave every console operator the same access: any valid `X-Reviewer-Token` could suspend accounts, open identity documents, decide disputes, message every user and change the forced app version. That fitted a console used by the owner alone. The owner now wants customer service staff in it, with management above them and an admin above both.
+
+`GET /admin/payouts` also sent the full bank account of every tenant to any operator, although the console did not show it (issue #16).
+
+---
+
+## Decision
+
+### 1. Three cumulative levels
+
+A reviewer is `support`, `manager` or `admin`. Each level can do everything the ones below it can.
+
+| Area | Support | Manager adds | Admin adds |
+| :--- | :--- | :--- | :--- |
+| Tickets | list, accept, reply, resolve their own | resolve any | |
+| Jobs | search and detail, phones masked until a reason is written | phones shown directly | |
+| Cancel a job | only before a courier takes it | any open job | |
+| Accounts | directory | suspend, reactivate | |
+| Identity review and documents | | all of it | |
+| Disputes and stuck COD | view | decide | |
+| Subscriptions | view | activate and revoke, with a reason | |
+| Marketplace services | view | hide, unhide, remove a photo | |
+| Payouts | | view with masked accounts, reject | reveal an account, with a reason |
+| Notifications | | one user or one tenant | a whole role or everyone |
+| Audit log | their own actions | also those of support | everyone's |
+| App versions | | | read and change |
+| Console team | | | add, stop, change a level, renew a token |
+
+### 2. The owning service enforces the level
+
+`GET /auth/reviewer/verify` returns the level as `role`, and `shared/infra/reviewerauth` carries it in `Identity.Role`. Every admin handler names its lowest level where it authenticates (`requireReviewer`), and a lower one gets `403 insufficient_role` and a `REVIEWER_ACTION_DENIED` security event. What the console shows or hides is convenience, not the control.
+
+Rules that depend on the record (support cancels before a courier, support resolves their own ticket) are part of the database update, so they hold under concurrent changes.
+
+### 3. No level means support
+
+A reviewer stored without a level, or with an unknown value, counts as `support`. The same applies to a verify answer without `role`.
+
+### 4. Who sets levels
+
+The first admin is always made on the server with `onboard-reviewer`, which the auth-service image ships. Admins add, stop and re-level staff and renew tokens through `/admin/team`, each time with a reason and an audit record. An admin cannot stop or re-level themselves, so one always remains; the command is the way back in if every admin is locked out.
+
+### 5. Tokens expire
+
+A reviewer token works for 90 days, then an admin renews it. A token from before this rule starts its 90 days at its first use, so nobody is locked out by the deploy. The console is told the expiry with every verify answer and warns its user.
+
+---
+
+## Consequences
+
+- **Rollout**: existing reviewers become `support` when this deploys, the owner included. Set the levels first (`docs/DEPLOYMENT.md`, "Console staff levels"); services from before this change ignore the field.
+- Subscription activation now requires a `reason`, so the console version that sends one must be live first. The older services ignore it.
+- Production chat is the weft port, which has its own ticket handlers. The ticket rules reach production only when weft enforces them too.
+- A manager sees the records of people who are support today. When a support reviewer is promoted, their earlier records leave the managers' view.
+
+## Follow-up
+
+Ticket transfer, approval requests from support to management, and a second admin's approval for a broadcast to everyone, a forced app version and a promotion to admin.
+
+## Alternatives Considered
+
+- **A permission list per reviewer**: more flexible, but the owner asked for three levels, and a free list is easy to get wrong and hard to review.
+- **Enforcing in the console proxy only**: one place to change, but every service would still trust any reviewer token.
+- **Treating reviewers without a level as admin**, to avoid the rollout step: a forgotten or mistyped level would then give full access.

@@ -24,7 +24,6 @@
   "enumTxnDeposit": "Deposit",
   "enumTxnEscrowLock": "Escrow lock",
   "enumTxnEscrowRelease": "Escrow release",
-  "enumTxnPlatformFee": "Platform fee",
   "enumTxnPayout": "Payout",
   "enumTxnPayoutRefund": "Payout refund",
   "enumTxnRefund": "Refund",
@@ -4236,10 +4235,6 @@
   "@ownPlanFeatureTracking": {
     "description": "FE-OWNER-2b read-only wallet and plan pages."
   },
-  "ownPlanFeatureNoCommission": "No commission on your orders",
-  "@ownPlanFeatureNoCommission": {
-    "description": "FE-OWNER-2b read-only wallet and plan pages."
-  },
   "ownPlanChangeTitle": "Changing your plan",
   "@ownPlanChangeTitle": {
     "description": "FE-OWNER-2b read-only wallet and plan pages."
@@ -4934,6 +4929,10 @@
   "@bookErrUnavailable": {
     "description": "FE-BE-GAPS item 6: service_unavailable."
   },
+  "bookErrNotOffered": "This service isn't available right now. Choose another one.",
+  "@bookErrNotOffered": {
+    "description": "HIDDEN-SERVICE-BOOKING: service_not_offered."
+  },
   "bookErrNoCourier": "No courier is available nearby right now. Try again soon.",
   "@bookErrNoCourier": {
     "description": "FE-BE-GAPS item 6: employee_location_unavailable."
@@ -5125,9 +5124,13 @@
   "@geoFindingAddress": {
     "description": "ADDR-GEO: small non-blocking loading hint while reverse-geocoding the map pin."
   },
-  "geoFallbackManual": "Address suggestions unavailable — you can type it manually.",
+  "geoFallbackManual": "Address suggestions aren't available now. Make sure the pin is on the place.",
   "@geoFallbackManual": {
     "description": "ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited."
+  },
+  "geoPickOrMove": "Choose the address from the list, or set its place on the map",
+  "@geoPickOrMove": {
+    "description": "ADDR-PIN-LINK: the typed address is not the pin's address, so it cannot be confirmed or saved yet."
   },
   "tripDistanceDuration": "{km} km · {minutes} min",
   "@tripDistanceDuration": {

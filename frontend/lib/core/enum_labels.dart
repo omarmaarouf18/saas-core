@@ -78,7 +78,7 @@ String payoutMethodLabel(AppLocalizations l10n, String code) {
 }
 
 /// Backend ledger `type`: deposit, escrow_lock, escrow_release,
-/// platform_fee, payout, payout_refund (+ legacy refund/fee_deduction).
+/// payout, payout_refund (+ legacy refund/fee_deduction/platform_fee).
 String transactionTypeLabel(AppLocalizations l10n, String code) {
   switch (code.trim().toLowerCase()) {
     case 'deposit':
@@ -87,15 +87,16 @@ String transactionTypeLabel(AppLocalizations l10n, String code) {
       return l10n.enumTxnEscrowLock;
     case 'escrow_release':
       return l10n.enumTxnEscrowRelease;
-    case 'platform_fee':
-      return l10n.enumTxnPlatformFee;
     case 'payout':
       return l10n.enumTxnPayout;
     case 'payout_refund':
       return l10n.enumTxnPayoutRefund;
     case 'refund':
       return l10n.enumTxnRefund;
+    // 'platform_fee' only exists on ledger rows stored before the commission
+    // was removed (ADR-0017); the server no longer writes it.
     case 'fee_deduction':
+    case 'platform_fee':
       return l10n.enumTxnFeeDeduction;
     default:
       return _fallback(l10n, code);

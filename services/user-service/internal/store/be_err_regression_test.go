@@ -105,35 +105,6 @@ func TestCreateService_InsertFailure_ReturnsError(t *testing.T) {
 	}
 }
 
-func TestNewMongoDB_PlatformConfigSeedFailure_ReturnsError(t *testing.T) {
-	db, dbName := beErrRawDB(t)
-	createRejectingCollection(t, db, "platform_config")
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	s, err := NewMongoDB(ctx, beErrMongoURI(), dbName)
-	if err == nil {
-		_ = s.Close(context.Background())
-		t.Fatalf("expected NewMongoDB to fail when the platform config cannot be seeded, got nil")
-	}
-	if !strings.Contains(err.Error(), "platform config") {
-		t.Errorf("expected a platform config error, got %v", err)
-	}
-}
-
-func TestNewMongoDB_PlatformWalletSeedFailure_ReturnsError(t *testing.T) {
-	db, dbName := beErrRawDB(t)
-	createRejectingCollection(t, db, "wallets")
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	s, err := NewMongoDB(ctx, beErrMongoURI(), dbName)
-	if err == nil {
-		_ = s.Close(context.Background())
-		t.Fatalf("expected NewMongoDB to fail when the platform wallet cannot be seeded, got nil")
-	}
-}
-
 func TestNewMongoDB_DemoSeedFailure_ReturnsError(t *testing.T) {
 	t.Setenv("SEED_DEMO_DATA", "true")
 	db, dbName := beErrRawDB(t)

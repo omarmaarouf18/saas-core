@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,7 +45,8 @@ type Record struct {
 
 // Filter narrows List. Empty fields match everything.
 type Filter struct {
-	ActorID  string
+	// ActorIDs matches records of any of these reviewers.
+	ActorIDs []string
 	Action   string
 	TargetID string
 	From     *time.Time
@@ -81,7 +83,7 @@ func (s *Store) Append(ctx context.Context, rec Record) error {
 }
 
 func (f Filter) matches(r Record) bool {
-	return (f.ActorID == "" || r.ActorID == f.ActorID) &&
+	return (len(f.ActorIDs) == 0 || slices.Contains(f.ActorIDs, r.ActorID)) &&
 		(f.Action == "" || r.Action == f.Action) &&
 		(f.TargetID == "" || r.TargetID == f.TargetID) &&
 		(f.From == nil || !r.CreatedAt.Before(*f.From)) &&
@@ -107,8 +109,8 @@ func (s *Store) List(ctx context.Context, f Filter, limit int64) ([]Record, int6
 		return out, total, nil
 	}
 	filter := bson.M{}
-	if f.ActorID != "" {
-		filter["actor_id"] = f.ActorID
+	if len(f.ActorIDs) > 0 {
+		filter["actor_id"] = bson.M{"$in": f.ActorIDs}
 	}
 	if f.Action != "" {
 		filter["action"] = f.Action
@@ -156,7 +158,7 @@ func ListHandler(internalToken string, s *Store) http.HandlerFunc {
 		}
 		q := r.URL.Query()
 		f := Filter{
-			ActorID:  strings.TrimSpace(q.Get("actor_id")),
+			ActorIDs: handlerutil.QueryList(q, "actor_id"),
 			Action:   strings.TrimSpace(q.Get("action")),
 			TargetID: strings.TrimSpace(q.Get("target_id")),
 		}

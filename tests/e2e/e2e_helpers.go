@@ -600,7 +600,13 @@ func (db *StagingDB) SeedWallet(ctx context.Context, tenantID string, initialBal
 	return err
 }
 
+// SeedReviewer stores an admin, the level every console route accepts.
 func (db *StagingDB) SeedReviewer(ctx context.Context, reviewerID, name, rawToken string) error {
+	return db.SeedReviewerWithRole(ctx, reviewerID, name, rawToken, "admin")
+}
+
+// SeedReviewerWithRole stores a reviewer of the given level (ADR-0033).
+func (db *StagingDB) SeedReviewerWithRole(ctx context.Context, reviewerID, name, rawToken, role string) error {
 	h := sha256.Sum256([]byte(rawToken))
 	tokenDigest := hex.EncodeToString(h[:])
 
@@ -613,6 +619,7 @@ func (db *StagingDB) SeedReviewer(ctx context.Context, reviewerID, name, rawToke
 				"_id":        reviewerID,
 				"name":       name,
 				"token":      tokenDigest,
+				"role":       role,
 				"created_at": time.Now().UTC(),
 			},
 		},

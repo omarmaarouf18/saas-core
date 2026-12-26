@@ -249,7 +249,6 @@ KEYS = [
      "الفاتورة شهرية. تقدر تلغي وقت ما تحب."),
     ("recommendedBadge", "RECOMMENDED", "موصى بيها"),
     # --- wallet_screen ---
-    ("platformFeeLine", "Platform fee: {fee}%", "نسبة المنصة: {fee}%", P(fee="")),
     ("walletMyWalletTitle", "My Wallet", "محفظتي"),
     ("walletCorporateSubtitle", "Manage corporate finances and payouts.",
      "أدر فلوس الشركة والمصروفات."),

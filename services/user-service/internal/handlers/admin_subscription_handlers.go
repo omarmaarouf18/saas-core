@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/user-service/internal/models"
 )
 
@@ -20,9 +21,8 @@ func (u *UserService) AdminListSubscriptions(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -56,9 +56,8 @@ func (u *UserService) AdminSubscriptionQueue(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -150,9 +149,8 @@ func (u *UserService) AdminActivateSubscription(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -166,6 +164,12 @@ func (u *UserService) AdminActivateSubscription(w http.ResponseWriter, r *http.R
 	subID := strings.TrimSpace(req.SubscriptionID)
 	if tenantID == "" && subID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tenant_id or subscription_id is required"})
+		return
+	}
+
+	reason := strings.TrimSpace(req.Reason)
+	if n := len([]rune(reason)); n < 1 || n > 1000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reason is required (1-1000 characters)"})
 		return
 	}
 
@@ -223,7 +227,7 @@ func (u *UserService) AdminActivateSubscription(w http.ResponseWriter, r *http.R
 	}
 
 	handlerutil.ShipSecurityEvent(ctx, "ADMIN_SUBSCRIPTION_ACTIVATED", "user-service", reviewer.ID, sub.TenantID, fmt.Sprintf("activated paid subscription %s for tenant %s (expires=%s)", sub.ID, sub.TenantID, sub.ExpiresAt.Format("2006-01-02")), handlerutil.GetClientIP(r))
-	u.recordAdminAudit(r, reviewer.ID, auditSubscriptionActivate, "subscription", sub.ID, "", fmt.Sprintf("tenant=%s expires=%s", sub.TenantID, sub.ExpiresAt.Format("2006-01-02")))
+	u.recordAdminAudit(r, reviewer.ID, auditSubscriptionActivate, "subscription", sub.ID, reason, fmt.Sprintf("tenant=%s expires=%s", sub.TenantID, sub.ExpiresAt.Format("2006-01-02")))
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message":      "subscription activated successfully",
@@ -239,9 +243,8 @@ func (u *UserService) AdminRevokeSubscription(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 

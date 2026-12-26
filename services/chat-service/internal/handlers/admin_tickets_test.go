@@ -53,7 +53,7 @@ func setupAdminTicketsTestEnvironment(t *testing.T) (*Chat, *store.MongoDB, stri
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-ticket-admin","name":"Support Ops Admin"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-ticket-admin","name":"Support Ops Admin","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)
@@ -513,7 +513,7 @@ func TestAdminResolveTicket_NotificationAndChatMessageDelivery(t *testing.T) {
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-ticket-admin","name":"Support Ops Admin"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-ticket-admin","name":"Support Ops Admin","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)
@@ -963,7 +963,7 @@ func TestAdminTickets_CircuitBreaker_OpenHalfOpenClosedLifecycle(t *testing.T) {
 		if revTok == validReviewerToken {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"id":"reviewer-ticket-admin","name":"Support Ops Admin"}`))
+			_, _ = w.Write([]byte(`{"id":"reviewer-ticket-admin","name":"Support Ops Admin","role":"admin"}`))
 			return
 		}
 		w.WriteHeader(http.StatusUnauthorized)

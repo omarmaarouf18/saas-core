@@ -30,14 +30,13 @@ type MongoDB struct {
 	jobs              *mongo.Collection
 	wallets           *mongo.Collection
 	ledger            *mongo.Collection
-	platConfig        *mongo.Collection
 	subscriptions     *mongo.Collection
 	ratings           *mongo.Collection
 	payoutRequests    *mongo.Collection
 	employeeLocations *mongo.Collection
 	jobRoutes         *mongo.Collection
 
-	releaseEscrowBeforePlatformWalletHook func(ctx context.Context) error
+	releaseEscrowBeforeLedgerHook func(ctx context.Context) error
 }
 
 // NewMongoDB connects to MongoDB and ensures all indexes.
@@ -60,7 +59,6 @@ func NewMongoDB(ctx context.Context, uri, dbName string) (*MongoDB, error) {
 		jobs:              db.Collection("jobs"),
 		wallets:           db.Collection("wallets"),
 		ledger:            db.Collection("transaction_ledger"),
-		platConfig:        db.Collection("platform_config"),
 		subscriptions:     db.Collection("subscriptions"),
 		ratings:           db.Collection("ratings"),
 		payoutRequests:    db.Collection("payout_requests"),
@@ -73,13 +71,8 @@ func NewMongoDB(ctx context.Context, uri, dbName string) (*MongoDB, error) {
 	if err := s.ensureAdminAuditIndexes(ctx); err != nil {
 		return nil, err
 	}
-	// BE-ERR: seeding failures fail startup in every environment. A missing
-	// platform config or central wallet otherwise surfaces much later as
-	// money-path errors, and a half-seeded demo dataset as flaky behaviour.
-	if err := s.ensurePlatformConfig(ctx); err != nil {
-		_ = client.Disconnect(context.Background())
-		return nil, err
-	}
+	// BE-ERR: seeding failures fail startup in every environment. A
+	// half-seeded demo dataset otherwise surfaces later as flaky behaviour.
 	if err := s.ensureSeedData(ctx); err != nil {
 		_ = client.Disconnect(context.Background())
 		return nil, err
@@ -211,33 +204,6 @@ func (s *MongoDB) ensureIndexes(ctx context.Context) error {
 		return fmt.Errorf("job_routes ttl index: %w", err)
 	}
 	log.Println("[USER-STORE] All indexes ensured")
-	return nil
-}
-
-// ensurePlatformConfig seeds the global platform config (0% fee — SaaS
-// subscription revenue model per ADR-0017) and the platform central wallet.
-// A duplicate key means another instance seeded it concurrently and is not
-// an error; any other failure is returned (BE-ERR).
-func (s *MongoDB) ensurePlatformConfig(ctx context.Context) error {
-	var cfg models.PlatformConfig
-	err := s.platConfig.FindOne(ctx, bson.M{"_id": "global"}).Decode(&cfg)
-	if err == nil {
-		return nil
-	}
-	if !errors.Is(err, mongo.ErrNoDocuments) {
-		return fmt.Errorf("store: read platform config: %w", err)
-	}
-	if _, err := s.platConfig.InsertOne(ctx, models.PlatformConfig{
-		ID: "global", PlatformFeePercentage: 0.0, PlatformWalletID: "platform-central",
-	}); err != nil && !mongo.IsDuplicateKeyError(err) {
-		return fmt.Errorf("store: seed platform config: %w", err)
-	}
-	if _, err := s.wallets.InsertOne(ctx, models.Wallet{
-		ID: "platform-central", TenantID: "platform", UpdatedAt: time.Now().UTC(),
-	}); err != nil && !mongo.IsDuplicateKeyError(err) {
-		return fmt.Errorf("store: seed platform wallet: %w", err)
-	}
-	log.Println("[USER-STORE] Platform config seeded (0% fee)")
 	return nil
 }
 
@@ -1447,12 +1413,11 @@ func (s *MongoDB) LockEscrow(ctx context.Context, tenantID, jobID string, amount
 	return nil
 }
 
-// ReleaseEscrowWithSplit handles job completion for electronic payments: releases 100% of escrow to owner withdrawable_balance (0% platform commission per ADR-0017).
-func (s *MongoDB) ReleaseEscrowWithSplit(ctx context.Context, tenantID, jobID string, amount float64, hist ...models.JobStatusHistoryEntry) error {
+// ReleaseEscrow handles job completion for electronic payments: moves the released escrow to the owner's withdrawable_balance.
+func (s *MongoDB) ReleaseEscrow(ctx context.Context, tenantID, jobID string, amount float64, hist ...models.JobStatusHistoryEntry) error {
 	if err := checkAmount(amount); err != nil {
 		return err
 	}
-	netAmount := amount
 	now := time.Now().UTC()
 
 	// ADR-0028: the completion history entry rides the job-status update of
@@ -1498,11 +1463,11 @@ func (s *MongoDB) ReleaseEscrowWithSplit(ctx context.Context, tenantID, jobID st
 			}
 		}
 
-		// Atomic: deduct escrow, credit withdrawable with 100% net amount (0% fee).
+		// Atomic: deduct escrow, credit withdrawable with the same amount.
 		res, err := s.wallets.UpdateOne(sc,
 			bson.M{"tenant_id": tenantID, "escrow_balance": bson.M{"$gte": amount}},
 			bson.M{
-				"$inc": bson.M{"escrow_balance": -amount, "withdrawable_balance": netAmount},
+				"$inc": bson.M{"escrow_balance": -amount, "withdrawable_balance": amount},
 				"$set": bson.M{"updated_at": now},
 			})
 		if err != nil || res.MatchedCount == 0 {
@@ -1516,15 +1481,15 @@ func (s *MongoDB) ReleaseEscrowWithSplit(ctx context.Context, tenantID, jobID st
 		revertTenantWallet := func() {
 			if isFallback {
 				_, _ = s.wallets.UpdateOne(sc, bson.M{"tenant_id": tenantID}, bson.M{
-					"$inc": bson.M{"escrow_balance": amount, "withdrawable_balance": -netAmount},
+					"$inc": bson.M{"escrow_balance": amount, "withdrawable_balance": -amount},
 					"$set": bson.M{"updated_at": time.Now().UTC()},
 				})
 				revertJob()
 			}
 		}
 
-		if isFallback && s.releaseEscrowBeforePlatformWalletHook != nil {
-			if err := s.releaseEscrowBeforePlatformWalletHook(sc); err != nil {
+		if isFallback && s.releaseEscrowBeforeLedgerHook != nil {
+			if err := s.releaseEscrowBeforeLedgerHook(sc); err != nil {
 				revertTenantWallet()
 				return err
 			}
@@ -1534,11 +1499,11 @@ func (s *MongoDB) ReleaseEscrowWithSplit(ctx context.Context, tenantID, jobID st
 		entries := []interface{}{
 			models.TransactionLedger{
 				ID: newRecordID("tx", "-release"), TenantID: tenantID, JobID: jobID,
-				Type: models.TxEscrowRelease, Amount: amount, Description: "escrow released (0% platform commission)", Timestamp: now,
+				Type: models.TxEscrowRelease, Amount: amount, Description: "escrow released", Timestamp: now,
 			},
 			models.TransactionLedger{
 				ID: newRecordID("tx", "-payout"), TenantID: tenantID, JobID: jobID,
-				Type: models.TxPayout, Amount: netAmount, Description: "100% net payout to tenant owner", Timestamp: now,
+				Type: models.TxPayout, Amount: amount, Description: "payout to tenant owner", Timestamp: now,
 			},
 		}
 		_, err = s.ledger.InsertMany(sc, entries)
@@ -1734,25 +1699,6 @@ func (s *MongoDB) GetLedger(ctx context.Context, tenantID string, limit, offset 
 		log.Printf("[ERROR] failed to decode ledger entries: %v", err)
 	}
 	return entries
-}
-
-func (s *MongoDB) GetPlatformConfig(ctx context.Context) *models.PlatformConfig {
-	var cfg models.PlatformConfig
-	if err := s.platConfig.FindOne(ctx, bson.M{"_id": "global"}).Decode(&cfg); err != nil {
-		return nil
-	}
-	return &cfg
-}
-
-// UpsertPlatformConfig replaces the global platform configuration document.
-// Mirrors UpsertSubscription: upsert on the fixed "global" document ID.
-func (s *MongoDB) UpsertPlatformConfig(ctx context.Context, cfg *models.PlatformConfig) error {
-	if cfg.ID == "" {
-		cfg.ID = "global"
-	}
-	opts := options.Replace().SetUpsert(true)
-	_, err := s.platConfig.ReplaceOne(ctx, bson.M{"_id": cfg.ID}, cfg, opts)
-	return err
 }
 
 // ---------------------------------------------------------------------------
@@ -2182,6 +2128,17 @@ func (s *MongoDB) CancelJob(ctx context.Context, id string, reason string, hist 
 // If the job holds locked escrow, it is refunded to the tenant's withdrawable balance.
 // Courier locks are released, cancellation requests cleared, and status history stamped.
 func (s *MongoDB) AdminCancelJob(ctx context.Context, jobID, reviewerID, reason string) (*models.Job, error) {
+	return s.adminCancelJob(ctx, jobID, reviewerID, reason, false)
+}
+
+// AdminCancelUnassignedJob is AdminCancelJob for a job no courier has taken
+// yet; otherwise it returns ErrJobHasCourier. The check is part of the
+// update, so a courier accepting at the same moment wins.
+func (s *MongoDB) AdminCancelUnassignedJob(ctx context.Context, jobID, reviewerID, reason string) (*models.Job, error) {
+	return s.adminCancelJob(ctx, jobID, reviewerID, reason, true)
+}
+
+func (s *MongoDB) adminCancelJob(ctx context.Context, jobID, reviewerID, reason string, unassignedOnly bool) (*models.Job, error) {
 	var job models.Job
 	if err := s.jobs.FindOne(ctx, bson.M{"_id": jobID}).Decode(&job); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
@@ -2192,6 +2149,11 @@ func (s *MongoDB) AdminCancelJob(ctx context.Context, jobID, reviewerID, reason 
 
 	if job.Status == models.JobStatusCompleted || job.Status == models.JobStatusCancelled {
 		return nil, ErrJobAlreadyTerminal
+	}
+	// Escrow is locked when a courier takes the job, so locked funds mean the
+	// same thing as an assigned courier.
+	if unassignedOnly && (job.EmployeeID != "" || job.LockedEscrowAmount > 0) {
+		return nil, ErrJobHasCourier
 	}
 
 	now := time.Now().UTC()
@@ -2219,6 +2181,9 @@ func (s *MongoDB) AdminCancelJob(ctx context.Context, jobID, reviewerID, reason 
 				models.JobStatusAwaitingPriceResponse,
 				models.JobStatusEscrowReconciliationRequired,
 			}},
+		}
+		if unassignedOnly {
+			filter["employee_id"] = bson.M{"$in": bson.A{"", nil}}
 		}
 		res, err := s.jobs.UpdateOne(ctx, filter, bson.M{
 			"$set": bson.M{
@@ -2304,7 +2269,7 @@ func (s *MongoDB) RefundEscrow(ctx context.Context, tenantID, jobID string, amou
 		// real multi-document transaction (abort handles it); they only act
 		// in the non-transactional fallback where each step commits
 		// immediately and a mid-sequence failure would otherwise strand
-		// mutated state — mirroring ReleaseEscrowWithSplit.
+		// mutated state — mirroring ReleaseEscrow.
 		prevJobStatus := models.JobStatusCancelled
 		var prev models.Job
 		if err := s.jobs.FindOne(sc, bson.M{"_id": jobID}).Decode(&prev); err == nil && prev.Status != "" {
@@ -2547,6 +2512,18 @@ func (s *MongoDB) RejectPayoutRequest(ctx context.Context, payoutID, reason stri
 	}
 
 	return nil
+}
+
+// GetPayoutRequest returns one payout request, or ErrPayoutNotFound.
+func (s *MongoDB) GetPayoutRequest(ctx context.Context, payoutID string) (*models.PayoutRequest, error) {
+	var p models.PayoutRequest
+	if err := s.payoutRequests.FindOne(ctx, bson.M{"_id": payoutID}).Decode(&p); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, ErrPayoutNotFound
+		}
+		return nil, fmt.Errorf("store: find payout request %s: %w", payoutID, err)
+	}
+	return &p, nil
 }
 
 // AdminListPayoutRequests returns payout requests across all tenants with optional status filter and pagination.
@@ -2805,9 +2782,9 @@ func (s *MongoDB) AdminResolveReconciliation(ctx context.Context, jobID, decisio
 		}
 
 		if amount > 0 {
-			// ReleaseEscrowWithSplit executes the atomic CAS on job status (EscrowReconciliationRequired -> Completed)
+			// ReleaseEscrow executes the atomic CAS on job status (EscrowReconciliationRequired -> Completed)
 			// and releases 100% escrow to the tenant wallet.
-			if err := s.ReleaseEscrowWithSplit(ctx, job.OwnerID, job.ID, amount, releaseEntry); err != nil {
+			if err := s.ReleaseEscrow(ctx, job.OwnerID, job.ID, amount, releaseEntry); err != nil {
 				if strings.Contains(err.Error(), "not active") || strings.Contains(err.Error(), "insufficient") {
 					return nil, fmt.Errorf("job %s is no longer pending reconciliation or was concurrently modified", jobID)
 				}
