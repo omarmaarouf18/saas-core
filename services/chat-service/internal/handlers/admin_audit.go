@@ -20,8 +20,9 @@ import (
 // "<resource>.<verb>", lower snake case. The full list is in
 // docs/api/ADMIN_API.md section 10 (ADMIN-API-FIX).
 const (
-	auditTicketAccept  = "ticket.accept"
-	auditTicketResolve = "ticket.resolve"
+	auditTicketAccept   = "ticket.accept"
+	auditTicketResolve  = "ticket.resolve"
+	auditTicketTransfer = "ticket.transfer"
 )
 
 // adminAuditMaxLimit caps how many records one /internal/admin-audit call
@@ -74,12 +75,12 @@ func (c *Chat) recordAdminAudit(r *http.Request, actorID, action, targetType, ta
 }
 
 // parseAdminAuditQuery reads the filter and limit shared by every
-// /internal/admin-audit endpoint: actor_id, action, target_id, from, to
+// /internal/admin-audit endpoint: actor_id (repeatable), action, target_id, from, to
 // (RFC 3339) and limit (1..1000, default 100).
 func parseAdminAuditQuery(r *http.Request) (store.AdminAuditFilter, int64, bool) {
 	q := r.URL.Query()
 	f := store.AdminAuditFilter{
-		ActorID:  strings.TrimSpace(q.Get("actor_id")),
+		ActorIDs: handlerutil.QueryList(q, "actor_id"),
 		Action:   strings.TrimSpace(q.Get("action")),
 		TargetID: strings.TrimSpace(q.Get("target_id")),
 	}

@@ -105,7 +105,7 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
         );
 
     if (jobs.isEmpty) {
-      if (jobsCtl.loading || !jobsCtl.loaded) {
+      if (jobsCtl.waiting) {
         return scrollableCenter(const CircularProgressIndicator(),
             const Key('cust_orders_loading'));
       }

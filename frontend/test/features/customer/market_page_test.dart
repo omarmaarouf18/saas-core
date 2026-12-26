@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/models/job.dart';
 import 'package:frontend/features/customer/customer_location.dart';
 import 'package:frontend/features/customer/market_page.dart';
 
@@ -200,4 +201,88 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('sorting does not load again', (tester) async {
+    final deps = CustomerTestDeps();
+    deps.marketplace.nextServices = [open, far];
+    await _pumpMarket(tester, deps);
+    await tester.tap(find.text('Cheapest'));
+    await tester.pump();
+    expect(find.byKey(const Key('cust_market_list')), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(deps.marketplace.serviceCalls, hasLength(1));
+  });
+
+  testWidgets('pull to refresh keeps the list, also when it fails',
+      (tester) async {
+    final deps = CustomerTestDeps();
+    deps.marketplace.nextServices = [open];
+    await _pumpMarket(tester, deps);
+    deps.marketplace.servicesGate = Completer<void>();
+    deps.marketplace.nextServicesError = 'offline';
+    await tester.fling(find.text('Nile Express'), const Offset(0, 400), 1000);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(deps.marketplace.serviceCalls, hasLength(2));
+    expect(find.text('Nile Express'), findsOneWidget);
+    deps.marketplace.servicesGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Nile Express'), findsOneWidget);
+    expect(find.widgetWithText(SnackBarAction, 'Retry'), findsOneWidget);
+  });
+
+  testWidgets('no location: near the last pickup, not the default area',
+      (tester) async {
+    final deps =
+        CustomerTestDeps(locator: FakeLocator(const LocateResult.denied()));
+    deps.marketplace.customerJobs = [
+      Job(
+        id: 'j1',
+        ownerId: 'o',
+        userId: 'user-1',
+        serviceId: 'svc-1',
+        status: 'completed',
+        location: JobLocation(
+            latitude: 31.2, longitude: 29.9, address: '3 Corniche, Alexandria'),
+        paymentMethod: 'cod',
+        createdAt: fixedNow,
+      ),
+    ];
+    deps.marketplace.nextServices = [open];
+    await _pumpMarket(tester, deps, pickup: null);
+    expect(deps.marketplace.serviceCalls.single['lat'], 31.2);
+    expect(find.byKey(const Key('cust_market_location_off')), findsOneWidget);
+    expect(find.textContaining('last pickup place'), findsOneWidget);
+  });
+
+  testWidgets('changing the company keeps what was filled in', (tester) async {
+    final deps = CustomerTestDeps();
+    deps.marketplace.nextServices = [open, far];
+    await _pumpMarket(tester, deps);
+    await tester.tap(find.text('Nile Express'));
+    await tester.pumpAndSettle();
+    // The button itself asks for the missing drop-off.
+    await tester.tap(find.byKey(const Key('cust_book_submit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('cust_picker_address')), '15 Kasr El Nil St');
+    await tester.tap(find.byKey(const Key('cust_picker_confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('15 Kasr El Nil St'), findsOneWidget);
+    await tester.ensureVisible(find.text('Someone else'));
+    await tester.tap(find.text('Someone else'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('cust_book_recipient_name')), 'Sara');
+    await tester
+        .ensureVisible(find.byKey(const Key('cust_book_change_service')));
+    await tester.tap(find.byKey(const Key('cust_book_change_service')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delta Couriers'));
+    await tester.pumpAndSettle();
+    expect(find.text('15 Kasr El Nil St'), findsOneWidget);
+    expect(find.text('Sara'), findsOneWidget);
+    expect(find.text('Order now'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

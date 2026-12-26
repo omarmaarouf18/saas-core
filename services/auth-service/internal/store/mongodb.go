@@ -24,6 +24,7 @@ import (
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/otpcrypto"
 	"github.com/project/shared/infra/redact"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // MongoDB is a persistent store backed by MongoDB for user registration states
@@ -1092,6 +1093,48 @@ func (s *MongoDB) GetReviewerByID(ctx context.Context, id string) (*models.Revie
 		return nil, err
 	}
 	return &rev, nil
+}
+
+// ListReviewers returns every reviewer ordered by ID.
+func (s *MongoDB) ListReviewers(ctx context.Context) ([]models.Reviewer, error) {
+	cur, err := s.reviewers.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, fmt.Errorf("store: list reviewers: %w", err)
+	}
+	reviewers := []models.Reviewer{}
+	if err := cur.All(ctx, &reviewers); err != nil {
+		return nil, fmt.Errorf("store: decode reviewers: %w", err)
+	}
+	return reviewers, nil
+}
+
+// ListSupportReviewerIDs returns the IDs of the reviewers that count as
+// support, those stored without a known role included.
+func (s *MongoDB) ListSupportReviewerIDs(ctx context.Context) ([]string, error) {
+	reviewers, err := s.ListReviewers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, rev := range reviewers {
+		if rev.Role.Normalize() == reviewerauth.RoleSupport {
+			ids = append(ids, rev.ID)
+		}
+	}
+	return ids, nil
+}
+
+// SetReviewerRole changes a reviewer's level. It returns
+// mongo.ErrNoDocuments when the reviewer does not exist.
+func (s *MongoDB) SetReviewerRole(ctx context.Context, id string, role reviewerauth.Role) error {
+	res, err := s.reviewers.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{"role": role}})
+	if err != nil {
+		return fmt.Errorf("store: set reviewer role: %w", err)
+	}
+	if res.MatchedCount == 0 {
+		return mongo.ErrNoDocuments
+	}
+	return nil
 }
 
 // GetReviewerByToken fetches a reviewer by their unique token. The presented

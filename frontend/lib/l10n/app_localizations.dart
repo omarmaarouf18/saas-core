@@ -242,12 +242,6 @@ abstract class AppLocalizations {
   /// **'Escrow release'**
   String get enumTxnEscrowRelease;
 
-  /// No description provided for @enumTxnPlatformFee.
-  ///
-  /// In en, this message translates to:
-  /// **'Platform fee'**
-  String get enumTxnPlatformFee;
-
   /// No description provided for @enumTxnPayout.
   ///
   /// In en, this message translates to:
@@ -5855,12 +5849,6 @@ abstract class AppLocalizations {
   /// FE-OWNER-2b read-only wallet and plan pages.
   ///
   /// In en, this message translates to:
-  /// **'No commission on your orders'**
-  String get ownPlanFeatureNoCommission;
-
-  /// FE-OWNER-2b read-only wallet and plan pages.
-  ///
-  /// In en, this message translates to:
   /// **'Changing your plan'**
   String get ownPlanChangeTitle;
 
@@ -6752,6 +6740,12 @@ abstract class AppLocalizations {
   /// **'Ordering is unavailable right now. Try again in a bit.'**
   String get bookErrUnavailable;
 
+  /// HIDDEN-SERVICE-BOOKING: service_not_offered.
+  ///
+  /// In en, this message translates to:
+  /// **'This service isn\'t available right now. Choose another one.'**
+  String get bookErrNotOffered;
+
   /// FE-BE-GAPS item 6: employee_location_unavailable.
   ///
   /// In en, this message translates to:
@@ -6977,8 +6971,14 @@ abstract class AppLocalizations {
   /// ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited.
   ///
   /// In en, this message translates to:
-  /// **'Address suggestions unavailable — you can type it manually.'**
+  /// **'Address suggestions aren\'t available now. Make sure the pin is on the place.'**
   String get geoFallbackManual;
+
+  /// ADDR-PIN-LINK: the typed address is not the pin's address, so it cannot be confirmed or saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the address from the list, or set its place on the map'**
+  String get geoPickOrMove;
 
   /// ROAD-DISTANCE: road distance and duration display, e.g. 12.4 km · 25 min.
   ///
@@ -7279,6 +7279,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your account has no password, and {provider} sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.'**
   String socialConfirmUnavailable(String provider);
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to run your company\'s orders and team'**
+  String get authLoginSubtitleConsole;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to receive orders and deliver them'**
+  String get authLoginSubtitleEmployees;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t get your location, so these companies are near your last pickup place. Pick another area if you\'re somewhere else.'**
+  String get custLocationOffLastPickup;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification removed'**
+  String get ntfRemoved;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t remove the notification, so it\'s back.'**
+  String get ntfRemoveFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t clear your notifications, so they\'re back.'**
+  String get ntfClearFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t mark them as read.'**
+  String get ntfMarkAllFailed;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get chatSending;
+
+  /// SMOOTH-UX.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. Tap to try again.'**
+  String get chatNotSent;
 }
 
 class _AppLocalizationsDelegate

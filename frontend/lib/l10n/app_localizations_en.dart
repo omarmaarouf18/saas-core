@@ -82,9 +82,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enumTxnEscrowRelease => 'Escrow release';
 
   @override
-  String get enumTxnPlatformFee => 'Platform fee';
-
-  @override
   String get enumTxnPayout => 'Payout';
 
   @override
@@ -3282,9 +3279,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ownPlanFeatureTracking => 'Live courier location on your orders';
 
   @override
-  String get ownPlanFeatureNoCommission => 'No commission on your orders';
-
-  @override
   String get ownPlanChangeTitle => 'Changing your plan';
 
   @override
@@ -3802,6 +3796,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ordering is unavailable right now. Try again in a bit.';
 
   @override
+  String get bookErrNotOffered =>
+      'This service isn\'t available right now. Choose another one.';
+
+  @override
   String get bookErrNoCourier =>
       'No courier is available nearby right now. Try again soon.';
 
@@ -3938,7 +3936,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'Address suggestions unavailable — you can type it manually.';
+      'Address suggestions aren\'t available now. Make sure the pin is on the place.';
+
+  @override
+  String get geoPickOrMove =>
+      'Choose the address from the list, or set its place on the map';
 
   @override
   String tripDistanceDuration(String km, String minutes) {
@@ -4144,4 +4146,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String socialConfirmUnavailable(String provider) {
     return 'Your account has no password, and $provider sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.';
   }
+
+  @override
+  String get authLoginSubtitleConsole =>
+      'Sign in to run your company\'s orders and team';
+
+  @override
+  String get authLoginSubtitleEmployees =>
+      'Sign in to receive orders and deliver them';
+
+  @override
+  String get custLocationOffLastPickup =>
+      'We couldn\'t get your location, so these companies are near your last pickup place. Pick another area if you\'re somewhere else.';
+
+  @override
+  String get ntfRemoved => 'Notification removed';
+
+  @override
+  String get ntfRemoveFailed =>
+      'We couldn\'t remove the notification, so it\'s back.';
+
+  @override
+  String get ntfClearFailed =>
+      'We couldn\'t clear your notifications, so they\'re back.';
+
+  @override
+  String get ntfMarkAllFailed => 'We couldn\'t mark them as read.';
+
+  @override
+  String get chatSending => 'Sending…';
+
+  @override
+  String get chatNotSent => 'Not sent. Tap to try again.';
 }

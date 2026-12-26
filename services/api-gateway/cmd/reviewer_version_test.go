@@ -40,7 +40,7 @@ func setupMockAuthServer(t *testing.T, validInternalToken, validReviewerToken st
 				return
 			}
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"id":"rev-ver-123","name":"Version Reviewer"}`))
+			_, _ = w.Write([]byte(`{"id":"rev-ver-123","name":"Version Reviewer","role":"admin"}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -316,5 +316,28 @@ func TestReviewerVersionHandler_NeverForwardsClientForwardedFor(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized || len(got) != 0 {
 		t.Fatalf("expected 401 and no auth call without internal token, got %d and %d calls", rec.Code, len(got))
+	}
+}
+
+// TestReviewerVersionConfigHandler_AdminOnly: app versions are for admins,
+// reading included (ADR-0033).
+func TestReviewerVersionConfigHandler_AdminOnly(t *testing.T) {
+	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"id":"rev","name":"x","role":"%s"}`, r.Header.Get("X-Reviewer-Token"))
+	}))
+	defer auth.Close()
+	handler := ReviewerVersionConfigHandler("tok", auth.URL, auth.Client(), version.NewStore(nil, ""), adminaudit.NewStore(nil, ""))
+
+	for role, want := range map[string]int{"support": http.StatusForbidden, "manager": http.StatusForbidden, "unknown": http.StatusForbidden, "admin": http.StatusOK} {
+		for _, method := range []string{http.MethodGet, http.MethodPut} {
+			req := httptest.NewRequest(method, "/admin/version", bytes.NewReader([]byte(`{"reason":"release","latest_version":"9.9.9"}`)))
+			req.Header.Set("X-Internal-Token", "tok")
+			req.Header.Set("X-Reviewer-Token", role)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("%s as %s: %d, want %d: %s", method, role, rec.Code, want, rec.Body)
+			}
+		}
 	}
 }

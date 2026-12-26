@@ -320,6 +320,9 @@ String bookingErrorText(
         },
     };
 
+/// The service was withdrawn from the marketplace: it takes no new booking.
+const String kServiceNotOffered = 'service_not_offered';
+
 /// The banner text for a booking error that is not about one field: a
 /// localized message for the stable codes the booking handlers send, the
 /// server's own text for a code the app does not know, else the usual
@@ -331,6 +334,7 @@ String bookingBannerText(AppLocalizations l10n, Object e) {
     'payment_method_unavailable' => l10n.bookErrPayment,
     'duplicate_request_in_progress' => l10n.bookErrDuplicate,
     'service_unavailable' => l10n.bookErrUnavailable,
+    kServiceNotOffered => l10n.bookErrNotOffered,
     'employee_location_unavailable' => l10n.bookErrNoCourier,
     _ => null,
   };

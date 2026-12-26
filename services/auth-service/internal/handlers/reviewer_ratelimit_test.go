@@ -17,6 +17,7 @@ import (
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/auth-service/internal/testmongo"
 	"github.com/project/shared/infra/jwtutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -74,6 +75,7 @@ func TestReviewerLogin_RateLimiting_3Attempts5MinLockout(t *testing.T) {
 		ID:    "rev-rl-1",
 		Name:  "Rate Limit Test Reviewer",
 		Token: validToken,
+		Role:  reviewerauth.RoleAdmin,
 	}
 	if err := s.AddReviewer(ctx, rev); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
@@ -262,6 +264,7 @@ func TestReviewerRateLimiting_ForwardedClientIP_TokenPrefix_GlobalCeiling(t *tes
 		ID:    "rev-rl-2",
 		Name:  "Forwarded Rate Limit Reviewer",
 		Token: validToken,
+		Role:  reviewerauth.RoleAdmin,
 	}
 	if err := s.AddReviewer(ctx, rev); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)

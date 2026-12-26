@@ -4,7 +4,7 @@ Date: 2026-09-01
 
 ## Status
 
-Accepted (Final Console Scope Closed — 5 Active Tabs)
+Accepted (Final Console Scope Closed — 5 Active Tabs). Boundary 2 (uniform permissions) is replaced, and boundary 1 (no provisioning from the console) narrowed, by [ADR-0033](0033-console-staff-levels.md).
 
 ## Context
 

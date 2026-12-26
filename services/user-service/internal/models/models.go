@@ -823,7 +823,6 @@ type TransactionType string
 const (
 	TxEscrowLock    TransactionType = "escrow_lock"
 	TxEscrowRelease TransactionType = "escrow_release"
-	TxPlatformFee   TransactionType = "platform_fee"
 	TxPayout        TransactionType = "payout"
 	TxPayoutRefund  TransactionType = "payout_refund"
 	TxDeposit       TransactionType = "deposit"
@@ -840,13 +839,6 @@ type TransactionLedger struct {
 	BalanceAfter  float64         `json:"balance_after"  bson:"balance_after"`
 	Description   string          `json:"description"    bson:"description"`
 	Timestamp     time.Time       `json:"timestamp"      bson:"timestamp"`
-}
-
-// PlatformConfig stores global financial parameters.
-type PlatformConfig struct {
-	ID                    string  `json:"id"                      bson:"_id"`
-	PlatformFeePercentage float64 `json:"platform_fee_percentage" bson:"platform_fee_percentage"`
-	PlatformWalletID      string  `json:"platform_wallet_id"      bson:"platform_wallet_id"`
 }
 
 // PayoutStatus defines the lifecycle status of an owner payout/withdrawal request.
@@ -1142,6 +1134,7 @@ type AdminActivateSubscriptionRequest struct {
 	TenantID       string `json:"tenant_id"`
 	SubscriptionID string `json:"subscription_id,omitempty"`
 	DurationDays   int    `json:"duration_days,omitempty"` // Defaults to 30 days if <= 0
+	Reason         string `json:"reason"`                  // Mandatory (1-1000 characters)
 }
 
 // AdminRevokeSubscriptionRequest is the payload for POST /admin/subscriptions/revoke.

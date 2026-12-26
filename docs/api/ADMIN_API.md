@@ -27,9 +27,15 @@ All administrative endpoints require two authentication headers:
 **Verification Flow**:
 Downstream services authenticate requests via `auth-service` at `GET /auth/reviewer/verify`:
 - Checks `X-Internal-Token` and `X-Reviewer-Token`.
-- Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "..."}`).
-- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
+- Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "...", "role": "support|manager|admin", "token_expires_at": "..."}`).
+- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), a token past its 90 days or a stopped reviewer with `401` and `code` `reviewer_token_expired` or `reviewer_stopped` (not counted as a failed attempt), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
 - The calling services (user, chat, notification, gateway) answer `401` with their own plain `{"error": ...}` body when verification fails.
+
+**Staff levels** ([ADR-0033](../adr/0033-console-staff-levels.md)): every reviewer is `support`, `manager` or `admin`, and each level can do everything the ones below it can. "level: X" under Permissions is the lowest level an endpoint accepts. The owning service enforces it: a lower level gets `403` and a `REVIEWER_ACTION_DENIED` security event:
+```json
+{"error": "insufficient_role", "code": "insufficient_role", "required_role": "manager", "message": "this action needs the manager level"}
+```
+A reviewer stored without a level, or with an unknown one, counts as `support`. Admins manage staff through [`/admin/team`](#14-console-team); `onboard-reviewer`, shipped in the auth-service image, adds the first admin and is the way back in.
 
 ### 1.3 Rate Limiting Architecture
 `authenticateReviewer` in auth-service (used by `/auth/reviewer/verify` and every reviewer endpoint) counts failed attempts on three keys:
@@ -41,11 +47,11 @@ Downstream services authenticate requests via `auth-service` at `GET /auth/revie
 The console must set `X-Console-Client-IP` to the reviewer's browser IP (as seen by the console behind Caddy). Until it does, every console request keys on the console container IP, so the per-IP budget is shared by all reviewers (the token-prefix and global limits are unaffected). The gateway's reviewer version handler (section 11) applies the same rule: it forwards `X-Console-Client-IP` from the console after its own internal token check, or the peer IP, and never forwards a client `X-Forwarded-For`. So do user-service, chat-service and notification-service, except that they send no IP when the console did not (`shared/infra/reviewerauth`).
 
 ### 1.4 Mutation Contract & Safety
-- **Mandatory Reason**: every mutation below except subscription activation and ticket accept takes a body field `reason` (1-1000 characters after trimming). user-service answers `400` with `{"error": "reason is required"}` or `{"error": "reason cannot exceed 1000 characters"}`; the gateway with `{"error": "reason is required (1-1000 characters)"}`; notification-service with `code: invalid_reason`.
+- **Mandatory Reason**: every mutation below except ticket accept takes a body field `reason` (1-1000 characters after trimming). user-service answers `400` with `{"error": "reason is required"}` or `{"error": "reason cannot exceed 1000 characters"}`; the gateway with `{"error": "reason is required (1-1000 characters)"}`; notification-service with `code: invalid_reason`.
 - **Error bodies**: user-service, chat-service and the gateway answer `{"error": "<message>"}` without a `code`; notification-service adds `code` and `message`; `WriteSafeError` paths add `code` and `request_id`.
 - **Compare-And-Swap (CAS)**: state changes are conditional updates on the current status. A job or record in the wrong state answers `409 Conflict` with the store error as `error`.
 - **Audit**: every mutation and unmasked view writes an `admin_audit` record in the owning service (section 10) and still emits its `ShipSecurityEvent`.
-- **PII Protection**: `GET /admin/jobs/{id}` returns customer, courier and recipient phones unmasked (audited as `job.view`); `GET /admin/jobs` returns the recipient phone **masked** (country code and last three digits only, e.g. `+20•••••••222`; audited as `job.search` when a page contains any). Other reviewer listings do not return phones, except the subscription queue's owner contact.
+- **PII Protection**: `GET /admin/jobs/{id}` returns customer, courier and recipient phones unmasked to managers and admins and masked to support, who read them through `POST /admin/jobs/{id}/reveal-phones` with a reason (`job.phone_reveal`). Payout account details are masked for everyone and revealed only to an admin through `POST /admin/payouts/reveal-account` (`payout.account_reveal`); `GET /admin/jobs` returns the recipient phone **masked** (country code and last three digits only, e.g. `+20•••••••222`; audited as `job.search` when a page contains any). Other reviewer listings do not return phones, except the subscription queue's owner contact.
 
 ---
 
@@ -55,7 +61,7 @@ The console must set `X-Console-Client-IP` to the reviewer's browser IP (as seen
 Aggregates operational counts. user-service computes its own figures and asks auth-service (`/auth/internal/overview-stats`) and chat-service (`/chat/internal/overview-stats`) for theirs, each with a 2 second timeout. A figure from a service that fails or times out is the string `"unavailable"` instead of a number; the response is still `200`.
 
 - **Service**: `user-service` (also `GET /users/admin/overview`)
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Query Parameters**: None
 
 **Response `200 OK`**:
@@ -90,7 +96,7 @@ Aggregates operational counts. user-service computes its own figures and asks au
 Searches jobs across tenants, newest first.
 
 - **Service**: `user-service` (also `GET /users/admin/jobs`)
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Query Parameters** (all optional, combined with AND):
   - `job_id` (aliases `id`, `search`): Exact job ID.
   - `customer_id` (alias `user_id`), `owner_id` (alias `tenant_id`), `courier_id` (alias `employee_id`).
@@ -135,12 +141,12 @@ The `recipient.phone` in the list is masked: the first three characters (the cou
 ---
 
 ### `GET /admin/jobs/{id}`
-Returns the complete V2 job model including full status history, unmasked customer and courier phones (for operator dispatch resolution), address text, reconciliation flags, and recent notifications.
+Returns the complete V2 job model including full status history, customer, courier and recipient phones (unmasked for `manager` and `admin`; masked for `support`, with `phones_masked: true`), address text, reconciliation flags, and recent notifications.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
-- **Audit**: `admin_audit` record `job.view` (target `job`) and `ShipSecurityEvent` `ADMIN_JOB_VIEWED`. Every call is recorded because the response carries unmasked phones.
-- **Response fields** (`AdminJobDetailResponse`): `id`, `status`, `sub_status`, `status_history`, `location`, `destination`, `current_location`, `waypoints`, `recipient`, `package_details` (and `package`), `price` (object), `suggested_price`, `agreed_price`, `actual_cash_amount`, `locked_escrow_amount`, `payment_method`, `tenant`, `owner_id`, `courier`, `employee_id`, `courier_phone`, `customer_id`, `user_id`, `customer_name`, `customer_phone`, `ratings`, `reconciliation_flags`, `notifications` (recent notifications for the job from notification-service), `created_at`, `updated_at`. The example below is abridged.
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Audit**: `admin_audit` record `job.view` (target `job`) and `ShipSecurityEvent` `ADMIN_JOB_VIEWED`. Every call is recorded; `details` says whether the phones were masked.
+- **Response fields** (`AdminJobDetailResponse`): `id`, `status`, `sub_status`, `status_history`, `location`, `destination`, `current_location`, `waypoints`, `recipient`, `package_details` (and `package`), `price` (object), `suggested_price`, `agreed_price`, `actual_cash_amount`, `locked_escrow_amount`, `payment_method`, `tenant`, `owner_id`, `courier`, `employee_id`, `courier_phone`, `customer_id`, `user_id`, `customer_name`, `customer_phone`, `phones_masked`, `ratings`, `reconciliation_flags`, `notifications` (recent notifications for the job from notification-service), `created_at`, `updated_at`. The example below is abridged.
 
 **Response `200 OK`**:
 ```json
@@ -193,11 +199,24 @@ Returns the complete V2 job model including full status history, unmasked custom
 
 ---
 
+### `POST /admin/jobs/{id}/reveal-phones`
+Returns the unmasked phones of one job.
+
+- **Service**: `user-service` (also `POST /users/admin/jobs/{id}/reveal-phones`)
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Request Body**: `{"reason": "..."}` (1-1000 characters)
+- **Response `200 OK`**: `job_id`, `customer_phone`, and `courier_phone` / `recipient_phone` when the job has them.
+- **Audit**: `admin_audit` `job.phone_reveal` (with the reason) and `ShipSecurityEvent` `ADMIN_JOB_PHONES_REVEALED`.
+- **Errors**: `400` without a valid reason, `404` for an unknown job.
+
+---
+
 ### `POST /admin/jobs/{id}/cancel`
 Cancels a job on behalf of support. Releases courier locks, clears any pending cancellation request, appends a `status_history` entry (`actor_role: admin`) and notifies the parties. A wallet-paid job (not `cod`, not `pending_dispatch`) with locked escrow has the escrow refunded to the tenant's withdrawable balance.
 
 - **Service**: `user-service` (also `POST /users/admin/jobs/{id}/cancel`)
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Support** can cancel only a job no courier has taken; otherwise `403 insufficient_role`. The check is part of the update, so a courier accepting at the same moment wins.
 - **Cancellable statuses**: `pending`, `pending_dispatch`, `awaiting_price_response`, `active`, `escrow_reconciliation_required`. `completed` and `cancelled` answer `409` (`job already in terminal state`); `unavailable` answers `409` (`job state conflict during update`).
 - **Request Body** (`job_id` in the body is accepted instead of the path; price or address fields are rejected with `400 editing prices or addresses is not allowed`):
 ```json
@@ -228,7 +247,7 @@ Cancels a job on behalf of support. Releases courier locks, clears any pending c
 Completes one COD job stuck in `escrow_reconciliation_required` (for example the courier's phone died after the cash handover) through the same repair path as the FIX-COD-RECON sweep, records the cash amount and releases the courier lock.
 
 - **Service**: `user-service` (also `POST /users/admin/jobs/{id}/complete-stuck-cod`)
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Preconditions**: `payment_method` is `cod`, `status` is `escrow_reconciliation_required`, and no escrow is locked. Anything else answers `409` (`job is not a stuck COD reconciliation job`).
 - **Request Body**:
 ```json
@@ -259,7 +278,7 @@ Completes one COD job stuck in `escrow_reconciliation_required` (for example the
 Lists business services with filters for tenant, moderation status, and photo presence.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Query Parameters**:
   - `tenant_id` (alias `tenant`): Filter by tenant.
   - `name`: Search on the service name.
@@ -294,7 +313,7 @@ Lists business services with filters for tenant, moderation status, and photo pr
 Hides an offensive, non-compliant, or misleading service listing from the public marketplace. Owner receives notification with reason.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -322,7 +341,7 @@ Hides an offensive, non-compliant, or misleading service listing from the public
 Restores a previously hidden service listing to the marketplace.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -347,7 +366,7 @@ Restores a previously hidden service listing to the marketplace.
 Removes an inappropriate or copyright-infringing service photo. Physically deletes the object from object storage and updates the service record.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -374,7 +393,7 @@ Removes an inappropriate or copyright-infringing service photo. Physically delet
 Retrieves pending subscription upgrade requests awaiting manual verification of offline bank transfer or cash collection (oldest first).
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Query Parameters**:
   - `page` (int, default: 1): Page number.
   - `limit` (int, default: 20): Results per page.
@@ -415,12 +434,12 @@ Retrieves pending subscription upgrade requests awaiting manual verification of 
 Activates a `pending_payment` subscription upon verifying offline payment receipt.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
-- **Request Body**:
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
+- **Request Body** (`tenant_id` or `subscription_id`, optional `duration_days`, default 30, and `reason`, 1-1000 characters):
 ```json
 {
   "tenant_id": "tenant-cairo-express",
-  "plan": "enterprise",
+  "duration_days": 30,
   "reason": "Bank transfer receipt #TRX-998812 verified via CIB account"
 }
 ```
@@ -434,7 +453,7 @@ Activates a `pending_payment` subscription upon verifying offline payment receip
   "status": "active"
 }
 ```
-**Audit**: `admin_audit` `subscription.activate` and `ShipSecurityEvent` `ADMIN_SUBSCRIPTION_ACTIVATED`.
+**Audit**: `admin_audit` `subscription.activate` (with the reason) and `ShipSecurityEvent` `ADMIN_SUBSCRIPTION_ACTIVATED`.
 
 ---
 
@@ -442,7 +461,7 @@ Activates a `pending_payment` subscription upon verifying offline payment receip
 Revokes or cancels a subscription with an operator justification.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -469,7 +488,7 @@ Revokes or cancels a subscription with an operator justification.
 Retrieves jobs flagged for GPS discrepancy, delivery dispute, or stuck COD. Returns enriched fields required by reviewer consoles: courier `employee_id`, `category`, and human-readable `pickup_address` / `dropoff_address`.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Response `200 OK`**:
 ```json
 {
@@ -496,7 +515,7 @@ Retrieves jobs flagged for GPS discrepancy, delivery dispute, or stuck COD. Retu
 Resolves an active delivery reconciliation dispute.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -524,7 +543,20 @@ Resolves an active delivery reconciliation dispute.
 Lists requested payouts across courier partners.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
+- `account_details` is masked for every level: `••••` and the last four characters (`••••` alone up to eight characters).
+
+---
+
+### `POST /admin/payouts/reveal-account`
+Returns the full account details of one payout request.
+
+- **Service**: `user-service` (also `POST /users/admin/payouts/reveal-account`)
+- **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
+- **Request Body**: `{"payout_id": "...", "reason": "..."}` (reason 1-1000 characters)
+- **Response `200 OK`**: `payout_id`, `payout_method`, `account_details`.
+- **Audit**: `admin_audit` `payout.account_reveal` (with the reason) and `ShipSecurityEvent` `ADMIN_PAYOUT_ACCOUNT_REVEALED`.
+- **Errors**: `400` without a valid reason, `404` for an unknown payout.
 
 ---
 
@@ -532,7 +564,7 @@ Lists requested payouts across courier partners.
 Rejects a requested payout with mandatory operator reason.
 
 - **Service**: `user-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -559,7 +591,7 @@ Rejects a requested payout with mandatory operator reason.
 Lists user complaints and tickets with status and queue filters.
 
 - **Service**: `chat-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 
 ---
 
@@ -567,7 +599,7 @@ Lists user complaints and tickets with status and queue filters.
 Assigns the calling reviewer to handle a complaint ticket.
 
 - **Service**: `chat-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -582,7 +614,7 @@ Assigns the calling reviewer to handle a complaint ticket.
 Resolves a complaint ticket with resolution notes and closes the chat thread.
 
 - **Service**: `chat-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -591,7 +623,23 @@ Resolves a complaint ticket with resolution notes and closes the chat thread.
 }
 ```
 `resolution_note` is required (1-1000 characters); it is posted in the ticket chat, sent to the customer and stored as the audit `reason`.
+- **Support** can resolve only a ticket assigned to them (accept it first); otherwise `403 insufficient_role`.
 - **Audit**: `admin_audit` `ticket.resolve` and `ShipSecurityEvent` `ADMIN_TICKET_RESOLVED`.
+
+---
+
+### `POST /admin/tickets/transfer`
+Gives an open ticket, accepted or not, to a staff member. The caller may choose themselves.
+
+- **Service**: `chat-service`
+- **Path**: `/admin/tickets/transfer` or `/chat/admin/tickets/transfer`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
+- **Request Body**: `ticket_id`, `assignee_id` (from `GET /admin/staff`), `reason` (1-1000 characters).
+- **Response `200 OK`**: `{"message", "ticket", "assignee": {"id", "name", "role"}, "customer_notified"}`.
+- **Errors** (`{"error": code, "code": code, "message": "..."}`): `400 invalid_ticket`, `invalid_reason`, `invalid_assignee`; `404 not_found`; `409 already_resolved`, `same_assignee`; `503` when auth-service cannot confirm the assignee.
+- The customer gets a system message in the ticket chat and the same notification as for an accepted ticket. The reason is only in the audit log.
+- The previous assignee's open chats are closed; reconnecting to this ticket is refused.
+- **Audit**: `admin_audit` `ticket.transfer` and `ShipSecurityEvent` `ADMIN_TICKET_TRANSFERRED`.
 
 ---
 
@@ -615,7 +663,7 @@ Reviewer WebSocket upgrades (`/chat/ws`) accept credentials without exposing tok
 Lists registered accounts with filters for role (`client`, `business`, `courier`), status (`active`, `suspended`), and keyword search.
 
 - **Service**: `auth-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 
 ---
 
@@ -623,7 +671,7 @@ Lists registered accounts with filters for role (`client`, `business`, `courier`
 Suspends an account, terminating active JWT sessions and dispatching push/in-app alert.
 
 - **Service**: `auth-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -640,7 +688,7 @@ Suspends an account, terminating active JWT sessions and dispatching push/in-app
 Reactivates a suspended account.
 
 - **Service**: `auth-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -657,7 +705,7 @@ Reactivates a suspended account.
 Retrieves pre-signed secure URLs to inspect encrypted KYB/KYE identity documents. The audit reason is provided via the POST JSON body to prevent URL leakage in proxy access logs (GET with query params remains supported during transition).
 
 - **Service**: `auth-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -697,7 +745,7 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `source` | Owning service: `auth-service`, `user-service`, `chat-service`, `notification-service`, `api-gateway`. |
 | `actor_id` | Reviewer id returned by `/auth/reviewer/verify`. |
 | `action` | One of the action names below. |
-| `target_type`, `target_id` | The entity acted on (`job`, `service`, `subscription`, `payout`, `ticket`, `notification_send`, `version_policy`, `user`, `document`). |
+| `target_type`, `target_id` | The entity acted on (`job`, `service`, `subscription`, `payout`, `ticket`, `notification_send`, `version_policy`, `user`, `document`, `reviewer`). |
 | `reason` | The reviewer's reason, when the endpoint takes one. |
 | `details` | Short extra context (e.g. `decision=refund_to_customer`, `tenant=...`). |
 | `request_id` | The caller's `X-Request-ID` when it matches `[A-Za-z0-9._-]{1,64}`, else a generated id. |
@@ -708,7 +756,8 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | Action | Service | Written by |
 | :--- | :--- | :--- |
 | `job.search` | user-service | `GET /admin/jobs` when the page returns at least one recipient phone (masked; `details` lists those job ids) |
-| `job.view` | user-service | `GET /admin/jobs/{id}` (unmasked phones) |
+| `job.view` | user-service | `GET /admin/jobs/{id}` |
+| `job.phone_reveal` | user-service | `POST /admin/jobs/{id}/reveal-phones` |
 | `job.cancel` | user-service | `POST /admin/jobs/{id}/cancel` |
 | `job.complete_stuck_cod` | user-service | `POST /admin/jobs/{id}/complete-stuck-cod` |
 | `service.hide` | user-service | `POST /admin/services/{id}/hide` |
@@ -717,9 +766,11 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `subscription.activate` | user-service | `POST /admin/subscriptions/activate` |
 | `subscription.revoke` | user-service | `POST /admin/subscriptions/revoke` |
 | `payout.reject` | user-service | `POST /admin/payouts/reject` |
+| `payout.account_reveal` | user-service | `POST /admin/payouts/reveal-account` |
 | `reconciliation.resolve` | user-service | `POST /admin/reconciliation/resolve` |
 | `ticket.accept` | chat-service | `POST /admin/tickets/accept` |
 | `ticket.resolve` | chat-service | `POST /admin/tickets/resolve` |
+| `ticket.transfer` | chat-service | `POST /admin/tickets/transfer` |
 | `notification.send` | notification-service | `POST /admin/notifications/send` (real and test sends; dry runs write nothing) |
 | `version.update` | api-gateway | `PUT`/`POST /admin/version` |
 | `kyc.review` | auth-service | `POST /auth/kyb-kye/review` |
@@ -727,17 +778,22 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `account.reactivate` | auth-service | `POST /auth/accounts/reactivate` |
 | `user_documents.view` | auth-service | `POST`/`GET /auth/reviewer/user-documents` |
 | `document.view` | auth-service | `GET /auth/documents/view` |
+| `team.add` | auth-service | `POST /admin/team` |
+| `team.role_change` | auth-service | `POST /admin/team/{id}/role` |
+| `team.stop` | auth-service | `POST /admin/team/{id}/stop` |
+| `team.token_renew` | auth-service | `POST /admin/team/{id}/token` |
 
 Records written before this change are not migrated: earlier KYC reviews and suspensions remain in auth-service's employee `audit_log` (served by `/auth/audit-log`) and in the security event log stream.
 
 ### 10.2 Per-service source endpoints (internal)
-`GET /users/internal/admin-audit`, `GET /chat/internal/admin-audit`, `GET /notifications/internal/admin-audit` and the gateway's `GET /admin/internal/audit` (which, like `/admin/version`, also requires an internal-CA client certificate) return `{"entries": [...], "total": N}` for one service. They require `X-Internal-Token` only (auth-service has already authenticated the reviewer) and accept `actor_id`, `action`, `target_id`, `from`, `to` (RFC 3339) and `limit` (1-1000, default 100). Only auth-service calls them.
+`GET /users/internal/admin-audit`, `GET /chat/internal/admin-audit`, `GET /notifications/internal/admin-audit` and the gateway's `GET /admin/internal/audit` (which, like `/admin/version`, also requires an internal-CA client certificate) return `{"entries": [...], "total": N}` for one service. They require `X-Internal-Token` only (auth-service has already authenticated the reviewer) and accept `actor_id` (repeatable: any of them), `action`, `target_id`, `from`, `to` (RFC 3339) and `limit` (1-1000, default 100). Only auth-service calls them.
 
 ### `GET /admin/audit`
 Merges the records of all five services, newest first (`created_at`, then `id`).
 
 - **Service**: `auth-service` (also `GET /auth/admin/audit`)
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Scope**: `support` sees only their own records, `manager` also those of support reviewers (by their current level), `admin` everyone's. Filtering by an actor outside the scope answers `403 insufficient_role`.
 - **Query Parameters**:
   - `actor_id` (string; aliases `actor`, `reviewer_id`, `employee_id`): Filter by reviewer id.
   - `action` (string): Exact action name from the table above.
@@ -784,7 +840,7 @@ Merges the records of all five services, newest first (`created_at`, then `id`).
 Returns the active minimum supported version, latest release version, and mandatory store download URL enforced by `api-gateway`. Data is persisted in MongoDB (`gateway_db.platform_versions`).
 
 - **Service**: `api-gateway`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
 - **Reachability**: internal network only, enforced three ways. (1) The gateway answers `403` (`internal client certificate required`) unless the TLS connection presented a client certificate signed by the internal CA (`TLS_CA_PATH`); the console and auth-service present theirs, the edge Caddy hop and internet clients do not. (2) The production edge answers `404` for `/admin`, `/admin/*` and `/api/v1/admin/*` on `api.logiclinkeg.tech` (staging blocks `/admin`, `/admin/*`). (3) There is no `/api/v1/admin/version` alias: the gateway's own mux handlers do not go through the proxy's `X-Internal-Token` strip. The console calls `${GATEWAY_INTERNAL_URL}/admin/version` (`https://api-gateway:${API_GATEWAY_PORT}` on saas-net, SNI `api-gateway`, which gets the gateway's internal certificate).
 - **Response `200 OK`**:
 ```json
@@ -805,7 +861,7 @@ Returns the active minimum supported version, latest release version, and mandat
 Updates the mobile client version policy. `reason` is required (1-1000 characters). Fields left empty keep their current value; `enforce_minimum_version` is changed only when present. Both versions must be semver; `download_url` must be an `https` URL on `github.com` or `play.google.com` (SEC-02).
 
 - **Service**: `api-gateway`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
 - **Request Body**:
 ```json
 {
@@ -853,7 +909,8 @@ Updates the mobile client version policy. `reason` is required (1-1000 character
 Dispatches administrative announcements to users across in-app message lists and Firebase Cloud Messaging (FCM) push notifications.
 
 - **Service**: `notification-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
+- **Audience**: a manager can send to one `user` or `tenant`. `role` and `everyone` need `admin`, dry runs included; a send with `test_user_id` reaches one user and stays open to managers.
 - **Rate Limit**: 5 sends per hour per reviewer.
 - **Request Body Schema**:
 ```json
@@ -939,7 +996,7 @@ Dispatches administrative announcements to users across in-app message lists and
 Lists previous administrative notification send jobs with status and delivery counters.
 
 - **Service**: `notification-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 - **Query Parameters**:
   - `page` (int, default: 1): Page number.
   - `limit` (int, default: 20): Results per page.
@@ -977,7 +1034,7 @@ Lists previous administrative notification send jobs with status and delivery co
 Returns the granular delivery status and counters of an individual send job.
 
 - **Service**: `notification-service`
-- **Permissions**: Reviewer Token & `X-Internal-Token`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
 
 ---
 
@@ -1010,3 +1067,45 @@ Admin announcements are delivered with:
      - `/orders/{id}` or `/jobs/{id}` $\rightarrow$ Opens Order Details screen for `{id}`.
      - `/tickets/{id}` $\rightarrow$ Opens Support Ticket chat screen for `{id}`.
    - If `deep_link` is absent or empty, tapping marks the notification as read and expands or displays the full announcement text in a bottom sheet dialog.
+
+---
+
+## 14. Console Team
+
+Admins add console staff, change their level, stop them and renew their tokens (ADR-0033). auth-service owns the data and checks every request against it, so a change applies to the member's next request.
+
+- **Service**: `auth-service`
+- **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
+- **Tokens** work for 90 days from `token_issued_at`. A token from before this rule starts its 90 days at its first use. The response that creates a token is the only place it ever appears.
+- **`confirm_id`** must repeat the member's id whenever the result is a working admin: adding one, promoting to `admin`, or renewing the token of a stopped admin. Otherwise `400 confirmation_required`.
+- **One admin always remains**: admins cannot stop themselves or change their own level (`409 own_account`), and a change that would still leave no working admin is undone (`409 last_admin`).
+- A level change, a stop and a renewal also close the member's open chats.
+- **Errors** are `{"error": code, "code": code, "message": "..."}`.
+
+### `GET /admin/staff`
+`{"staff": [{"id", "name", "role"}]}`: the staff who can sign in now, ordered by id, for choosing who a ticket goes to. **Permissions**: level manager. chat-service calls it with the manager's token and may present its certificate instead of `X-Internal-Token`.
+
+### `GET /admin/team`
+`{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired` or `stopped`) and, when known, `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.
+
+### `POST /admin/team`
+- **Request Body**: `id` (3 to 40 lowercase letters, digits, `-` or `_`), `name` (1-80 characters), `role`, `reason` (1-1000 characters).
+- **Response `201 Created`**: `{"member": member, "token": "..."}`.
+- **Errors**: `400 invalid_id`, `invalid_name`, `invalid_role`, `invalid_reason`; `409 id_taken`.
+- **Audit**: `team.add`, `REVIEWER_ADDED`.
+
+### `POST /admin/team/{id}/role`
+- **Request Body**: `role`, `reason`. **Response `200 OK`**: `{"member": member}`.
+- **Errors**: `400 invalid_role`, `invalid_reason`; `404 not_found`; `409 same_level`, `own_account`, `last_admin`.
+- **Audit**: `team.role_change`, `REVIEWER_ROLE_CHANGED`.
+
+### `POST /admin/team/{id}/stop`
+- **Request Body**: `reason`. **Response `200 OK`**: `{"member": member}`.
+- **Errors**: `400 invalid_reason`; `404 not_found`; `409 already_stopped`, `own_account`, `last_admin`.
+- **Audit**: `team.stop`, `REVIEWER_STOPPED`.
+
+### `POST /admin/team/{id}/token`
+Replaces the token; the old one stops working. For a stopped member this ends the stop. Admins may renew their own.
+- **Request Body**: `reason`. **Response `200 OK`**: `{"member": member, "token": "..."}`.
+- **Errors**: `400 invalid_reason`; `404 not_found`.
+- **Audit**: `team.token_renew`, `REVIEWER_TOKEN_RENEWED`.

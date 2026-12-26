@@ -149,6 +149,21 @@ void main() {
     expect(find.byKey(const Key('courier_task_idle')), findsOneWidget);
   });
 
+  testWidgets('offer gone: said even when the page is replaced first',
+      (tester) async {
+    final deps = await _pump(tester, _offer());
+    deps.location.restartDelay = const Duration(milliseconds: 300);
+    deps.jobs.nextActionError = courierApiError(409, 'job is not available');
+    deps.jobs.nextJobs = [];
+    await tester.tap(_button('courier_offer_accept'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('courier_task_idle')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('This offer is no longer available.'), findsOneWidget);
+  });
+
   testWidgets('accept fails for another reason: friendly message',
       (tester) async {
     final deps = await _pump(tester, _offer());

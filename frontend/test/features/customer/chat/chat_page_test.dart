@@ -154,4 +154,44 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a sent message shows at once, then the server copy replaces it',
+      (tester) async {
+    final deps = CustomerTestDeps();
+    await _pump(tester, deps);
+    await tester.enterText(find.byKey(const Key('chat_input')), 'On my way?');
+    await tester.tap(find.byKey(const Key('chat_send')));
+    await tester.pump();
+    expect(find.byKey(const Key('chat_sending')), findsOneWidget);
+    expect(find.text('Sending…'), findsOneWidget);
+
+    deps.chat.messages = [
+      ...deps.chat.messages,
+      ChatMessage(
+          id: 'm-new',
+          channel: 'job:x',
+          senderId: 'user-1',
+          senderUsername: 'Mona',
+          content: 'On my way?',
+          type: 'message'),
+    ];
+    deps.chat.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const Key('chat_sending')), findsNothing);
+    expect(find.text('On my way?'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('never confirmed: says so, a tap sends it again', (tester) async {
+    final deps = CustomerTestDeps();
+    await _pump(tester, deps);
+    await tester.enterText(find.byKey(const Key('chat_input')), 'Hello');
+    await tester.tap(find.byKey(const Key('chat_send')));
+    await tester.pump(const Duration(seconds: 11));
+    expect(find.text('Not sent. Tap to try again.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chat_not_sent')));
+    await tester.pump();
+    expect(deps.chat.sent, ['Hello', 'Hello']);
+    expect(find.byKey(const Key('chat_sending')), findsOneWidget);
+  });
 }

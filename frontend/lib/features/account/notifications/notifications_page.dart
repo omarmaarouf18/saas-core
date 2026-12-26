@@ -9,6 +9,7 @@ import '../../../l10n/l10n.dart';
 import '../../../models/notification_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/notifications_provider.dart';
+import '../../../ui/optimistic.dart';
 import '../../../ui/qd_ui.dart';
 import '../account_nav.dart';
 import 'announcement_detail_sheet.dart';
@@ -18,7 +19,7 @@ import 'notification_rules.dart';
 ///
 /// Behaviour kept from NotificationsScreen: history fetched on open when
 /// the list is empty, pull to refresh (full reload), load more (older
-/// pages), tap marks read, dismiss one, clear all after a confirmation,
+/// pages), tap marks read, dismiss one (with undo), clear all after a confirmation,
 /// the live-stream state with a reconnect when the stream failed, and a
 /// loader instead of the empty state during the first fetch. Changed: tap
 /// links check the role (customers only, customer screens only, see
@@ -118,7 +119,53 @@ class _NotificationsPageState extends State<NotificationsPage> {
         );
       }),
     );
-    if (ok == true && mounted) await provider.clearAll();
+    if (ok != true || !mounted) return;
+    await _confirmLater(ScaffoldMessenger.maybeOf(context), provider.clearAll,
+        failed: l10n.ntfClearFailed);
+  }
+
+  /// The provider already shows the change and rolls it back by itself;
+  /// this adds the line and the retry when it had to.
+  Future<void> _confirmLater(
+          ScaffoldMessengerState? messenger, Future<bool> Function() action,
+          {required String failed}) =>
+      runOptimistic(
+        messenger: messenger,
+        retryLabel: context.l10n.retry,
+        send: () async {
+          if (!await action()) throw StateError('taken back');
+        },
+        failed: (_) => failed,
+      );
+
+  /// Off the list at once; deleted on the server when the undo line closes.
+  Future<void> _dismiss(NotificationModel n) async {
+    final l10n = context.l10n;
+    final provider = context.read<NotificationsProvider>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    provider.hide(n.id);
+    if (messenger != null) {
+      messenger.hideCurrentSnackBar();
+      await messenger
+          .showSnackBar(SnackBar(
+            key: const Key('ntf_removed'),
+            persist: false,
+            content: Text(l10n.ntfRemoved),
+            action: SnackBarAction(
+                label: l10n.acctUndo, onPressed: () => provider.unhide(n.id)),
+          ))
+          .closed;
+    }
+    // Undone, or signed out meanwhile.
+    if (!provider.isHidden(n.id)) return;
+    await runOptimistic(
+      messenger: messenger,
+      retryLabel: l10n.retry,
+      send: () async {
+        if (!await provider.dismiss(n.id)) throw StateError('taken back');
+      },
+      failed: (_) => l10n.ntfRemoveFailed,
+    );
   }
 
   void _reconnect() {
@@ -214,7 +261,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     notification: n,
                     time: _timeLabel(context, n.timestamp),
                     onTap: () => _tap(n),
-                    onDismiss: () => provider.dismiss(n.id),
+                    onDismiss: () => _dismiss(n),
                   ),
                 ),
             ],
@@ -241,7 +288,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
             key: const Key('ntf_mark_all'),
             label: l10n.ntfMarkAllRead,
             small: true,
-            onPressed: provider.markAllAsRead,
+            onPressed: () => _confirmLater(
+                ScaffoldMessenger.maybeOf(context), provider.markAllAsRead,
+                failed: l10n.ntfMarkAllFailed),
           ),
         if (list.isNotEmpty)
           IconButton(

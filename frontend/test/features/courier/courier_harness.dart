@@ -252,14 +252,20 @@ class FakeCourierLocation extends ChangeNotifier
 
   final List<Call> calls = [];
 
+  /// How long the platform takes to restart location: frames are drawn
+  /// meanwhile, as on a phone.
+  Duration restartDelay = Duration.zero;
+
   @override
   Future<void> startTracking(String jobId, String userToken) async {
+    if (restartDelay > Duration.zero) await Future<void>.delayed(restartDelay);
     calls.add(Call('track', {'job': jobId}));
     activeJobId = jobId;
   }
 
   @override
   Future<void> startAvailabilityTracking(String userToken) async {
+    if (restartDelay > Duration.zero) await Future<void>.delayed(restartDelay);
     calls.add(Call('availability'));
     activeJobId = null;
   }

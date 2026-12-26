@@ -207,7 +207,6 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/social/login", a.SocialLogin)
 	mux.HandleFunc("/auth/social/complete", a.SocialComplete)
 	mux.HandleFunc("/auth/employee/toggle", a.ToggleEmployee)
-	mux.HandleFunc("/auth/employee/action", a.SimulateEmployeeAction)
 	mux.HandleFunc("/auth/audit-log", a.GetAuditLog)
 	mux.HandleFunc("/auth/employees", a.GetEmployees)
 	mux.HandleFunc("/auth/user", func(w http.ResponseWriter, r *http.Request) {
@@ -246,6 +245,12 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/internal/device-token/unregister", a.UnregisterStaleDeviceToken)
 	mux.HandleFunc("/auth/admin/audit", a.AdminGetAuditLogs)
 	mux.HandleFunc("/admin/audit", a.AdminGetAuditLogs)
+	mux.HandleFunc("GET /admin/staff", a.AdminListStaff)
+	mux.HandleFunc("GET /admin/team", a.AdminListTeam)
+	mux.HandleFunc("POST /admin/team", a.AdminAddTeamMember)
+	mux.HandleFunc("POST /admin/team/{id}/role", a.AdminSetTeamRole)
+	mux.HandleFunc("POST /admin/team/{id}/stop", a.AdminStopTeamMember)
+	mux.HandleFunc("POST /admin/team/{id}/token", a.AdminRenewTeamToken)
 }
 
 // ---------------------------------------------------------------------------
@@ -1067,122 +1072,14 @@ func (a *Auth) ToggleEmployee(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ---------------------------------------------------------------------------
-// POST /auth/employee/action
-// ---------------------------------------------------------------------------
-
-// SimulateEmployeeAction represents a simulated write operation by an employee.
-// It performs validation and appends the action to the audit log.
-//
-// Accepts: { "email", "action" }
-func (a *Auth) SimulateEmployeeAction(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
-			"error": "method not allowed, use POST",
-		})
-		return
+// documentOnFile is what the user is told about an uploaded document: that it
+// is there and whether it is a PDF. The apps read the field as a file name, so
+// it keeps the shape of one.
+func documentOnFile(key string) string {
+	if strings.HasSuffix(strings.ToLower(key), ".pdf") {
+		return "uploaded.pdf"
 	}
-
-	var req struct {
-		Email  string `json:"email"`
-		Action string `json:"action"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusBadRequest, handlerutil.ErrCodeInvalidJSON, "invalid request body", err)
-		return
-	}
-
-	if req.Email == "" || req.Action == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "email and action are required",
-		})
-		return
-	}
-	if len(req.Action) > 255 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "action cannot exceed 255 characters",
-		})
-		return
-	}
-
-	// Validate caller JWT token matches requested employee email
-	authHeader := r.Header.Get("Authorization")
-	if !strings.HasPrefix(authHeader, "Bearer ") {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{
-			"error": "missing or invalid authorization header, Bearer token required",
-		})
-		return
-	}
-	tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
-	claims, err := jwtutil.ValidateToken(tokenStr)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
-		return
-	}
-
-	if claims.Email != req.Email {
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "access denied: token identity does not match requested employee email",
-		})
-		return
-	}
-
-	ctx := r.Context()
-
-	// Fetch employee
-	emp := a.store.GetByEmail(ctx, req.Email)
-	if emp == nil || emp.Role != models.RoleEmployee {
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "specified user is not an employee or does not exist",
-		})
-		return
-	}
-
-	// Verify employee is active
-	if !emp.IsActive || emp.EffectiveAccountStatus() == models.AccountStatusSuspended {
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "action blocked: employee account is frozen",
-		})
-		return
-	}
-
-	// Verify employee's owner has approved KYC and is active
-	owner := a.store.GetByID(ctx, emp.OwnerID)
-	if owner == nil || owner.KYCStatus != models.KYCApproved || owner.EffectiveAccountStatus() == models.AccountStatusSuspended || !owner.IsActive {
-		ownerStatus := "none"
-		if owner != nil {
-			ownerStatus = string(owner.KYCStatus)
-		}
-		log.Printf("[KYC BLOCKED] Employee %s (ID: %s, Owner ID: %s) attempted action %q, but owner KYC status is %q", emp.Email, emp.ID, emp.OwnerID, req.Action, ownerStatus)
-		handlerutil.ShipSecurityEvent(r.Context(), "KYC_BLOCKED", "auth-service", emp.ID, emp.OwnerID, fmt.Sprintf("attempted action %s, owner KYC status is %s", req.Action, ownerStatus), handlerutil.GetClientIP(r))
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "action blocked: owner KYC approval is pending",
-		})
-		return
-	}
-
-	// Append to Audit Log (no client IP: routine IPs are not persisted —
-	// forensic IPs stay in CloudWatch security events; see models.AuditEntry).
-	entry := models.AuditEntry{
-		EmployeeID: emp.ID,
-		TenantID:   emp.OwnerID,
-		Action:     req.Action,
-		Timestamp:  time.Now().UTC(),
-	}
-	if err := a.store.AppendAudit(ctx, entry); err != nil {
-		log.Printf("[AUDIT] Failed to record action in audit log: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to record audit entry"})
-		return
-	}
-
-	// #nosec G706 //nolint:gosec -- action is sanitized by stripping carriage return and newline characters to prevent log injection
-	log.Printf("[AUDIT] Action recorded: employee=%s tenant=%s action=%s", emp.ID, emp.OwnerID, strings.ReplaceAll(strings.ReplaceAll(req.Action, "\n", " "), "\r", " "))
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"message":     "action recorded in audit log",
-		"audit_entry": entry.ToResponse(),
-	})
+	return "uploaded.jpg"
 }
 
 // GET /auth/user?id=<user_id>
@@ -1273,6 +1170,18 @@ func (a *Auth) GetUser(w http.ResponseWriter, r *http.Request) {
 		delete(resp, "device_tokens")
 		delete(resp, "tenant_id")
 		resp["sign_in_methods"] = user.WithSignInMethods().SignInMethods
+		// The verification page needs to know which documents are uploaded
+		// (#16). The storage key itself stays on the server.
+		for field, key := range map[string]string{
+			"id_front_doc":       user.IDFrontDoc,
+			"id_back_doc":        user.IDBackDoc,
+			"selfie_doc":         user.SelfieDoc,
+			"business_proof_doc": user.BusinessProofDoc,
+		} {
+			if key != "" {
+				resp[field] = documentOnFile(key)
+			}
+		}
 	}
 	if user.Role == models.RoleEmployee {
 		resp["kye_status"] = user.KYEStatus
@@ -2087,9 +1996,8 @@ func (a *Auth) GetPendingKYBKYESubmissions(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2181,9 +2089,8 @@ func (a *Auth) ReviewKYBKYESubmissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2394,9 +2301,8 @@ func (a *Auth) GetUserDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2537,9 +2443,8 @@ func (a *Auth) ViewDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2590,9 +2495,8 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	if !ok {
 		return
 	}
 
@@ -2645,9 +2549,8 @@ func (a *Auth) SuspendAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2771,9 +2674,8 @@ func (a *Auth) ReactivateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := a.authenticateReviewer(r)
-	if err != nil {
-		writeReviewerAuthError(w, err)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -2993,8 +2895,21 @@ func writeReviewerAuthError(w http.ResponseWriter, err error) {
 		})
 		return
 	}
-	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	body := map[string]string{"error": "unauthorized"}
+	switch {
+	case errors.Is(err, errReviewerExpired):
+		body["code"], body["message"] = "reviewer_token_expired", "this token has expired, ask an admin for a new one"
+	case errors.Is(err, errReviewerStopped):
+		body["code"], body["message"] = "reviewer_stopped", "this account has been stopped"
+	}
+	writeJSON(w, http.StatusUnauthorized, body)
 }
+
+// A reviewer who presents their own token but may no longer use it.
+var (
+	errReviewerExpired = errors.New("reviewer token expired")
+	errReviewerStopped = errors.New("reviewer stopped")
+)
 
 // authenticateReviewer verifies the reviewer's credentials.
 // It checks both the X-Internal-Token and the X-Reviewer-Token headers.
@@ -3004,11 +2919,24 @@ func (a *Auth) authenticateReviewer(r *http.Request) (*models.Reviewer, error) {
 	return a.authenticateReviewerFrom(r)
 }
 
+// requireReviewer authenticates the reviewer and checks that they hold
+// minimum or a higher level (ADR-0033). When it returns false it has already
+// answered the request.
+func (a *Auth) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*models.Reviewer, bool) {
+	reviewer, err := a.authenticateReviewer(r)
+	if err != nil {
+		writeReviewerAuthError(w, err)
+		return nil, false
+	}
+	id := reviewerauth.Identity{ID: reviewer.ID, Name: reviewer.Name, Role: reviewer.Role}
+	return reviewer, reviewerauth.Allow(w, r, "auth-service", id, minimum)
+}
+
 // authenticateReviewerFrom is authenticateReviewer where, besides the
 // X-Internal-Token, a verified mTLS certificate named in certCallers counts
-// as the internal network context. Only GET /auth/reviewer/verify passes a
-// name (the weft chat service, which holds no internal token), so the
-// reviewer write endpoints still require the token.
+// as the internal network context. Only GET /auth/reviewer/verify and
+// GET /admin/staff pass a name (the weft chat service, which holds no internal
+// token), so the reviewer write endpoints still require the token.
 //
 // Such a caller relays tokens from public routes, where anyone can send
 // made-up ones. Its failures are therefore counted per end client, apart from
@@ -3089,6 +3017,23 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 		return nil, errors.New("invalid reviewer token")
 	}
 
+	// A stopped or expired token is its holder's own, not a guess, so it does
+	// not count toward the lockout that other reviewers share.
+	now := time.Now().UTC()
+	switch rev.Access(now) {
+	case models.ReviewerStopped:
+		return nil, errReviewerStopped
+	case models.ReviewerExpired:
+		return nil, errReviewerExpired
+	}
+	if rev.TokenIssuedAt == nil {
+		if err := a.store.StartReviewerTokenClock(ctx, rev.ID, now); err != nil {
+			log.Printf("[AUTH] reviewer %s: %s", strconv.Quote(rev.ID), strconv.Quote(err.Error()))
+		} else {
+			rev.TokenIssuedAt = &now
+		}
+	}
+
 	// Reset failure counter on successful authentication
 	a.limiter.ResetReviewer(clientIP)
 	a.limiter.ResetReviewer(tokenPrefixKey)
@@ -3113,6 +3058,9 @@ func (a *Auth) VerifyReviewer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":   reviewer.ID,
 		"name": reviewer.Name,
+		"role": string(reviewer.Role.Normalize()),
+		// The console warns its user before the token runs out.
+		"token_expires_at": reviewer.TokenExpiresAt(),
 	})
 }
 

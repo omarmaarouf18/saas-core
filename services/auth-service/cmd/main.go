@@ -6,7 +6,6 @@
 //	POST /auth/login              — Validate credentials, trigger 2FA OTP
 //	POST /auth/verify-otp         — Complete 2FA flow (AES-256 decrypted)
 //	POST /auth/employee/toggle    — Freeze/activate employee accounts
-//	POST /auth/employee/action    — Simulate employee action (audit log)
 //	GET  /auth/audit-log          — Retrieve audit log
 //	GET  /health                  — Health check
 //

@@ -64,6 +64,19 @@ void main() {
       expect(find.byKey(const Key('courier_action_deliver')), findsOneWidget);
     });
 
+    testWidgets('the notice does not cover the next button', (tester) async {
+      final deps =
+          await _pump(tester, courierJob(subStatus: 'heading_to_pickup'));
+      deps.jobs.jobsAfterAction = [courierJob(subStatus: 'picked_up')];
+      await tester.tap(find.byKey(const Key('courier_action_pickup')));
+      await tester.pumpAndSettle();
+      final notice = tester.getRect(find.descendant(
+          of: find.byType(SnackBar), matching: find.byType(Material)));
+      final button =
+          tester.getRect(find.byKey(const Key('courier_action_deliver')));
+      expect(notice.bottom, lessThanOrEqualTo(button.top));
+    });
+
     testWidgets('pickup 409: already picked up, then the server state',
         (tester) async {
       final deps =
@@ -159,6 +172,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(deps.jobs.calls.single.args['cash'], isTrue);
       expect(deps.jobs.calls.single.args['amount'], isNull);
+    });
+
+    testWidgets('delivered: confirmed on the page that follows',
+        (tester) async {
+      final deps = await _pump(tester, courierJob(subStatus: 'picked_up'));
+      deps.location.restartDelay = const Duration(milliseconds: 300);
+      deps.jobs.jobsAfterAction = [courierJob(status: 'completed')];
+      await tester.tap(find.byKey(const Key('courier_action_deliver')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('courier_complete_confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('courier_task_idle')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text(courierEn().courDelivered), findsOneWidget);
     });
 
     testWidgets('a different amount is sent; a bad one is refused',

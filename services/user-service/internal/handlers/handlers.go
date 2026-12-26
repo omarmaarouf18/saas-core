@@ -115,6 +115,7 @@ type UserService struct {
 	rdb                        *redis.Client
 	storage                    storage.Storage
 	geo                        *geoState
+	ownerStanding              ownerStandingCache
 	// Test hook to block UpdateJobLocation database write for deterministic testing
 	updateJobLocationBeforeWriteHook func(ctx context.Context)
 	// Test hook to force RollbackEscrow to fail for deterministic testing
@@ -370,19 +371,7 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 		}
 		if len(parts) == 1 && parts[0] != "" && parts[0] != "photo" && parts[0] != "update" {
 			if r.Method == http.MethodGet {
-				svc := u.store.GetServiceByID(r.Context(), parts[0])
-				if svc == nil || svc.OwnerClosed {
-					writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
-					return
-				}
-				if isLocalPath(svc.PhotoURL) {
-					svc.PhotoURL = ""
-				}
-				writeJSON(w, http.StatusOK, map[string]any{
-					"count":    1,
-					"service":  svc,
-					"services": []*models.Service{svc},
-				})
+				u.writeSingleService(w, r, parts[0])
 				return
 			}
 		}
@@ -457,6 +446,8 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/payouts", u.AdminListPayouts)
 	mux.HandleFunc("/users/admin/payouts/reject", u.AdminRejectPayoutRequest)
 	mux.HandleFunc("/admin/payouts/reject", u.AdminRejectPayoutRequest)
+	mux.HandleFunc("/users/admin/payouts/reveal-account", u.AdminRevealPayoutAccount)
+	mux.HandleFunc("/admin/payouts/reveal-account", u.AdminRevealPayoutAccount)
 	mux.HandleFunc("/users/admin/overview", u.AdminOverview)
 	mux.HandleFunc("/admin/overview", u.AdminOverview)
 	mux.HandleFunc("/users/internal/admin-audit", u.InternalListAdminAudit)
@@ -464,6 +455,8 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/jobs", u.AdminListJobs)
 	mux.HandleFunc("/users/admin/jobs/{id}", u.AdminJobDetail)
 	mux.HandleFunc("/admin/jobs/{id}", u.AdminJobDetail)
+	mux.HandleFunc("/users/admin/jobs/{id}/reveal-phones", u.AdminRevealJobPhones)
+	mux.HandleFunc("/admin/jobs/{id}/reveal-phones", u.AdminRevealJobPhones)
 	mux.HandleFunc("/users/admin/jobs/cancel", u.AdminCancelJob)
 	mux.HandleFunc("/admin/jobs/cancel", u.AdminCancelJob)
 	mux.HandleFunc("/users/admin/jobs/{id}/cancel", u.AdminCancelJob)
@@ -711,39 +704,8 @@ func haversineKm(lat1, lon1, lat2, lon2 float64) float64 {
 }
 
 func (u *UserService) checkKYC(ownerID string) (string, error) {
-	url := fmt.Sprintf("%s/auth/user?%s", u.authServiceURL, url.Values{"id": {ownerID}}.Encode())
-	// #nosec G704 //nolint:gosec -- authServiceURL is trusted internal config and ownerID is authenticated via JWT claims
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("X-Internal-Token", u.internalServiceToken)
-	resp, err := u.authClient.Do(req)
-	if err != nil {
-		return "", ErrServiceUnavailable
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusNotFound {
-		return "", fmt.Errorf("owner not found")
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", ErrServiceUnavailable
-	}
-
-	var user struct {
-		Role      string `json:"role"`
-		KYCStatus string `json:"kyc_status"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
-		return "", err
-	}
-
-	if user.Role != "owner" {
-		return "", fmt.Errorf("specified user is not an owner")
-	}
-
-	return user.KYCStatus, nil
+	acc, err := u.fetchOwnerAccount(context.Background(), ownerID)
+	return acc.KYCStatus, err
 }
 
 // fetchUserPhone reads a user's phone number from the auth service's
@@ -1031,6 +993,32 @@ func (u *UserService) rejectIfHoursClosed(w http.ResponseWriter, r *http.Request
 		"message": msg,
 	})
 	return true
+}
+
+// rejectIfServiceHidden refuses a new booking (TrackJob) or quote (QuoteJob)
+// of a service that a reviewer has hidden from the marketplace. Knowing its ID
+// is not enough to book it. The answer is 404, like the public lookup of a
+// hidden service, and never carries the hiding reason: that is for the owner.
+// Orders booked before the hiding are not affected, because only the paths
+// that start a new booking call this.
+// Returns true when rejected (response written), false otherwise.
+func (u *UserService) rejectIfServiceHidden(w http.ResponseWriter, svc *models.Service, actorID string) bool {
+	if !svc.IsHidden {
+		return false
+	}
+	// #nosec G706 //nolint:gosec -- IDs are resolved from verified JWT/service record for failure diagnostics
+	log.Printf("[USER] Booking rejected: service %s is hidden (actor %s)", svc.ID, actorID)
+	writeServiceNotOffered(w)
+	return true
+}
+
+// writeServiceNotOffered tells the customer that the service takes no booking,
+// without saying why.
+func writeServiceNotOffered(w http.ResponseWriter) {
+	writeJSON(w, http.StatusNotFound, map[string]string{
+		"error":   "service_not_offered",
+		"message": "This service is not available right now. Please choose another one.",
+	})
 }
 
 // InternalSubscriptionCheck allows internal services (e.g., auth-service) to verify

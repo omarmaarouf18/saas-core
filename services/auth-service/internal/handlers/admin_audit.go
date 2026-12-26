@@ -24,6 +24,10 @@ const (
 	auditAccountReactivate = "account.reactivate"
 	auditUserDocumentsView = "user_documents.view"
 	auditDocumentView      = "document.view"
+	auditTeamAdd           = "team.add"
+	auditTeamRole          = "team.role_change"
+	auditTeamStop          = "team.stop"
+	auditTeamToken         = "team.token_renew"
 )
 
 // adminAuditMaxLimit caps how many records one /internal/admin-audit call
@@ -81,7 +85,7 @@ func (a *Auth) recordAdminAudit(r *http.Request, actorID, action, targetType, ta
 func parseAdminAuditQuery(r *http.Request) (store.AdminAuditFilter, int64, bool) {
 	q := r.URL.Query()
 	f := store.AdminAuditFilter{
-		ActorID:  strings.TrimSpace(q.Get("actor_id")),
+		ActorIDs: handlerutil.QueryList(q, "actor_id"),
 		Action:   strings.TrimSpace(q.Get("action")),
 		TargetID: strings.TrimSpace(q.Get("target_id")),
 	}

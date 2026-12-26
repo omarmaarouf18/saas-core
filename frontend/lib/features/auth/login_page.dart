@@ -162,7 +162,11 @@ class _LoginPageState extends State<LoginPage> {
         const SizedBox(height: QdSpace.x5),
         AuthHeading(
           title: l10n.authLoginTitle,
-          subtitle: l10n.authLoginSubtitle,
+          subtitle: switch (AppClient.current) {
+            AppClient.customer => l10n.authLoginSubtitle,
+            AppClient.console => l10n.authLoginSubtitleConsole,
+            AppClient.employees => l10n.authLoginSubtitleEmployees,
+          },
           large: true,
         ),
         const SizedBox(height: 36),

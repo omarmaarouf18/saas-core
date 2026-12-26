@@ -82,9 +82,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get enumTxnEscrowRelease => 'صرف ضمان';
 
   @override
-  String get enumTxnPlatformFee => 'رسوم المنصة';
-
-  @override
   String get enumTxnPayout => 'سحب أرباح';
 
   @override
@@ -3236,9 +3233,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ownPlanFeatureTracking => 'مكان المندوب مباشر على طلباتك';
 
   @override
-  String get ownPlanFeatureNoCommission => 'من غير عمولة على طلباتك';
-
-  @override
   String get ownPlanChangeTitle => 'تغيير الباقة';
 
   @override
@@ -3747,6 +3741,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get bookErrUnavailable => 'الطلب مش متاح دلوقتي. جرّب كمان شوية.';
 
   @override
+  String get bookErrNotOffered =>
+      'الخدمة دي مش متاحة دلوقتي. اختار خدمة تانية.';
+
+  @override
   String get bookErrNoCourier => 'مفيش مندوب متاح قريب دلوقتي. جرّب كمان شوية.';
 
   @override
@@ -3882,7 +3880,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'اقتراحات العناوين مش متاحة دلوقتي — تقدر تكتب العنوان يدوي.';
+      'اقتراحات العناوين مش متاحة دلوقتي. اتأكد إن العلامة على المكان الصح.';
+
+  @override
+  String get geoPickOrMove =>
+      'اختار العنوان من القايمة، أو حدد مكانه على الخريطة';
 
   @override
   String tripDistanceDuration(String km, String minutes) {
@@ -4084,4 +4086,34 @@ class AppLocalizationsAr extends AppLocalizations {
   String socialConfirmUnavailable(String provider) {
     return 'حسابك مفيهوش كلمة سر، والدخول بحساب $provider مش متاح على الموبايل ده. اخرج من الحساب واعمل كلمة سر من \"نسيت كلمة السر؟\" الأول.';
   }
+
+  @override
+  String get authLoginSubtitleConsole =>
+      'ادخل على حسابك عشان تدير طلبات شركتك وفريقك';
+
+  @override
+  String get authLoginSubtitleEmployees =>
+      'ادخل على حسابك عشان تستلم الطلبات وتوصّلها';
+
+  @override
+  String get custLocationOffLastPickup =>
+      'مقدرناش نعرف مكانك، فالشركات دي حوالين آخر مكان استلمنا منك فيه. اختار منطقة تانية لو إنت في مكان غيره.';
+
+  @override
+  String get ntfRemoved => 'الإشعار اتمسح';
+
+  @override
+  String get ntfRemoveFailed => 'مقدرناش نمسح الإشعار، فرجّعناه.';
+
+  @override
+  String get ntfClearFailed => 'مقدرناش نمسح الإشعارات، فرجّعناها.';
+
+  @override
+  String get ntfMarkAllFailed => 'مقدرناش نعلّم إنها اتقرت.';
+
+  @override
+  String get chatSending => 'بتتبعت…';
+
+  @override
+  String get chatNotSent => 'متبعتتش. دوس عشان تحاول تاني.';
 }

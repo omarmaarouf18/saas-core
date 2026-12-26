@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/project/auth-service/internal/models"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 // TestAuthenticateReviewer_RawTokenAgainstDigestRow reproduces the production
@@ -26,7 +27,7 @@ func TestAuthenticateReviewer_RawTokenAgainstDigestRow(t *testing.T) {
 
 	ctx := context.Background()
 	rawToken := "raw-reviewer-credential-real-world-flow-0123456789abcdef"
-	reviewer := &models.Reviewer{ID: "rev-raw-flow", Name: "Raw Flow Reviewer", Token: rawToken}
+	reviewer := &models.Reviewer{ID: "rev-raw-flow", Name: "Raw Flow Reviewer", Token: rawToken, Role: reviewerauth.RoleAdmin}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
 	}
@@ -60,7 +61,7 @@ func TestAuthenticateReviewer_LegacyPlaintextRowStillAuthenticates(t *testing.T)
 
 	legacyRaw := "legacy-plaintext-reviewer-token-pre-migration"
 	if _, err := s.DatabaseForTesting().Collection("reviewers").
-		InsertOne(context.Background(), &models.Reviewer{ID: "rev-legacy", Name: "Legacy", Token: legacyRaw}); err != nil {
+		InsertOne(context.Background(), &models.Reviewer{ID: "rev-legacy", Name: "Legacy", Token: legacyRaw, Role: reviewerauth.RoleAdmin}); err != nil {
 		t.Fatalf("failed to insert legacy plaintext row: %v", err)
 	}
 
