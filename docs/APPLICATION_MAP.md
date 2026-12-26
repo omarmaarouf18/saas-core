@@ -1,14 +1,14 @@
 # Quick Delivery — Complete Application Map
 
 > [!NOTE]
-> **Reflects Repository State**: This document maps the application architecture, APIs, inter-service connections, and actor flows as of Git commit: **`3666f2b3`**.
-> Since the codebase is subject to ongoing development, this map should be regenerated and re-verified via `git rev-parse --short HEAD` after significant routing or security changes.
+> The endpoint table in Section 2 is generated from the code by `make docs`, and `make docs-check` fails when it is out of
+> date. The rest of this document is hand-written: update it in the same commit as a change to what it describes.
 
 ---
 
 ## Connection Diagram
 
-The following diagram visualizes the trust boundary and inter-service connections across the application. External client traffic enters solely through the API Gateway, which acts as the SSL-termination edge and proxies to internal services via mTLS.
+The following diagram visualizes the trust boundary and inter-service connections across the application. App traffic enters through the API Gateway, which proxies to the internal services over mTLS. In production, Caddy terminates public TLS in front of the gateway and of the staff console.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,16 @@ flowchart TD
     UserService -- "POST /chat/internal/broadcast-location (mTLS)" --> ChatService
     UserService -- "POST /notifications/send & broadcast (mTLS)" --> NotifService
     AuthService -- "POST /notifications/send (mTLS)" --> NotifService
+    AuthService -- "Account erase & admin audit (mTLS)" --> UserService
+    AuthService -- "Account erase & admin audit (mTLS)" --> ChatService
+    AuthService -- "Account erase & admin audit (mTLS)" --> NotifService
+    AuthService -- "Admin audit (mTLS)" --> Gateway
+    ChatService -- "POST /notifications/send (mTLS)" --> NotifService
     ReviewerApp -- "Forwarded mTLS / KYC Reviews & Accounts" --> AuthService
     ReviewerApp -- "Forwarded mTLS / Disputes & Subscriptions" --> UserService
     ReviewerApp -- "Forwarded mTLS / Support Tickets" --> ChatService
+    ReviewerApp -- "Forwarded mTLS / Announcements" --> NotifService
+    ReviewerApp -- "Forwarded mTLS / App Versions" --> Gateway
 
     %% Styling and Legend
     style ClientApp fill:#f9f,stroke:#333,stroke-width:2px
@@ -62,26 +69,30 @@ flowchart TD
 The platform is comprised of **5 microservices** and **1 compile-time shared package**. Below is the detailed inventory of each component, its database ownership, port mappings, and HTTP routing policies.
 
 ### 1. `api-gateway` (Port: `8080`)
-* **Core Responsibility**: The public-facing reverse proxy and routing edge for all client-facing traffic. Terminates SSL/TLS on the internet boundary, enforces edge rate limiting via Redis, enforces minimum client version gating (`VersionGate` middleware), rewrites request paths, and strips unsafe incoming headers.
-* **Database & Collections**: MongoDB (`platform_versions` for ADR-0018 client version gating configuration; in-memory fallback in local/test mode). Maintains edge rate limit buckets inside Redis.
+* **Core Responsibility**: The reverse proxy and routing edge for all app traffic. Serves HTTPS (behind Caddy in production), enforces edge rate limiting via Redis, enforces minimum client version gating (`VersionGate` middleware), rewrites request paths, and strips unsafe incoming headers.
+* **Database & Collections**: MongoDB (`gateway_db`: `platform_versions` for the ADR-0018 client version gate, and `admin_audit`; in-memory fallback in local/test mode). Maintains edge rate limit buckets inside Redis.
 * **Security & TLS Policy**: 
   * Inbound: Serves public traffic over HTTPS (`http.ListenAndServeTLS` using `EXTERNAL_TLS_CERT_PATH` and `EXTERNAL_TLS_KEY_PATH`).
   * Outbound: Calls downstream services using mTLS (`tlsutil.LoadClientTLSConfig`).
 * **Header Handling**: 
   * Strips/deletes incoming `X-Internal-Token` headers from callers.
-  * Overwrites `X-Forwarded-For` with the client’s remote address.
+  * Overwrites `X-Forwarded-For` with the caller’s remote address, unless the caller is a trusted proxy (`TRUSTED_PROXY_IPS`), whose value is kept.
   * Injects `X-Gateway-Secret` to authenticate gateway-proxied requests.
 * **Outbound HTTP Calls**:
-  * `auth-service`: Matches prefix `/api/v1/auth/` and forwards to `http://auth-service:3002`.
-  * `user-service`: Matches prefix `/api/v1/users/` and forwards to `http://user-service:3003`.
-  * `chat-service`: Matches prefix `/api/v1/chat/` and forwards to `http://chat-service:3001`.
-  * `notification-service`: Matches prefix `/api/v1/notifications/stream` and forwards to `http://notification-service:3004`.
+  * `auth-service`: Matches prefix `/api/v1/auth/` and forwards to `https://auth-service:3002`.
+  * `user-service`: Matches prefix `/api/v1/users/` and forwards to `https://user-service:3003`.
+  * `chat-service`: Matches prefix `/api/v1/chat/` and forwards to `https://chat-service:3001`.
+  * `notification-service`: Matches prefix `/api/v1/notifications/` and forwards to `https://notification-service:3004`.
 
 ### 2. `auth-service` (Port: `3002`)
 * **Core Responsibility**: Manages user profiles, credentials, 2FA OTP codes, employee activations, session verification, and audit logs.
 * **Database & Collections**: MongoDB (`auth_db`):
   * `users`: Stores emails, role types, hashed passwords (bcrypt), KYC states, suspension states, and OTP secrets.
-  * `audit_logs`: Records simulated employee actions, reviewer suspensions/reactivations, and administrative tasks.
+  * `audit_log`: Records simulated employee actions, reviewer suspensions/reactivations, and administrative tasks.
+  * `reviewers`: Console staff, with their level and the hash of their token (ADR-0033).
+  * `pending_signups`, `pending_email_changes`: Signups and email changes that wait for their code.
+  * `restore_keys`: Keys that restore a sign-in on a new Android phone.
+  * `admin_audit`: Console actions. The other services keep a collection of the same name.
 * **Security & TLS Policy**: Internal mTLS-only server.
 * **Inbound HTTP calls**:
   * `api-gateway` (public routes).
@@ -89,21 +100,27 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
   * `chat-service` (calls `/auth/user` to authenticate WebSockets).
   * `notification-service` (calls `/auth/user` to authenticate SSE streams).
   * `user-service` (calls `/auth/user` to verify KYC status).
-* **Outbound HTTP calls**: `notification-service` (invokes `/notifications/send` internally to dispatch KYC/KYB/KYE review and account suspension/reactivation notifications per ADR-0021/ADR-0022).
+* **Outbound HTTP calls**:
+  * `notification-service`: `/notifications/send` for KYC/KYB/KYE review and account suspension/reactivation notifications (ADR-0021/ADR-0022).
+  * `user-service`, `chat-service`, `notification-service`: `/users|chat|notifications/internal/account/erase` when a closed account is erased, and `/users|chat|notifications/internal/admin-audit` for the merged audit log (also `/admin/internal/audit` on `api-gateway`).
+  * Resend (email codes), and Google and Apple when social sign-in is configured.
 
 ### 3. `chat-service` (Port: `3001`)
-* **Core Responsibility**: Real-time communication server. Hosts WebSockets for active chat channels (segregated per job/ticket), manages location broadcasts, and coordinates support agent ticket assignments and ops ticket resolution.
-* **Database & Collections**: MongoDB (`chat_db`):
-  * `chat_messages`: Stores message history for channels.
+* **Core Responsibility**: Real-time communication server. Production runs its weft port instead (repository `omarmaarouf18/weft`, same API and database). Hosts WebSockets for active chat channels (segregated per job/ticket), manages location broadcasts, and coordinates support agent ticket assignments and ops ticket resolution.
+* **Database & Collections**: MongoDB (the database named by `MONGO_INITDB_DATABASE`; `saas_platform` in production):
+  * `messages`: Stores message history for channels.
   * `complaint_tickets`: Stores complaint ticket states, resolution notes, and assigned agents.
-  * `support_agents`: Stores onboarded support agents and active session tokens.
+  * `support_agents`: Support agents from before the console, and their session tokens.
+  * `admin_audit`: Console actions on tickets.
 * **Internal Handler Architecture (`internal/handlers/`)**:
   * `chat.go`: Service routes registration, WebSocket upgrade, channel authorization, and consumer ticket submission.
-  * `admin_tickets.go`: Reviewer ticket oversight and CAS ticket resolution (`AdminListTickets`, `AdminResolveTicket` per ADR-0023 Module B).
+  * `admin_tickets.go`: Reviewer ticket oversight, acceptance and CAS ticket resolution (`AdminListTickets`, `AdminAcceptTicket`, `AdminResolveTicket` per ADR-0023 Module B).
+  * `admin_ticket_transfer.go`: Moving a ticket to another staff member (`AdminTransferTicket`).
+  * `admin_audit.go`, `account_erase.go`: Internal audit list, and erasing a deleted account's chat data.
 * **Security & TLS Policy**: Serves mTLS HTTPS API routes and upgrades client WebSocket connections.
 * **Inbound HTTP calls**:
   * `api-gateway` (public routes).
-  * `kyc-reviewer-console` (calls `/admin/tickets` and `/admin/tickets/resolve`).
+  * `kyc-reviewer-console` (calls `/admin/tickets` and its `accept`, `resolve` and `transfer`).
   * `user-service` (calls `/chat/internal/broadcast-location`).
 * **Outbound HTTP calls**:
   * `auth-service`: Queries `/auth/user?id=<user_id>` to authenticate WebSocket connections, and `/auth/reviewer/verify` to verify reviewer tokens.
@@ -113,11 +130,15 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
 * **Core Responsibility**: Real-time client alerts and durable in-app notifications hub. Streams real-time popups and tenant-wide job alerts to connected web/mobile clients via Server-Sent Events (SSE), persists durable MongoDB-backed notification history with 30-day TTL retention, maintains per-recipient read and dismiss tracking across single-recipient and role-broadcast notifications (isolated per recipient rather than a single shared flag), and exposes 5 authenticated REST endpoints for history, read marking, and deletion (`GET /notifications/history`, `POST /notifications/{id}/read`, `POST /notifications/read-all`, `DELETE /notifications/{id}`, `DELETE /notifications`).
 * **Database & Collections**: MongoDB (`notification_db`):
   * `notifications`: Stores persisted notification documents with compound indexes on `(tenant_id, user_id, timestamp desc)` and `(tenant_id, roles, timestamp desc)`, a 30-day TTL expiration index on `created_at` (`expireAfterSeconds = 2592000`), and per-recipient tracking arrays (`read_by`, `dismissed_by`). SSE connections are held in-memory within the active Hub.
+  * `admin_notification_sends`: Announcements sent from the console.
+  * `admin_audit`: Console actions.
 * **Security & TLS Policy**: Serves mTLS HTTPS API routes and maintains SSE streams.
 * **Inbound HTTP calls**:
   * `api-gateway` (public `/notifications/stream` routes and REST endpoints).
   * `user-service` (invokes `/notifications/broadcast/job-alert` internally).
   * `auth-service` (invokes `/notifications/send` internally for KYC/KYB/KYE review outcome notifications per ADR-0021).
+  * `chat-service` (invokes `/notifications/send` for ticket updates).
+  * `kyc-reviewer-console` (calls `/admin/notifications*` to send announcements).
 * **Outbound HTTP calls**:
   * `auth-service`: Queries `/auth/user?id=<user_id>` to verify connecting SSE client tokens and to read users' FCM device tokens; `POST /auth/internal/device-token/unregister` (`X-Internal-Token`) removes a token FCM reports as stale from every user that holds it.
   * Google (only with an FCM service-account key): the key's `token_uri` (`oauth2.googleapis.com/token`) for an OAuth2 access token, then FCM HTTP v1 `fcm.googleapis.com/v1/projects/<project>/messages:send` (see "FCM push payload" below).
@@ -128,8 +149,12 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
   * `services`: Stores list of provider service listings with `2dsphere` coordinates.
   * `jobs`: Stores active jobs, statuses, tracking coordinates, and transaction references.
   * `wallets`: Stores tenant e-wallet balances (`total_balance`, `withdrawable_balance`).
-  * `ledger`: Stores accounting journal entries for auditability.
+  * `transaction_ledger`: Stores accounting journal entries for auditability.
   * `subscriptions`: Stores tenant subscription statuses and plans.
+  * `payout_requests`: Owner payout requests.
+  * `ratings`: One rating per job and rater.
+  * `job_routes`, `employee_locations`: The planned route of a job, and each courier's last position.
+  * `admin_audit`: Console actions.
 * **Internal Handler Architecture (`internal/handlers/`)**:
   * `handlers.go`: Service receiver struct (`UserService`), constructor (`NewUserService`), route registration (`RegisterRoutes`), and cross-domain shared utility helpers (`resolveClaims`, `resolveTokenWithRole`, `writeJSON`, `generateID`, `haversineKm`, `checkKYC`, `verifyEmployeeAssignment`, `requireTier`).
   * `services_handlers.go`: Service catalogue management and platform configuration (`ListServices`, `CreateService`, `UpdateService`, `GetPlatformConfig`).
@@ -146,15 +171,21 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
   * `admin_subscription_handlers.go`: Reviewer subscription oversight, manual activation, and revocation (`AdminListSubscriptions`, `AdminActivateSubscription`, `AdminRevokeSubscription` per ADR-0023 Module A).
   * `ratings_handlers.go`: Blind rating submissions and aggregated score lookups (`RateJob`, `GetRatings`).
   * `reconciliation_handlers.go`: Disputed escrow reconciliation queue and resolution (`GetReconciliationQueue`, `ResolveReconciliation`, `AdminListReconciliationQueue`, `AdminResolveReconciliation` per ADR-0023 Module 1.1).
+  * `quote_handlers.go`, `trip_pricing.go`, `job_route.go`: Trip quote, distance pricing and the stored route.
+  * `geo_handlers.go`: Address search, place details and pin-to-address.
+  * `owner_standing.go`: Whether the owner may take bookings.
+  * `admin_overview_handlers.go`, `admin_jobs_handlers.go`, `admin_services_handlers.go`, `admin_payout_handlers.go`, `admin_mask.go`, `admin_audit.go`: Console overview, jobs, services and payouts, masking of personal data, and the audit log.
+  * `account_erase_handlers.go`, `client_errors.go`, `app_version.go`, `notify_l10n.go`: Erasing a deleted account, app error reports, app version checks, and notification parameters.
 * **Security & TLS Policy**: Internal mTLS-only server.
 * **Inbound HTTP calls**:
   * `api-gateway` (public routes).
-  * `kyc-reviewer-console` (calls `/admin/reconciliation/*` and `/admin/subscriptions*`).
+  * `kyc-reviewer-console` (calls `/admin/overview`, `/admin/jobs*`, `/admin/services*`, `/admin/payouts*`, `/admin/reconciliation/*` and `/admin/subscriptions*`).
   * `chat-service` (queries `/users/jobs/get?id=<job_id>`).
 * **Outbound HTTP calls**:
   * `auth-service`: Queries `/auth/user?id=<owner_id>` to verify owner KYC status, and `/auth/reviewer/verify` to verify reviewer tokens.
-  * `chat-service`: Queries `POST /chat/internal/broadcast-location` to publish live driver coordinates.
+  * `chat-service`: Calls `POST /chat/internal/broadcast-location` to publish live driver coordinates, and `/chat/internal/overview-stats` for the console overview.
   * `notification-service`: Dispatches real-time courier acceptance and cascade exhaustion alerts via `POST /notifications/send`, and broadcasts tenant job notifications via `POST /notifications/broadcast/job-alert`.
+  * Google Places and Routes, when `GOOGLE_MAPS_SERVER_KEY` is set (ADR-0032).
 
 ### 6. `shared/infra` (Compile-time dependency)
 * **Core Responsibility**: Consolidates common code dependencies (saving duplicate lines in monorepo).
@@ -164,6 +195,9 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
   * `resilience`: Circuit breakers (`gobreaker`) and retries.
   * `tlsutil`: Configures internal mTLS handshakes.
   * `handlerutil`: Ships structured logs and security events.
+  * `reviewerauth`: Console staff levels.
+  * `storage`: Encrypted file storage with signed URLs.
+  * `passwordpolicy`, `redact`: Password rules, and hiding personal data in logs.
 
 ---
 
@@ -449,7 +483,7 @@ Hand-written (the table above is generated). Details and the corrected USER-AUTH
 ### Standalone Operations (CLI Tool)
 * **`onboard-reviewer` CLI** (`services/auth-service/cmd/onboard-reviewer/main.go`):
   * **Caller Permissions**: Standard Linux CLI execution with MongoDB credentials. Not exposed as an HTTP endpoint.
-  * **Core Functionality**: Safe onboarding of super-admin KYB/KYE document reviewers. Validates uniqueness, generates secure 32-byte hex credentials, and writes the record to the `reviewers` database.
+  * **Core Functionality**: Adds console staff with a level (`--id`, `--name`, `--role=support|manager|admin`), changes a level (`--set-role`), renews a token (`--renew-token`) and lists staff (`--list`). The token is printed once. Day to day, an admin does this from the console's team page (ADR-0033); the CLI is for the first admin and for getting back in.
   * **Read/Write**: Writes `reviewers` collection.
 
 ---
@@ -461,15 +495,15 @@ Below are the step-by-step transaction lifecycles for each user role on the plat
 ### 1. Tenant Owner Flow (Setup & Directory Listing)
 1. **Signup**: Caller triggers `POST /auth/signup` with role `"owner"`.
    * *Status*: Account created but flag `is_confirmed = false`.
-   * *2FA SMS / Email Dispatch*: Mocked in code. It logs the OTP to stdout and exposes it as `dev_otp` in the JSON response in local environments.
+   * *Email code*: Sent by email through Resend. Only local environments return it as `dev_otp` in the JSON response.
 2. **OTP Verification**: Caller triggers `POST /auth/verify-otp` with the OTP code.
    * *Status*: Account is verified (`is_confirmed = true`), returning a signed JWT token.
 3. **KYC Approval**: Owner KYC status default is `"pending_super_admin_approval"`. 
-   * *Verification*: Since no administrative endpoint exists, KYC status must be approved manually by an operations engineer in the database (`db.users.updateOne({_id: "..."}, {$set: {kyc_status: "approved"}})`).
+   * *Verification*: The owner uploads documents, and a manager or admin approves or rejects them in the staff console (`POST /auth/kyb-kye/review`).
 4. **Create Service Listing**: Owner triggers `POST /users/services` with their JWT token.
    * *Validation*: `user-service` calls `auth-service/auth/user` internally to check if the owner's KYC status is `"approved"`. Writes listing to `services`.
 5. **Purchase Subscription**: Owner triggers `POST /users/subscription` with JWT to register for a SaaS plan.
-   * *Validation*: Checks wallet has sufficient funds, deducts subscription cost, and writes record to `subscriptions` and `ledger` collections.
+   * *Activation*: The paid tier is stored as `pending_payment` (202). Staff activate it in the console after checking the payment (`POST /admin/subscriptions/activate`). No wallet money moves.
 
 ### 2. Job Lifecycle Flow (Owner & Employee & Customer)
 1. **Job Booking**: Tenant Owner (legacy tracking) OR Customer (marketplace booking) calls `POST /users/jobs/track` with JWT.
@@ -486,21 +520,17 @@ Below are the step-by-step transaction lifecycles for each user role on the plat
    * *Acceptance-Before-Pricing*: When a courier accepts, the backend verifies they are not already busy (rejecting with 409 `courier_busy` if on an active job) and their GPS location is fresh (rejecting with 409 `location_stale` if >5m). Final distance pricing is calculated using the accepting courier's actual coordinates, escrow is locked in the wallet, and the job transitions to `"active"` (or `"awaiting_price_response"` for negotiable transport services). An asynchronous notification (`POST /notifications/send`) is sent to the customer with the confirmed fare.
    * *Pre-Dispatch Cancellation*: Customers can cancel during `"pending_dispatch"` without escrow penalty, immediately clearing the offer and halting the cascade.
 3. **Location Updates (Driver tracking)**: While driving, the Employee client triggers `POST /users/jobs/location/update` with their Employee JWT.
-   * *Validation*: `user-service` verifies the Owner's subscription tier is active and enforces a **2-second throttling minimum** between requests.
+   * *Validation*: `user-service` verifies the Owner's subscription tier is active and enforces a **3-second minimum** between requests.
    * *Action*: Coordinates are saved to MongoDB and broadcasted via `POST /chat/internal/broadcast-location` (mTLS) to the `chat-service` WebSocket hub.
 4. **Job Completion**: The Owner or Employee triggers `POST /users/jobs/complete` confirming cash collection.
-   * *Settlement (ADR-0017)*: The whole amount belongs to the owner. Settles escrow/COD and records journal entries to `ledger` and `wallets`.
+   * *Settlement (ADR-0017)*: The whole amount belongs to the owner. Settles escrow/COD and records journal entries to `transaction_ledger` and `wallets`.
 5. **Rating**: Customer triggers `POST /users/jobs/rate`. Checks that job status is `"completed"` and limits users to **one rating per job** (enforced by a compound unique index in MongoDB).
 
-### 3. Customer Service Flow (User & Support Agent)
-1. **Ticket Creation**: User triggers `POST /chat/tickets` with JWT.
-   * *Atomic Assignment*: The `chat-service` performs an atomic transaction (`FindOneAndUpdate`) looking for an available agent (status `"available"`). If found, it marks the agent as `"busy"` and assigns their ID to the ticket. If no agent is available, the ticket queues as `"pending"`.
-2. **WebSocket Communication**: Both the User and the Support Agent connect to `chat-service/chat/ws`.
-   * *Agent Auth*: Agent authenticates using the secure token printed during the CLI onboarding.
-   * *Access Gating*: Users can only access channel `"ticket:<ticket_id>"` if they own the ticket or are the assigned agent.
-3. **Resolution**: The assigned agent triggers `POST /chat/tickets/resolve`.
-   * *Validation*: An IDOR check verifies that the caller's agent ID matches the ticket's assigned agent ID.
-   * *Action*: Marks ticket as `"resolved"`, sets agent status back to `"available"`.
+### 3. Customer Service Flow (User & Console Staff)
+1. **Ticket Creation**: User triggers `POST /chat/tickets` with JWT. The ticket is stored as `"pending"`.
+2. **Pickup**: A staff member accepts it in the console (`POST /admin/tickets/accept`). The assignment is atomic, so two people cannot take the same ticket. A manager can move it to someone else (`POST /admin/tickets/transfer`).
+3. **Conversation**: The user connects to `/chat/ws` on channel `"ticket:<ticket_id>"`, which is open only to the ticket's customer and its assigned staff member.
+4. **Resolution**: Staff trigger `POST /admin/tickets/resolve` with a required note. The customer gets a `ticket_resolved` notification.
 
 ---
 
