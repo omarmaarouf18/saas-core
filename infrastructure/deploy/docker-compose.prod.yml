@@ -177,6 +177,10 @@ services:
       # and history carry over.
       MONGO_DATABASE: ${MONGO_INITDB_DATABASE}
       REDIS_URI: ${REDIS_URI}
+      # Mongo and Redis are plaintext inside saas-net, on this one host. The port
+      # refuses that outside dev unless it is told the network is trusted.
+      MONGO_ALLOW_PLAINTEXT: "true"
+      REDIS_ALLOW_PLAINTEXT: "true"
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
       USER_SERVICE_URL: ${USER_SERVICE_URL}
       NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}
