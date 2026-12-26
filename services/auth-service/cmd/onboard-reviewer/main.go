@@ -6,6 +6,7 @@
 //
 //	onboard-reviewer --id=reviewer_sara --name="Sara" --role=support
 //	onboard-reviewer --set-role --id=reviewer_sara --role=manager
+//	onboard-reviewer --renew-token --id=reviewer_sara
 //	onboard-reviewer --list
 package main
 
@@ -31,12 +32,13 @@ func main() {
 	var reviewerID string
 	var reviewerName string
 	var roleName string
-	var setRole, list, yesFlag bool
+	var setRole, renewToken, list, yesFlag bool
 
 	flag.StringVar(&reviewerID, "id", "", "The unique identifier of the reviewer (required)")
 	flag.StringVar(&reviewerName, "name", "", "The display name of the reviewer (required)")
 	flag.StringVar(&roleName, "role", "", "The staff level: support, manager or admin (required)")
 	flag.BoolVar(&setRole, "set-role", false, "Change the level of an existing reviewer instead of adding one")
+	flag.BoolVar(&renewToken, "renew-token", false, "Give an existing reviewer a new token, which also ends a stop. The way back in when no admin can sign in")
 	flag.BoolVar(&list, "list", false, "Print every reviewer with their level and exit")
 	flag.BoolVar(&yesFlag, "yes", false, "Confirm and bypass the interactive prompt")
 	flag.Parse()
@@ -47,14 +49,16 @@ func main() {
 			flag.Usage()
 			log.Fatal("Error: --id flag is required")
 		}
-		if reviewerName == "" && !setRole {
+		if reviewerName == "" && !setRole && !renewToken {
 			flag.Usage()
 			log.Fatal("Error: --name flag is required")
 		}
-		var err error
-		if role, err = reviewerauth.ParseRole(roleName); err != nil {
-			flag.Usage()
-			log.Fatalf("Error: --role: %v", err)
+		if !renewToken {
+			var err error
+			if role, err = reviewerauth.ParseRole(roleName); err != nil {
+				flag.Usage()
+				log.Fatalf("Error: --role: %v", err)
+			}
 		}
 	}
 
@@ -95,6 +99,13 @@ func main() {
 		return
 	}
 
+	if renewToken {
+		if err := renew(ctx, mongoStore, reviewerID, os.Stdout); err != nil {
+			log.Fatalf("Error: %v", err)
+		}
+		return
+	}
+
 	// Safety check: check if reviewer already exists
 	existingRev, err := mongoStore.GetReviewerByID(ctx, reviewerID)
 	if err == nil && existingRev != nil {
@@ -122,11 +133,15 @@ func main() {
 	}
 
 	// Insert new reviewer
+	now := time.Now().UTC()
 	rev := &models.Reviewer{
-		ID:    reviewerID,
-		Token: token,
-		Name:  reviewerName,
-		Role:  role,
+		ID:            reviewerID,
+		Token:         token,
+		Name:          reviewerName,
+		Role:          role,
+		CreatedAt:     &now,
+		CreatedBy:     "onboard-reviewer",
+		TokenIssuedAt: &now,
 	}
 
 	if err := mongoStore.AddReviewer(ctx, rev); err != nil {
@@ -135,11 +150,34 @@ func main() {
 
 	// Print the token EXACTLY ONCE to stdout
 	fmt.Printf("\nSuccessfully onboarded reviewer %q as %s!\n", reviewerID, role)
-	fmt.Println("----------------------------------------------------------------------")
-	fmt.Printf("Generated Reviewer Token: %s\n", token)
-	fmt.Println("----------------------------------------------------------------------")
-	fmt.Println("WARNING: This token is displayed ONLY ONCE. Copy it now.")
-	fmt.Println("It cannot be retrieved again; if lost, the reviewer must be re-created.")
+	if err := printToken(os.Stdout, token); err != nil {
+		log.Fatalf("Error: %v", err)
+	}
+}
+
+func printToken(out io.Writer, token string) error {
+	const line = "----------------------------------------------------------------------"
+	_, err := fmt.Fprintf(out, "%s\nGenerated Reviewer Token: %s\n%s\n"+
+		"WARNING: This token is displayed ONLY ONCE. Copy it now.\n"+
+		"It works for %d days. If it is lost, renew it with --renew-token or from the console.\n",
+		line, token, line, int(models.ReviewerTokenTTL.Hours()/24))
+	return err
+}
+
+// renew replaces the token of an existing reviewer and ends a stop.
+func renew(ctx context.Context, s *store.MongoDB, id string, out io.Writer) error {
+	token, err := jwtutil.GenerateSecureToken()
+	if err != nil {
+		return fmt.Errorf("generate token: %w", err)
+	}
+	err = s.RenewReviewerToken(ctx, id, token, time.Now().UTC())
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return fmt.Errorf("no reviewer with ID %q", id)
+	}
+	if err != nil {
+		return fmt.Errorf("renew the token of %q: %w", id, err)
+	}
+	return printToken(out, token)
 }
 
 // changeRole sets the level of an existing reviewer. Their token keeps
@@ -166,7 +204,7 @@ func printReviewers(ctx context.Context, s *store.MongoDB, out io.Writer) error 
 		return err
 	}
 	for _, rev := range reviewers {
-		if _, err := fmt.Fprintf(out, "%s\t%s\t%s\n", rev.Role.Normalize(), rev.ID, rev.Name); err != nil {
+		if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", rev.Role.Normalize(), rev.ID, rev.Name, rev.Access(time.Now())); err != nil {
 			return err
 		}
 	}
