@@ -21,9 +21,32 @@ jobs:
       - name: Require Maps API key
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          ALLOW_BUILD_WITHOUT_MAPS: ${{ vars.ALLOW_BUILD_WITHOUT_MAPS }}
         run: |
-          if [ -z "${MAPS_API_KEY:-}" ]; then
+          if [ -z "${MAPS_API_KEY:-}" ] && [ "$ALLOW_BUILD_WITHOUT_MAPS" = true ]; then
+            echo '::warning::this build has no map: MAPS_API_KEY is not set and ALLOW_BUILD_WITHOUT_MAPS is true'
+          elif [ -z "${MAPS_API_KEY:-}" ]; then
             echo '::error::MAPS_API_KEY secret is not set; release builds would show "Map unavailable"'
+            exit 1
+          fi
+
+      # One fixed signing key for every release: a runner's debug key is new on
+      # every run, so a phone could not install one release over the other, and
+      # Google sign-in (which knows the app by its key) refused every build.
+      # Same secrets as store-testing.yml.
+      - name: Require the signing key
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          MISSING=""
+          for NAME in ANDROID_UPLOAD_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!NAME}" ] || MISSING="$MISSING $NAME"
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::signing secrets not set:$MISSING (docs/STORE_TESTING.md)"
             exit 1
           fi
 
@@ -92,8 +115,19 @@ jobs:
       #   <name>-<abi>.apk                                            (per ABI)
       #   app-release.apk = copy of waddify.apk (legacy channel: the api-gateway
       #   default download_url and the website default; see scripts/test_apk_channel.sh)
+      - name: Signing keystore
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
       - name: Build Release APKs (3 apps, universal + one per ABI)
         env:
+          WADDIFY_REQUIRE_UPLOAD_KEY: 'true'
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
           # Google sign-in in the customer app; off while empty (docs/SOCIAL_SIGN_IN.md).
@@ -120,6 +154,10 @@ jobs:
           done
           cp dist/waddify.apk dist/app-release.apk
           ls -l dist
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
