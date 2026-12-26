@@ -32,6 +32,8 @@ var (
 	// ErrUnavailable means auth-service gave no verdict: it is unreachable,
 	// rate limiting, failing or answering nonsense.
 	ErrUnavailable = errors.New("reviewer verification unavailable")
+	// ErrNoSuchStaff means no staff member with that ID can sign in.
+	ErrNoSuchStaff = errors.New("no active staff member with this id")
 )
 
 // Identity is a verified reviewer. Role is always a known level: an answer
@@ -88,14 +90,42 @@ func (v Verifier) VerifyToken(ctx context.Context, reviewerToken string) (*Ident
 	return v.verify(ctx, reviewerToken, "")
 }
 
-func (v Verifier) verify(ctx context.Context, reviewerToken, consoleClientIP string) (*Identity, error) {
-	if reviewerToken == "" {
-		return nil, fmt.Errorf("%w: missing reviewer token", ErrUnauthorized)
+// FindStaff returns the staff member id if they can sign in now. It asks
+// GET /admin/staff with the credentials of r, an authenticated request, so
+// its reviewer must be a manager or above. The error wraps ErrNoSuchStaff or
+// ErrUnavailable.
+func (v Verifier) FindStaff(r *http.Request, id string) (*Identity, error) {
+	token := r.Header.Get(ReviewerTokenHeader)
+	if token == "" && v.AllowAuthorizationHeader {
+		token = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	}
+	resp, err := v.get(r.Context(), "/admin/staff", token, r.Header.Get(ConsoleClientIPHeader))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w: staff list status %d", ErrUnavailable, resp.StatusCode)
+	}
+	var list struct {
+		Staff []Identity `json:"staff"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+		return nil, fmt.Errorf("%w: decode staff list: %w", ErrUnavailable, err)
+	}
+	for _, member := range list.Staff {
+		if id != "" && member.ID == id {
+			member.Role = member.Role.Normalize()
+			return &member, nil
+		}
+	}
+	return nil, ErrNoSuchStaff
+}
 
-	verifyURL := strings.TrimSuffix(v.AuthServiceURL, "/") + "/auth/reviewer/verify"
-	// #nosec G704 //nolint:gosec -- verifyURL is built from trusted internal config
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, verifyURL, nil)
+// get calls auth-service as the reviewer who holds reviewerToken.
+func (v Verifier) get(ctx context.Context, path, reviewerToken, consoleClientIP string) (*http.Response, error) {
+	// #nosec G704 //nolint:gosec -- the URL is built from trusted internal config
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(v.AuthServiceURL, "/")+path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: create request: %w", ErrUnavailable, err)
 	}
@@ -104,10 +134,21 @@ func (v Verifier) verify(ctx context.Context, reviewerToken, consoleClientIP str
 	if consoleClientIP != "" {
 		req.Header.Set(ConsoleClientIPHeader, consoleClientIP)
 	}
-
 	resp, err := v.Client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: reach auth-service: %w", ErrUnavailable, err)
+	}
+	return resp, nil
+}
+
+func (v Verifier) verify(ctx context.Context, reviewerToken, consoleClientIP string) (*Identity, error) {
+	if reviewerToken == "" {
+		return nil, fmt.Errorf("%w: missing reviewer token", ErrUnauthorized)
+	}
+
+	resp, err := v.get(ctx, "/auth/reviewer/verify", reviewerToken, consoleClientIP)
+	if err != nil {
+		return nil, err
 	}
 	defer resp.Body.Close()
 

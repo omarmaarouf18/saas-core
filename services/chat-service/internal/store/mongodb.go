@@ -27,6 +27,13 @@ var ErrTicketAlreadyResolved = errors.New("ticket is already resolved")
 // not assigned to the reviewer.
 var ErrTicketNotOwn = errors.New("ticket is not assigned to this reviewer")
 
+// ErrTicketSameAssignee is returned by AdminTransferTicket when the ticket is
+// already assigned to that reviewer.
+var ErrTicketSameAssignee = errors.New("ticket is already assigned to this reviewer")
+
+// ErrTicketNotFound indicates that no ticket has the given ID.
+var ErrTicketNotFound = errors.New("ticket not found")
+
 type SupportAgent struct {
 	ID              string `bson:"_id" json:"agent_id"`
 	Status          string `bson:"status" json:"status"` // "available", "busy", "offline"
@@ -598,6 +605,53 @@ func (s *MongoDB) AdminAcceptTicket(ctx context.Context, ticketID, reviewerID st
 	}
 
 	return &updated, nil
+}
+
+// AdminTransferTicket assigns an open ticket, accepted or not, to toID. It
+// returns the ticket as it is now and who had it before, "" when nobody did.
+func (s *MongoDB) AdminTransferTicket(ctx context.Context, ticketID, toID string) (*ComplaintTicket, string, error) {
+	now := time.Now().UTC()
+	filter := bson.M{
+		"_id":               ticketID,
+		"status":            bson.M{"$ne": "resolved"},
+		"assigned_reviewer": bson.M{"$ne": toID},
+	}
+	update := bson.M{"$set": bson.M{
+		"status":            "assigned",
+		"assigned_agent_id": toID,
+		"assigned_reviewer": toID,
+		"updated_at":        now,
+	}}
+
+	var ticket ComplaintTicket
+	err := s.tickets.FindOneAndUpdate(ctx, filter, update, options.FindOneAndUpdate().SetReturnDocument(options.Before)).Decode(&ticket)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		err = s.tickets.FindOne(ctx, bson.M{"_id": ticketID}).Decode(&ticket)
+		switch {
+		case errors.Is(err, mongo.ErrNoDocuments):
+			return nil, "", fmt.Errorf("%w: %s", ErrTicketNotFound, ticketID)
+		case err != nil:
+			return nil, "", fmt.Errorf("failed to read ticket: %w", err)
+		case ticket.Status == "resolved":
+			return nil, "", fmt.Errorf("%w: %s", ErrTicketAlreadyResolved, ticketID)
+		default:
+			return nil, "", fmt.Errorf("%w: %s", ErrTicketSameAssignee, ticketID)
+		}
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to transfer ticket: %w", err)
+	}
+
+	previous := ticket.AssignedAgentID
+	if previous != "" {
+		// A support agent, unlike a reviewer, is busy with one ticket.
+		_, _ = s.agents.UpdateOne(ctx,
+			bson.M{"_id": previous, "current_ticket_id": ticketID},
+			bson.M{"$set": bson.M{"status": "available", "current_ticket_id": ""}},
+		)
+	}
+	ticket.Status, ticket.AssignedAgentID, ticket.AssignedReviewer, ticket.UpdatedAt = "assigned", toID, toID, now
+	return &ticket, previous, nil
 }
 
 // GetTicketOverviewStats returns counts for open (pending/open) and assigned tickets.

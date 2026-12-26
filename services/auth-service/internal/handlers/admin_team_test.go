@@ -116,6 +116,33 @@ func TestTeam_Lifecycle(t *testing.T) {
 	}
 }
 
+// TestListStaff: managers see who can sign in now, and nothing more.
+func TestListStaff(t *testing.T) {
+	a, s, cleanup := setupTestAuth(t)
+	if a == nil {
+		return
+	}
+	defer cleanup()
+	call := teamCaller(a)
+	addStaff(t, s, "boss", "boss-token", reviewerauth.RoleAdmin)
+	addStaff(t, s, "mona", "mona-token", reviewerauth.RoleManager)
+	addStaff(t, s, "old", "old-token", "")
+	addStaff(t, s, "sara", "sara-token", reviewerauth.RoleSupport)
+	if st, body := call("boss-token", "POST", "/admin/team/sara/stop", `{"reason":"left"}`); st != 200 {
+		t.Fatalf("stop: %d %v", st, body)
+	}
+
+	if st, body := call("old-token", "GET", "/admin/staff", ""); st != 403 || body["required_role"] != "manager" {
+		t.Errorf("support: %d %v", st, body)
+	}
+	st, body := call("mona-token", "GET", "/admin/staff", "")
+	raw, _ := json.Marshal(body)
+	want := `{"staff":[{"id":"boss","name":"boss","role":"admin"},{"id":"mona","name":"mona","role":"manager"},{"id":"old","name":"old","role":"support"}]}`
+	if st != 200 || string(raw) != want {
+		t.Errorf("manager: %d %s", st, raw)
+	}
+}
+
 func TestTeam_Refusals(t *testing.T) {
 	a, s, cleanup := setupTestAuth(t)
 	if a == nil {

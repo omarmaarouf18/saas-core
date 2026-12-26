@@ -15,6 +15,7 @@ import (
 	"github.com/project/shared/infra/handlerutil"
 	"github.com/project/shared/infra/jwtutil"
 	"github.com/project/shared/infra/reviewerauth"
+	"github.com/project/shared/infra/tlsutil"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -72,6 +73,34 @@ func (a *Auth) AdminListTeam(w http.ResponseWriter, r *http.Request) {
 		team = append(team, teamMember(&reviewers[i], now))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"team": team, "total": len(team)})
+}
+
+// AdminListStaff handles GET /admin/staff: the staff who can sign in now, as
+// {id, name, role}, for managers who hand work to a colleague. chat-service
+// calls it with the manager's own token to check who a ticket is moved to.
+func (a *Auth) AdminListStaff(w http.ResponseWriter, r *http.Request) {
+	reviewer, err := a.authenticateReviewerFrom(r, tlsutil.CallerChatService)
+	if err != nil {
+		writeReviewerAuthError(w, err)
+		return
+	}
+	id := reviewerauth.Identity{ID: reviewer.ID, Name: reviewer.Name, Role: reviewer.Role}
+	if !reviewerauth.Allow(w, r, "auth-service", id, reviewerauth.RoleManager) {
+		return
+	}
+	reviewers, err := a.store.ListReviewers(r.Context())
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
+		return
+	}
+	now := time.Now().UTC()
+	staff := make([]reviewerauth.Identity, 0, len(reviewers))
+	for i := range reviewers {
+		if rev := &reviewers[i]; rev.Access(now) == models.ReviewerActive {
+			staff = append(staff, reviewerauth.Identity{ID: rev.ID, Name: rev.Name, Role: rev.Role.Normalize()})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"staff": staff})
 }
 
 // AdminAddTeamMember handles POST /admin/team {id, name, role, reason}. The
