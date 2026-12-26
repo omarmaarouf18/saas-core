@@ -59,6 +59,7 @@ The scope is the union over all changed paths; for each path the first matching 
 #### Stages
 
 0. **Secret scan (gitleaks, WF-03)** via `scripts/gitleaks-scan.sh`, always with `--redact` and `.gitleaks.toml`: on a push, each pushed range; otherwise merge-base..HEAD plus staged, unstaged and untracked files. Prints `BLOCKED: gitleaks found secrets in <what> (values redacted):` with rule, file, line and commit — never a value. See "Secret scanning" below.
+   Then the **script regression tests** (`scripts/run_script_tests.sh`), in every scope; CI runs the same script in `lint-formatting`.
 1. **Environment Setup**: Exports default authenticated connection strings for host-level integration testing against local Docker containers (`MONGO_URI` and `REDIS_URI`).
 2. **Go Formatting (`gofmt`)**: `gofmt -l .` on a full run, otherwise `gofmt -l` on the scoped module directories (and `tests/contracts`).
 3. **Dart Formatting (`dart format`)** (frontend scope): `dart format --output=none --set-exit-if-changed lib/` in `frontend/`.
@@ -178,6 +179,7 @@ Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable*
    - Repo-wide markdown commit SHA verification.
    - Go version consistency drift guard (`bash scripts/check-go-version.sh`, against `tools/versions.env`).
    - Compose validation of all stacks (`bash scripts/compose-validate.sh`, WF-03).
+   - Script regression tests (`bash scripts/run_script_tests.sh`).
    - Backend-frontend parity check (informational, `continue-on-error`; not run locally).
 2. **`build-test`**:
    - Spawns MongoDB (`mongo:7`) and Redis (`redis:7-alpine`) service containers.
@@ -210,7 +212,7 @@ In the project's history, the "Verify Markdown Commit SHAs" guard has caught fab
 The workflow contains two sequential jobs:
 
 1. **`build-and-publish` Job**:
-   - Matrix build across all 5 microservices (`api-gateway`, `auth-service`, `chat-service`, `notification-service`, `user-service`).
+   - Matrix build across all 5 microservices (`api-gateway`, `auth-service`, `chat-service`, `notification-service`, `user-service`). Production does not use the `chat-service` image: it runs the weft chat image pinned in `docker-compose.prod.yml`.
    - Logs into GitHub Container Registry (`ghcr.io`) using `GITHUB_TOKEN`.
    - Builds the production multi-stage image (`target: prod`) from root context (`.`).
    - Publishes images to `ghcr.io/omarmaarouf18/saas-core-<service>:${COMMIT_SHA}` and `:latest`.
@@ -219,18 +221,21 @@ The workflow contains two sequential jobs:
    - Runs after `build-and-publish` completes.
    - Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` (using secrets `APP_ID` and `APP_PRIVATE_KEY`) scoped strictly to `saas-core-deploy`.
    - Checks out the private deployment repository `omarmaarouf18/saas-core-deploy` using the generated installation token.
-   - Replaces image tag references in `saas-core-deploy`'s `docker-compose.yml` with the current commit SHA.
-   - Commits and pushes the updated `docker-compose.yml` to `saas-core-deploy` `main` branch.
+   - Copies `docker-compose.prod.yml` (with `:IMAGE_TAG` replaced by the commit SHA), `Caddyfile` and `deploy.yml` from `infrastructure/deploy/`, so edits made directly in `saas-core-deploy` to these files are overwritten. `README.md` and `.env.example` there are not synced.
+   - Validates the compose file, then commits and pushes to the `main` branch of `saas-core-deploy`.
 
 ### Deployment Repository CD Pipeline (`saas-core-deploy/.github/workflows/deploy.yml`)
 When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-core-deploy:main`:
 1. **Trigger**: `.github/workflows/deploy.yml` fires automatically on push to `main` in `omarmaarouf18/saas-core-deploy`.
 2. **Runner Execution**: Runs on a dedicated repository-scoped GitHub Actions self-hosted runner (`[self-hosted, saas-vm]`) installed on the production VM under low-privilege system user `deploybot`.
 3. **Execution Steps**:
+   - Links `/home/deploybot/.env` into the checkout and makes sure the mTLS certificates exist.
    - `docker compose config --quiet`: Validates compose file syntax (fails job immediately if malformed).
+   - Pre-flight: runs every service's new image with `--check-env`; a failure stops the deploy before any running container is touched (ADR-0015).
    - `docker compose pull`: Downloads updated production container images from GHCR.
    - `docker compose up -d --remove-orphans`: Applies container updates in detached mode.
-   - Health Check: Performs a 12-attempt loop (5 seconds apart) calling `http://localhost:8080/health`. Fails job if non-200.
+   - Health Check: probes each of the 5 services from inside its own container, up to 12 attempts, 5 seconds apart.
+   - Rollback: if a health check fails, restores the previous `docker-compose.yml` and checks health again (see [DEPLOYMENT.md §7.4](DEPLOYMENT.md#74-rollback-procedures-automated--manual)).
    - Failure Diagnostics: On failure, prints the last 50 lines of logs (`docker compose logs --tail=50`) directly into GitHub Actions run output.
 
 ### Security Model & Privilege Boundary
@@ -269,44 +274,63 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 
 ---
 
+## 4.1 Other Workflows in saas-core
+
+| Workflow | Runs on | Does |
+| :--- | :--- | :--- |
+| `release-gate-e2e.yml` (Release Gate E2E) | push to `main` or `logic-exploitation`, manual | Full staging stack and the live e2e suites. `make release` requires it ([STAGING.md](STAGING.md)) |
+| `mirror-gitlab.yml` | every push, every 6 hours, manual | Pushes all branches to the GitLab copy ([runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md)) |
+| `trigger-reviewer-console-sync.yml` | push to `main` touching a backend service, manual | Tells `kyc-reviewer-console` to re-check its API contract |
+| `regen-goldens.yml` | manual, or a change to the file itself | Regenerates the Flutter golden images |
+
+---
+
 ## 5. Standalone Mobile Build & Release Pipeline (`build-apk.yml`)
 
 ### Workflow Location & Synchronization
-- **Source Location**: [frontend/.github/workflows/build-apk.yml](file:///mnt/windows_data/CS%20tools/Antigravity/SaaS%20prototype/frontend/.github/workflows/build-apk.yml) in `saas-core`.
+- **Source Location**: [frontend/.github/workflows/build-apk.yml](../frontend/.github/workflows/build-apk.yml) in `saas-core`.
 - **Target Location**: Root `.github/workflows/build-apk.yml` in `omarmaarouf18/quick-delivery-mobile` (propagated automatically via `sync-mobile-frontend.yml`).
 
 ### Pipeline Execution Steps
 1. **Trigger**: Fires on `push` to `main` (or `workflow_dispatch`) inside `quick-delivery-mobile`.
-2. **Toolchain Setup**: Configures Java JDK 17 (Temurin) and Flutter stable channel.
-3. **Build Release APK**: Executes `flutter build apk --release --dart-define=API_BASE_URL="${API_BASE_URL}"`.
-4. **Artifact Upload**: Uploads built APK as a run artifact (`app-release-<short_sha>`).
-5. **Create GitHub Release**: Uses `gh release create` to publish tag `app-release-<short_sha>` attached to `quick-delivery-mobile` with `app-release.apk`. Requires job permission `permissions: contents: write`.
-6. **Publish Release Info to Website**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` (scoped to `logiclink`), clones `omarmaarouf18/logiclink` marketing website, updates `app-release.json` with version, live release URL, timestamp, and size in MB, then commits and pushes to `logiclink:main`.
+2. **Required secrets**: stops if the Android signing secrets are missing, or `MAPS_API_KEY` is (unless the variable `ALLOW_BUILD_WITHOUT_MAPS` is `true`).
+3. **Toolchain Setup**: Configures Java JDK 17 (Temurin) and Flutter.
+4. **Build Release APKs**: builds the three apps (Waddify, Waddify Console, Waddify Employees), each as a universal APK and one per ABI, signed with the upload key.
+5. **Artifact Upload**: Uploads the APKs as a run artifact (`app-release-<short_sha>`).
+6. **Create GitHub Release**: Uses `gh release create` to publish tag `app-release-<short_sha>` on `quick-delivery-mobile` with all APKs, plus `app-release.apk`, a copy of `waddify.apk` that the in-app update uses. Requires job permission `permissions: contents: write`.
+7. **Publish Release Info to Website**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` (scoped to `logiclink`), clones `omarmaarouf18/logiclink` marketing website, updates `app-release.json` with version, live release URL, timestamp, and size in MB, then commits and pushes to `logiclink:main`.
+
+The same repository also has manual workflows for the stores: `store-testing.yml`, `store-promote.yml` and `store-ios-signing.yml` ([frontend/docs/STORE_TESTING.md](../frontend/docs/STORE_TESTING.md)).
 
 ### Consumed Secrets
-- **Primary Secrets**: `APP_ID` and `APP_PRIVATE_KEY` (GitHub App `quick-delivery-automation`).
-- **Repository Location**: Stored in `omarmaarouf18/quick-delivery-mobile` Actions secrets (and `saas-core`).
+- **Primary Secrets**: `APP_ID` and `APP_PRIVATE_KEY` (GitHub App `quick-delivery-automation`), plus the build and signing secrets in section 6.
+- **Repository Location**: Stored in `omarmaarouf18/quick-delivery-mobile` Actions secrets.
 - **Required App Installation Scope**: `Contents: Read and write` on `omarmaarouf18/logiclink`.
 
 ---
 
 ## 6. Secrets Inventory
 
-The platform uses GitHub App installation tokens generated on-the-fly via `actions/create-github-app-token@v1` using App ID and Private Key secrets across repositories:
+This table is the only secrets inventory; other documents link here. The platform uses GitHub App installation tokens generated on-the-fly via `actions/create-github-app-token@v1` using App ID and Private Key secrets across repositories:
 
 | Secret Name | Repository Stored In | Consuming Workflows | Purpose & Scopes | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `APP_ID` | `omarmaarouf18/saas-core`<br>`omarmaarouf18/quick-delivery-mobile` | All workflows (`build-and-publish`, `sync-mobile-frontend`, `build-apk`) | GitHub App ID for `quick-delivery-automation`. Used to mint short-lived installation tokens. | **Active (Primary)** |
-| `APP_PRIVATE_KEY` | `omarmaarouf18/saas-core`<br>`omarmaarouf18/quick-delivery-mobile` | All workflows (`build-and-publish`, `sync-mobile-frontend`, `build-apk`) | RSA Private Key for `quick-delivery-automation`. Used to mint short-lived installation tokens. | **Active (Primary)** |
+| `APP_ID` | `omarmaarouf18/saas-core`<br>`omarmaarouf18/quick-delivery-mobile` | `build-and-publish`, `sync-mobile-frontend`, `trigger-reviewer-console-sync`, `build-apk` | GitHub App ID for `quick-delivery-automation`. Used to mint short-lived installation tokens. | **Active (Primary)** |
+| `APP_PRIVATE_KEY` | `omarmaarouf18/saas-core`<br>`omarmaarouf18/quick-delivery-mobile` | `build-and-publish`, `sync-mobile-frontend`, `trigger-reviewer-console-sync`, `build-apk` | RSA Private Key for `quick-delivery-automation`. Used to mint short-lived installation tokens. | **Active (Primary)** |
+| `GITLAB_MIRROR_TOKEN` | `omarmaarouf18/saas-core` | `mirror-gitlab` | Pushes to the GitLab copy ([runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md)) | **Active** |
+| `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing` | Android upload key; one key for every release | **Active** |
+| `MAPS_API_KEY` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing` | Google Maps key inside the apps | **Active** |
+| `GOOGLE_SERVICES_JSON_B64` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing` | Firebase config for push | **Active** |
+| `ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_KEY_P8_B64`, `MATCH_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON` | `omarmaarouf18/quick-delivery-mobile` | `store-*` | App Store Connect, iOS signing and Google Play ([STORE_TESTING.md](../frontend/docs/STORE_TESTING.md)) | Needed for the store workflows only |
 | `DEPLOY_REPO_PAT` | `omarmaarouf18/saas-core` | None | Formerly `Contents: Read and write` on `saas-core-deploy` | **Decommissioned & Revoked** |
 | `MOBILE_REPO_PAT` | `omarmaarouf18/saas-core` | None | Formerly `Contents: Read and write`, `Workflows: Read and write` on `quick-delivery-mobile` | **Decommissioned & Revoked** |
-| `LOGICLINC_REPO_PAT` | `omarmaarouf18/quick-delivery-mobile` | None | Formerly `Contents: Read and write` on `logiclinc` | **Decommissioned & Revoked** |
+| `LOGICLINC_REPO_PAT` | `omarmaarouf18/quick-delivery-mobile` | None | Formerly `Contents: Read and write` on `logiclink` | **Decommissioned & Revoked** |
 
 ---
 
 ## 7. End-to-End Operational Lifecycle
 
-The entire 4-repository trigger and data flow operates as follows:
+The trigger and data flow across the repositories:
 
 ```text
                      [ Developer Work ]
@@ -321,20 +345,20 @@ The entire 4-repository trigger and data flow operates as follows:
            (Lint, Go Mod Build/Test/Sec, Flutter)
                              │
                              ▼
-               Pull Request / Merge to 'main'
+      `make release` (fast-forwards 'main' when both gates pass)
                              │
            ┌─────────────────┴─────────────────┐
            ▼                                   ▼
 .github/workflows/build-and-publish.yml    .github/workflows/sync-mobile-frontend.yml
-  ├─► Build 5 GHCR Docker Images             ├─► `git subtree split --prefix=frontend`
-  └─► Update `docker-compose.yml`            └─► Force-push to `quick-delivery-mobile:main`
+  ├─► Build GHCR Docker images               ├─► `git subtree split --prefix=frontend`
+  └─► Sync the deploy files                  └─► Force-push to `quick-delivery-mobile:main`
       in `saas-core-deploy`                       (using a GitHub App token)
            │                                           │
            ▼                                           ▼
-   Production VPS Host                    .github/workflows/build-apk.yml
-   `git pull` &&                          (in `quick-delivery-mobile`)
-   `docker compose up -d`                             │
-                                                      ├─► Flutter Release APK Build
+   `deploy.yml` on the VM's runner        .github/workflows/build-apk.yml
+   (pre-flight, pull, up,                 (in `quick-delivery-mobile`)
+   health check, rollback)                            │
+                                                      ├─► Three signed release APKs
                                                       ├─► `gh release create app-release-<sha>`
                                                       └─► Push `app-release.json` update
                                                           to `logiclink:main`
