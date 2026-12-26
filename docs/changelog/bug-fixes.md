@@ -4,6 +4,35 @@ This file tracks historical entries for the primary category: **Bug Fixes Change
 
 ---
 
+## Services Finish Requests in Flight Before They Stop, and Dead Notification Streams Are Noticed (QUICK-FIXES-1)
+
+- **Implementation Detail**: api-gateway, auth-service, user-service and notification-service exited as soon as a shutdown began, so a deploy could cut a request off. `handlerutil.ServeTLS` now waits up to 7 s for them, and open notification streams are broken at once so they do not hold it up. An idle stream carries a heartbeat every 30 s, announced in `X-Heartbeat-Seconds`; an app that knows it reconnects after three missed ones.
+- **Commit SHA**: ``782000f4782ab8fedec7ebb8a21ef2e96cf221ad``
+- **Verification**: per worklog (`shared/infra/handlerutil/serve_test.go`, `TestStream_IdleStreamSendsHeartbeats`, `frontend/test/core/sse_stream_test.dart`).
+- **Worklog**: [docs/worklog/QUICK-FIXES-1.md](../worklog/QUICK-FIXES-1.md)
+
+## Signing Out Empties the Notification List (NTF-SIGN-OUT)
+
+- **Implementation Detail**: The next account on the same phone could see the previous one's notifications until its own list loaded. Signing out now empties the list and drops answers still on their way.
+- **Commit SHA**: ``da41a46344cf425b0eeb56070c1f25b72b21b16e``
+- **Verification**: per worklog (`frontend/test/providers/notifications_sign_out_test.dart`).
+- **Worklog**: [docs/worklog/NTF-SIGN-OUT.md](../worklog/NTF-SIGN-OUT.md)
+
+## Hidden Services and Suspended Owners Take No New Booking (HIDDEN-SERVICE-BOOKING, OFF-MARKET-SERVICES)
+
+- **Implementation Detail**: A service hidden by moderation could still be booked by its ID, and a suspended owner's services stayed in the marketplace. Booking and the quote now answer `404 service_not_offered`, and the list and the single lookup leave them out. The list can lag a suspension by a minute. Orders booked before are not touched.
+- **Commit SHA**: ``c2482af8280e4c972f27abb372e510b4af0b8465``
+- **Related Commit SHAs**: ``497ce7bd21c0c0c3e37a31109bcd7ab05e61da70`` (suspended owners)
+- **Verification**: per worklog (`hidden_service_booking_test.go`, `off_market_service_test.go`).
+- **Worklog**: [docs/worklog/HIDDEN-SERVICE-BOOKING.md](../worklog/HIDDEN-SERVICE-BOOKING.md), [docs/worklog/OFF-MARKET-SERVICES.md](../worklog/OFF-MARKET-SERVICES.md)
+
+## The App Knows Which Documents Are Uploaded (PROFILE-DOCS, #16)
+
+- **Implementation Detail**: `GET /auth/user` now tells the user which verification documents exist, without their storage keys, so a document just uploaded no longer shows as needed. Installed apps work as they are.
+- **Commit SHA**: ``5c32961c969834b894a4b3923363d6ea9f6647de``
+- **Verification**: per worklog (`TestGetUser_ReportsUploadedDocumentsWithoutTheirKeys`).
+- **Worklog**: [docs/worklog/PROFILE-DOCS.md](../worklog/PROFILE-DOCS.md)
+
 ## A New Offer Opens by Itself on the Courier's Phone (COURIER-OFFER-REFRESH)
 
 - **Implementation Detail**: The courier shell refreshed only on `job_alert`, so an offer (`job_offer`, valid for 60 seconds) stayed hidden until the courier pressed Refresh. `frontend/lib/features/courier/courier_shell.dart` now refreshes on both types, and shows the new-offer notice only when the offer is not already on screen, so the notice no longer covers Accept and Decline.

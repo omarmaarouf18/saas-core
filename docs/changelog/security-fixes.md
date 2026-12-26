@@ -2,6 +2,13 @@
 
 This file tracks historical entries for the primary category: **Security Fixes Changelog**.
 
+## Employees No Longer Write to the Activity Log (REMOVE-EMPLOYEE-ACTION, BE-09, #15)
+
+- **Implementation Detail**: `POST /auth/employee/action` let an employee append any text to the owner's activity log, even one that looked like a system entry. The endpoint is gone and answers 404. Entries already written are kept.
+- **Commit SHA**: ``8d030fabb03a1e04f269f896b17f8ead90821ef2``
+- **Verification**: per worklog (`TestAuth_RegisterRoutes` keeps the route unregistered).
+- **Worklog**: [docs/worklog/REMOVE-EMPLOYEE-ACTION.md](../worklog/REMOVE-EMPLOYEE-ACTION.md)
+
 ## Refused Chat Tokens No Longer Lock Reviewers Out (REVIEWER-LOCKOUT)
 
 - **Implementation Detail**: chat-service tried every customer JWT as a reviewer token, and auth-service locks an address after three refusals. A token shaped like a JWT is now refused before that call, and auth-service counts failures relayed under the `chat-service` certificate per end client, outside the global ceiling. The weft port still sends no client address, so made-up tokens there can lock reviewers out of the chat, but not out of the console.

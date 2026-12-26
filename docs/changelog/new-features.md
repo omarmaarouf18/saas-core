@@ -2,6 +2,42 @@
 
 This file tracks historical entries for the primary category: **New Features Changelog**.
 
+## Console Staff Levels, Team Page, Ticket Transfer and Approval Requests (CONSOLE-LEVELS-1, CONSOLE-TEAM-1, CONSOLE-TRANSFER-1, CONSOLE-APPROVALS-1, ADR-0033, #16)
+
+- **Implementation Detail**: Every reviewer is `support`, `manager` or `admin`, and the service that owns the data enforces the level (`403 insufficient_role`); one without a level counts as `support`. Payout account details are masked, and an admin reveals them with a reason. Admins add, stop and re-level staff and renew tokens, which expire after 90 days. Managers move a ticket to a colleague. Support can ask for an action above their level, and a notification to everyone, a forced app version and giving admin access take two admins once there are two. The console pages are in `kyc-reviewer-console`, which also got a new design. Production chat follows once the current weft image is pinned.
+- **Commit SHA**: ``ca54d6624df47f12e6bd111fe20eb15729f189b0``
+- **Related Commit SHAs**: ``ab637da37e222d8772da77ae4b33b51a6503fc66`` (team), ``99cebe16d0274b520a9d321a48b9bc6ec63e6025`` (ticket transfer), ``42695754378df6e82f86bbbcc9dbdeb49de7c0f0`` (approval requests)
+- **Verification**: per worklog (level tests per route, `TestApprovals_*`, `TestAdminTransferTicket`, `make check`; `tests/e2e` was not run in these tasks).
+- **Worklog**: [docs/worklog/CONSOLE-LEVELS-1.md](../worklog/CONSOLE-LEVELS-1.md), [docs/worklog/CONSOLE-TEAM-1.md](../worklog/CONSOLE-TEAM-1.md), [docs/worklog/CONSOLE-TRANSFER-1.md](../worklog/CONSOLE-TRANSFER-1.md), [docs/worklog/CONSOLE-APPROVALS-1.md](../worklog/CONSOLE-APPROVALS-1.md)
+
+## Sign In with Google and Apple in the Customer App (SOCIAL-SIGN-IN, #12)
+
+- **Implementation Detail**: Android offers Google, iPhone offers Google and Apple. An email that already has a verified customer account is linked to it, and a new customer gives a name and phone once. Accounts without a password confirm sensitive actions by signing in with the provider again. Off until configured: the server answers 503 `social_disabled` and the app shows no buttons. Setup: `docs/DEPLOYMENT.md` Step 9.5 and `frontend/docs/SOCIAL_SIGN_IN.md`.
+- **Commit SHA**: ``e79c1ac0b5f0374e4ae8fbc6b6b0a1d4c4e29ffb``
+- **Verification**: per worklog (auth-service tests with `-race` and a fake provider; no real Google or Apple sign-in and no native build).
+- **Worklog**: [docs/worklog/SOCIAL-SIGN-IN.md](../worklog/SOCIAL-SIGN-IN.md)
+
+## The Address and the Map Pin Are One Thing (ADDR-PIN-LINK, #28)
+
+- **Implementation Detail**: Choosing an address moves the pin and moving the pin writes its address, so the price and the courier's address cannot disagree by accident. Typed text that matches neither cannot be confirmed. When the pin's address cannot be looked up, which is always so without `GOOGLE_MAPS_SERVER_KEY`, the customer types it. A modified app can still send any pair.
+- **Commit SHA**: ``c4e1e0a87bbe71e629adb9da9dafaffbf73ebf26``
+- **Verification**: per worklog (Flutter tests; no real Google data and no phone).
+- **Worklog**: [docs/worklog/ADDR-PIN-LINK.md](../worklog/ADDR-PIN-LINK.md)
+
+## Road Route on the Map with the Remaining Distance (ROUTE-LINE)
+
+- **Implementation Detail**: The customer and courier maps draw the route that the price came from and count down the distance on the phone, with no extra Google request. The points are kept for 7 days. Pin-to-address uses Geocoding v4, and search retries Arabic typed on an English keyboard.
+- **Commit SHA**: ``93715e02256d212ba345a62569dae8284f16be35``
+- **Verification**: per worklog (tests with and without a key against recorded shapes; no real Google data).
+- **Worklog**: [docs/worklog/ROUTE-LINE.md](../worklog/ROUTE-LINE.md)
+
+## Smoother Customer, Courier and Owner Apps (SMOOTH-UX)
+
+- **Implementation Detail**: Ratings, notification actions and chat messages show at once and go back with a retry when the server refuses (`frontend/lib/ui/optimistic.dart`). Orders refresh live, booking keeps its data, and a new offer vibrates. Booking, accepting, delivery and cash still wait for the server.
+- **Commit SHA**: ``6587c3fca733e1f7f0456f3a06f4996ae519b759``
+- **Verification**: per worklog (1628 Flutter tests; no phone).
+- **Worklog**: [docs/worklog/SMOOTH-UX.md](../worklog/SMOOTH-UX.md)
+
 ## Sign-In Restored on a New Android Phone, Server Part (RESTORE-SIGN-IN, #63)
 
 - **Implementation Detail**: auth-service can sign a user in with an Android restore key (WebAuthn) under `/api/v1/auth/restore-key/`. The server keeps only the public key, and whatever ends all sessions of a user also deletes the user's keys. The feature is off, and answers 503, until `RESTORE_KEY_RP_ID` and `RESTORE_KEY_ORIGINS` are set. The app part is not built.
