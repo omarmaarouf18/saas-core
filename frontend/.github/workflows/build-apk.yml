@@ -21,8 +21,11 @@ jobs:
       - name: Require Maps API key
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          ALLOW_BUILD_WITHOUT_MAPS: ${{ vars.ALLOW_BUILD_WITHOUT_MAPS }}
         run: |
-          if [ -z "${MAPS_API_KEY:-}" ]; then
+          if [ -z "${MAPS_API_KEY:-}" ] && [ "$ALLOW_BUILD_WITHOUT_MAPS" = true ]; then
+            echo '::warning::this build has no map: MAPS_API_KEY is not set and ALLOW_BUILD_WITHOUT_MAPS is true'
+          elif [ -z "${MAPS_API_KEY:-}" ]; then
             echo '::error::MAPS_API_KEY secret is not set; release builds would show "Map unavailable"'
             exit 1
           fi

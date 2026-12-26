@@ -122,6 +122,7 @@ workflows run).
 | `APP_ID`, `APP_PRIVATE_KEY` | secret | existing GitHub App (also mints the match repo token) |
 | `GOOGLE_SERVICES_JSON_B64` | secret | existing; Android push config |
 | `MAPS_API_KEY` | secret | **required for all release & store builds** (`build-apk.yml`, `store-testing.yml`); client Google Maps SDK key (ADR-0032) |
+| `ALLOW_BUILD_WITHOUT_MAPS` | variable | `true` lets a release build through without `MAPS_API_KEY`, with a warning; the apps then show "Map unavailable". For test releases only: delete it once the key is set |
 | `APPLE_TEAM_ID` | variable | 10-character Team ID |
 | `MATCH_REPOSITORY` | variable | match repo name, e.g. `waddify-ios-certificates` |
 | `TESTFLIGHT_EXTERNAL_GROUPS` | variable | e.g. `Closed testers` (comma list) |

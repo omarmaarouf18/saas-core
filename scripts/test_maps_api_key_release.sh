@@ -107,6 +107,29 @@ check "Fastfile checks MAPS_API_KEY via user_error! \"is not set\" guard" $? "mi
 grep -qE 'xcargs:.*MAPS_API_KEY=' "$FASTFILE"
 check "Fastfile iOS build_app passes MAPS_API_KEY native build setting via xcargs" $? "missing xcargs MAPS_API_KEY in $FASTFILE"
 
+# 4. The guard steps themselves: closed by default, open only for the exact opt-in.
+guard_run() { # guard_run <workflow> <key> <opt-in> -> exit codes of its guard steps
+	python3 - "$1" <<'PY' | MAPS_API_KEY="$2" ALLOW_BUILD_WITHOUT_MAPS="$3" bash >/dev/null 2>&1
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+steps = re.findall(r"- name: Require Maps API key\n.*?run: \|\n(.*?)\n\n", text, re.S)
+assert steps
+for s in steps:
+    print("(\n" + s + "\n) || exit 1")
+PY
+}
+for wf in "$APK_WF" "$STORE_WF"; do
+	name="$(basename "$wf")"
+	guard_run "$wf" "" "" && r=1 || r=0
+	check "$name stops without a key" $r "guard let an empty key through"
+	guard_run "$wf" "" "yes" && r=1 || r=0
+	check "$name accepts only the exact opt-in 'true'" $r "guard accepted 'yes'"
+	guard_run "$wf" "" "true"
+	check "$name builds without a map when opted in" $? "guard refused the opt-in"
+	guard_run "$wf" "k" ""
+	check "$name builds with a key" $? "guard refused a key"
+done
+
 if [ "$fails" -ne 0 ]; then
 	printf '%d check(s) failed\n' "$fails"
 	exit 1
