@@ -5124,9 +5124,13 @@
   "@geoFindingAddress": {
     "description": "ADDR-GEO: small non-blocking loading hint while reverse-geocoding the map pin."
   },
-  "geoFallbackManual": "Address suggestions unavailable — you can type it manually.",
+  "geoFallbackManual": "Address suggestions aren't available now. Make sure the pin is on the place.",
   "@geoFallbackManual": {
     "description": "ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited."
+  },
+  "geoPickOrMove": "Choose the address from the list, or set its place on the map",
+  "@geoPickOrMove": {
+    "description": "ADDR-PIN-LINK: the typed address is not the pin's address, so it cannot be confirmed or saved yet."
   },
   "tripDistanceDuration": "{km} km · {minutes} min",
   "@tripDistanceDuration": {

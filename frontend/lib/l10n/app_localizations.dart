@@ -6971,8 +6971,14 @@ abstract class AppLocalizations {
   /// ADDR-GEO: non-blocking fallback note when geo autocomplete/details is unavailable or rate-limited.
   ///
   /// In en, this message translates to:
-  /// **'Address suggestions unavailable — you can type it manually.'**
+  /// **'Address suggestions aren\'t available now. Make sure the pin is on the place.'**
   String get geoFallbackManual;
+
+  /// ADDR-PIN-LINK: the typed address is not the pin's address, so it cannot be confirmed or saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the address from the list, or set its place on the map'**
+  String get geoPickOrMove;
 
   /// ROAD-DISTANCE: road distance and duration display, e.g. 12.4 km · 25 min.
   ///
