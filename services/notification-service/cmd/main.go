@@ -107,7 +107,7 @@ func main() {
 	} else {
 		notifStore = mongoStore
 		defer func() {
-			closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			closeCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			_ = mongoStore.Close(closeCtx)
 		}()
@@ -162,27 +162,16 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	// Graceful shutdown.
-	go func() {
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		<-sigCh
-		log.Println("[NOTIF] Shutting down...")
-
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("[ERROR] server shutdown error: %v", err)
-		}
-		sseHub.Close()
-	}()
+	server.Handler = handlerutil.BreakOnShutdown(server, "/notifications/stream", server.Handler)
 
 	log.Printf("Notification Service listening on %s (HTTPS/SSE)", addr)
 	log.Printf("Endpoints: GET /notifications/stream, POST /notifications/send, POST /notifications/broadcast/job-alert")
-	if err := server.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := handlerutil.ServeTLS(stopCtx, server); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
+	sseHub.Close()
 }
 
 // newFCMClient builds the FCM client and, when a service-account key is

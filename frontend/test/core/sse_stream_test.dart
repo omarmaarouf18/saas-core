@@ -41,8 +41,10 @@ class _Server {
   String get url => 'http://127.0.0.1:${_server.port}/';
 }
 
-Future<void> _open(Socket s, String body, {bool end = false}) async {
+Future<void> _open(Socket s, String body,
+    {bool end = false, int? heartbeat}) async {
   s.write('HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n'
+      '${heartbeat == null ? '' : 'X-Heartbeat-Seconds: $heartbeat\r\n'}'
       'Transfer-Encoding: chunked\r\n\r\n'
       '${body.length.toRadixString(16)}\r\n$body\r\n${end ? '0\r\n\r\n' : ''}');
   await s.flush();
@@ -64,8 +66,8 @@ Stream<SSEModel> _stream(_Server server, Map<String, String> header) =>
       maxRetry: const Duration(milliseconds: 40),
     );
 
-Future<void> _until(bool Function() condition) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
+Future<void> _until(bool Function() condition, {int seconds = 5}) async {
+  final deadline = DateTime.now().add(Duration(seconds: seconds));
   while (!condition() && DateTime.now().isBefore(deadline)) {
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
@@ -103,6 +105,28 @@ void main() {
       expect(server.lastEventIds, [null, '100', '100', '100']);
     });
   }
+
+  test('reconnects when the heartbeats stop', () async {
+    final watch = Stopwatch()..start();
+    final server = await _Server.start([
+      (s) async {
+        await _open(s, _connected, heartbeat: 1);
+        // Heartbeats keep it open past the limit of 3 s, then it goes silent.
+        for (var i = 0; i < 2; i++) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+          s.write('c\r\n: heartbeat\n\r\n');
+        }
+      },
+      _keepOpen,
+    ]);
+    final events = <SSEModel>[];
+    final sub = _stream(server, {}).listen(events.add);
+    addTearDown(sub.cancel);
+
+    await _until(() => events.length == 2, seconds: 10);
+    expect(watch.elapsed, greaterThan(const Duration(seconds: 4)));
+    expect(server.lastEventIds, hasLength(2));
+  });
 
   for (final status in ['401 Unauthorized', '403 Forbidden']) {
     test('$status ends the stream with the status', () async {
