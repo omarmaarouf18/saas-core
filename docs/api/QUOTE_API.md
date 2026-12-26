@@ -67,5 +67,6 @@ This document specifies the pre-booking trip quote endpoint exposed by `user-ser
 | `400` | `invalid_coordinates` | Missing destination or coordinates outside `[-90, 90]` / `[-180, 180]` |
 | `401` | `unauthorized` / `invalid_token` | Missing, invalid, expired, or non-customer JWT |
 | `402` | `service_unavailable` | Closed tenant (ADR-0024), identical to `POST /users/jobs/track` |
+| `404` | `service_not_offered` | Service hidden by a reviewer, identical to `POST /users/jobs/track` |
 | `405` | `method not allowed` | Non-POST method |
 | `429` | `rate_limited` | Per-user 20 req/min quote limit exceeded |

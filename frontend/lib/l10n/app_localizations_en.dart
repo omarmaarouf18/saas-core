@@ -3796,6 +3796,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ordering is unavailable right now. Try again in a bit.';
 
   @override
+  String get bookErrNotOffered =>
+      'This service isn\'t available right now. Choose another one.';
+
+  @override
   String get bookErrNoCourier =>
       'No courier is available nearby right now. Try again soon.';
 
