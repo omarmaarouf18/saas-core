@@ -30,7 +30,8 @@ CPUSchedulingPolicy=idle
 # well under 20 MB; the cap makes a pathology loud (journal: oom-kill).
 MemoryHigh=48M
 MemoryMax=64M
-TimeoutStartSec=2min
+# Longest run: a 60 s container recheck, two certificates and two pings.
+TimeoutStartSec=4min
 UMask=0077
 PrivateTmp=yes
 # The script reads the ping+env files from /etc and writes its state under
