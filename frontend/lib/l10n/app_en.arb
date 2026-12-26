@@ -24,7 +24,6 @@
   "enumTxnDeposit": "Deposit",
   "enumTxnEscrowLock": "Escrow lock",
   "enumTxnEscrowRelease": "Escrow release",
-  "enumTxnPlatformFee": "Platform fee",
   "enumTxnPayout": "Payout",
   "enumTxnPayoutRefund": "Payout refund",
   "enumTxnRefund": "Refund",
@@ -4234,10 +4233,6 @@
   },
   "ownPlanFeatureTracking": "Live courier location on your orders",
   "@ownPlanFeatureTracking": {
-    "description": "FE-OWNER-2b read-only wallet and plan pages."
-  },
-  "ownPlanFeatureNoCommission": "No commission on your orders",
-  "@ownPlanFeatureNoCommission": {
     "description": "FE-OWNER-2b read-only wallet and plan pages."
   },
   "ownPlanChangeTitle": "Changing your plan",

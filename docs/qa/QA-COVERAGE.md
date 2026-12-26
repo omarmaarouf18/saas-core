@@ -573,7 +573,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 | 65 | `user-service` | `POST` | `/users/wallet/payout/request`| `contract_user_test.go`| Insufficient funds rejection, payout lock creation (200) | ✅ PASS |
 | 66 | `user-service` | `GET` | `/users/wallet/payout/requests`| `contract_user_test.go`| Payout requests list, status filtering (200) | ✅ PASS |
 | 67 | `user-service` | `GET` | `/users/ledger` | `contract_user_test.go` | Double-entry ledger audit trail query (200) | ✅ PASS |
-| 68 | `user-service` | `GET` | `/users/platform/config` | `contract_user_test.go` | Base rates, commission fee config retrieval (200) | ✅ PASS |
+| 68 | `user-service` | `GET` | `/users/platform/config` | `contract_user_test.go` | Client config with the digital payments flag (200) | ✅ PASS |
 | 69 | `user-service` | `POST` | `/users/subscription` | `contract_user_test.go` | Paid-tier plan upgrade, billing cycle update (200) | ✅ PASS |
 | 70 | `user-service` | `GET` | `/users/subscription/internal`| `contract_user_test.go`| Inter-service tier validation (200 OK vs 402 Required) | ✅ PASS |
 | 71 | `user-service` | `POST` | `/users/jobs/rate` | `contract_user_test.go` | Double-blind rating submission, duplicate check (201) | ✅ PASS |

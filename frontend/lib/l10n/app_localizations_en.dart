@@ -82,9 +82,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enumTxnEscrowRelease => 'Escrow release';
 
   @override
-  String get enumTxnPlatformFee => 'Platform fee';
-
-  @override
   String get enumTxnPayout => 'Payout';
 
   @override
@@ -3280,9 +3277,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ownPlanFeatureTracking => 'Live courier location on your orders';
-
-  @override
-  String get ownPlanFeatureNoCommission => 'No commission on your orders';
 
   @override
   String get ownPlanChangeTitle => 'Changing your plan';

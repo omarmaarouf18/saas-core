@@ -242,12 +242,6 @@ abstract class AppLocalizations {
   /// **'Escrow release'**
   String get enumTxnEscrowRelease;
 
-  /// No description provided for @enumTxnPlatformFee.
-  ///
-  /// In en, this message translates to:
-  /// **'Platform fee'**
-  String get enumTxnPlatformFee;
-
   /// No description provided for @enumTxnPayout.
   ///
   /// In en, this message translates to:
@@ -5851,12 +5845,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Live courier location on your orders'**
   String get ownPlanFeatureTracking;
-
-  /// FE-OWNER-2b read-only wallet and plan pages.
-  ///
-  /// In en, this message translates to:
-  /// **'No commission on your orders'**
-  String get ownPlanFeatureNoCommission;
 
   /// FE-OWNER-2b read-only wallet and plan pages.
   ///

@@ -208,7 +208,7 @@ func (u *UserService) ResolveReconciliation(w http.ResponseWriter, r *http.Reque
 				completedViaMoney = true
 			}
 		} else if amount > 0 {
-			if err := u.store.ReleaseEscrowWithSplit(ctx, job.OwnerID, job.ID, amount, releaseEntry); err != nil {
+			if err := u.store.ReleaseEscrow(ctx, job.OwnerID, job.ID, amount, releaseEntry); err != nil {
 				handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "escrow release failed", err)
 				return
 			}

@@ -347,7 +347,7 @@ All HTTP endpoints registered across the services are listed below, cross-refere
 | **`POST /users/jobs/respond-price`** | `user-service` | Customer or Employee JWT | RespondPrice accepts or declines a price proposal for a transport job. | Updates jobs agreed_price, status (active or cancelled), and cancellation_reason. |
 | **`POST /users/jobs/track`** | `user-service` | Owner/Employee JWT (legacy tracking) OR Customer JWT + service_id (owner resolved server-side; supports optional employee pre-assignment) | Books job with coordinate validation. Accepts user_id (legacy) or user_token (preferred), owner_id (legacy) or owner_token (preferred), and employee_id (legacy) or employee_token (preferred). | Downstream: calls `auth-service/auth/user`. Writes `jobs`. |
 | **`GET /users/ledger`** | `user-service` | Owner JWT | Lists financial ledger records. Accepts tenant_id (legacy) or tenant_token (preferred). | Reads `ledger` collection. |
-| **`GET /users/platform/config`** | `user-service` | Public | Fetches global fees configuration. | Reads `platform_config` collection. |
+| **`GET /users/platform/config`** | `user-service` | Public | Returns the client configuration (`digital_payments_enabled`). | None (server configuration). |
 | **`GET /users/ratings`** | `user-service` | Owner, Employee, User, or Customer JWT | Returns ratings count and average. Accepts user_id (legacy) or user_token (preferred). | Reads `ratings` collection. |
 | **`GET /users/services`** | `user-service` | Public | Spatial search on services directory. | Reads `services` collection. |
 | **`PATCH /users/services`** | `user-service` | Owner JWT (KYC Approved) | Updates an existing service listing (photo, address, working hours, coverage radius, prices, category). | Downstream: calls `auth-service/auth/user`. Updates `services` collection. |
@@ -470,7 +470,7 @@ Below are the step-by-step transaction lifecycles for each user role on the plat
    * *Validation*: `user-service` verifies the Owner's subscription tier is active and enforces a **2-second throttling minimum** between requests.
    * *Action*: Coordinates are saved to MongoDB and broadcasted via `POST /chat/internal/broadcast-location` (mTLS) to the `chat-service` WebSocket hub.
 4. **Job Completion**: The Owner or Employee triggers `POST /users/jobs/complete` confirming cash collection.
-   * *Zero Commission (ADR-0017)*: Platform fee is 0% (zero-commission subscription-only revenue model). Settles escrow/COD and records journal entries to `ledger` and `wallets`.
+   * *Settlement (ADR-0017)*: The whole amount belongs to the owner. Settles escrow/COD and records journal entries to `ledger` and `wallets`.
 5. **Rating**: Customer triggers `POST /users/jobs/rate`. Checks that job status is `"completed"` and limits users to **one rating per job** (enforced by a compound unique index in MongoDB).
 
 ### 3. Customer Service Flow (User & Support Agent)
