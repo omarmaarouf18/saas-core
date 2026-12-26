@@ -167,3 +167,24 @@ func TestVerifyToken_SendsNoConsoleIP(t *testing.T) {
 		t.Errorf("empty token: err = %v, want ErrUnauthorized", err)
 	}
 }
+
+func TestFindStaff(t *testing.T) {
+	auth := newFakeAuth(t, http.StatusOK, `{"staff":[{"id":"sara","name":"Sara","role":"owner"}]}`)
+	got, err := auth.verifier().FindStaff(reviewerRequest(), "sara")
+	if err != nil || *got != (Identity{ID: "sara", Name: "Sara", Role: RoleSupport}) {
+		t.Fatalf("FindStaff = %+v, %v", got, err)
+	}
+	if auth.path != "/admin/staff" || auth.got.Get(ReviewerTokenHeader) != "rev-tok" {
+		t.Errorf("asked %s as %q", auth.path, auth.got.Get(ReviewerTokenHeader))
+	}
+	for _, id := range []string{"", "ali"} {
+		if _, err := auth.verifier().FindStaff(reviewerRequest(), id); !errors.Is(err, ErrNoSuchStaff) {
+			t.Errorf("FindStaff(%q): %v, want ErrNoSuchStaff", id, err)
+		}
+	}
+	for _, down := range []*fakeAuth{newFakeAuth(t, http.StatusForbidden, `{}`), newFakeAuth(t, http.StatusOK, `not json`)} {
+		if _, err := down.verifier().FindStaff(reviewerRequest(), "sara"); !errors.Is(err, ErrUnavailable) {
+			t.Errorf("FindStaff: %v, want ErrUnavailable", err)
+		}
+	}
+}

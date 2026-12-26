@@ -22,7 +22,7 @@ A reviewer is `support`, `manager` or `admin`. Each level can do everything the 
 
 | Area | Support | Manager adds | Admin adds |
 | :--- | :--- | :--- | :--- |
-| Tickets | list, accept, reply, resolve their own | resolve any | |
+| Tickets | list, accept, reply, resolve their own | resolve any, transfer to a colleague | |
 | Jobs | search and detail, phones masked until a reason is written | phones shown directly | |
 | Cancel a job | only before a courier takes it | any open job | |
 | Accounts | directory | suspend, reactivate | |
@@ -65,7 +65,7 @@ A reviewer token works for 90 days, then an admin renews it. A token from before
 
 ## Follow-up
 
-Ticket transfer, approval requests from support to management, and a second admin's approval for a broadcast to everyone, a forced app version and a promotion to admin.
+Approval requests from support to management, and a second admin's approval for a broadcast to everyone, a forced app version and a promotion to admin.
 
 ## Alternatives Considered
 

@@ -63,6 +63,8 @@ var (
 		"/admin/tickets/accept":               {"/chat/admin/tickets/accept"},
 		"/chat/admin/tickets/resolve":         {"/admin/tickets/resolve"},
 		"/admin/tickets/resolve":              {"/chat/admin/tickets/resolve"},
+		"/chat/admin/tickets/transfer":        {"/admin/tickets/transfer"},
+		"/admin/tickets/transfer":             {"/chat/admin/tickets/transfer"},
 		"/users/admin/reconciliation/queue":   {"/admin/reconciliation/queue"},
 		"/admin/reconciliation/queue":         {"/users/admin/reconciliation/queue"},
 		"/users/admin/reconciliation/resolve": {"/admin/reconciliation/resolve"},

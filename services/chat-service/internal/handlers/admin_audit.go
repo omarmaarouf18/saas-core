@@ -20,8 +20,9 @@ import (
 // "<resource>.<verb>", lower snake case. The full list is in
 // docs/api/ADMIN_API.md section 10 (ADMIN-API-FIX).
 const (
-	auditTicketAccept  = "ticket.accept"
-	auditTicketResolve = "ticket.resolve"
+	auditTicketAccept   = "ticket.accept"
+	auditTicketResolve  = "ticket.resolve"
+	auditTicketTransfer = "ticket.transfer"
 )
 
 // adminAuditMaxLimit caps how many records one /internal/admin-audit call

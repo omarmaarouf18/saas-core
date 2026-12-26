@@ -628,6 +628,21 @@ Resolves a complaint ticket with resolution notes and closes the chat thread.
 
 ---
 
+### `POST /admin/tickets/transfer`
+Gives an open ticket, accepted or not, to a staff member. The caller may choose themselves.
+
+- **Service**: `chat-service`
+- **Path**: `/admin/tickets/transfer` or `/chat/admin/tickets/transfer`
+- **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
+- **Request Body**: `ticket_id`, `assignee_id` (from `GET /admin/staff`), `reason` (1-1000 characters).
+- **Response `200 OK`**: `{"message", "ticket", "assignee": {"id", "name", "role"}, "customer_notified"}`.
+- **Errors** (`{"error": code, "code": code, "message": "..."}`): `400 invalid_ticket`, `invalid_reason`, `invalid_assignee`; `404 not_found`; `409 already_resolved`, `same_assignee`; `503` when auth-service cannot confirm the assignee.
+- The customer gets a system message in the ticket chat and the same notification as for an accepted ticket. The reason is only in the audit log.
+- The previous assignee's open chats are closed; reconnecting to this ticket is refused.
+- **Audit**: `admin_audit` `ticket.transfer` and `ShipSecurityEvent` `ADMIN_TICKET_TRANSFERRED`.
+
+---
+
 ### 8.1 Ticket Context Hygiene
 Ticket creation validates `context_id` against strict format requirements:
 - Allowed: empty string, or alphanumeric characters, hyphens, and underscores up to 64 characters (e.g. `order-1234`, `job_98712`).
@@ -755,6 +770,7 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `reconciliation.resolve` | user-service | `POST /admin/reconciliation/resolve` |
 | `ticket.accept` | chat-service | `POST /admin/tickets/accept` |
 | `ticket.resolve` | chat-service | `POST /admin/tickets/resolve` |
+| `ticket.transfer` | chat-service | `POST /admin/tickets/transfer` |
 | `notification.send` | notification-service | `POST /admin/notifications/send` (real and test sends; dry runs write nothing) |
 | `version.update` | api-gateway | `PUT`/`POST /admin/version` |
 | `kyc.review` | auth-service | `POST /auth/kyb-kye/review` |
@@ -1065,6 +1081,9 @@ Admins add console staff, change their level, stop them and renew their tokens (
 - **One admin always remains**: admins cannot stop themselves or change their own level (`409 own_account`), and a change that would still leave no working admin is undone (`409 last_admin`).
 - A level change, a stop and a renewal also close the member's open chats.
 - **Errors** are `{"error": code, "code": code, "message": "..."}`.
+
+### `GET /admin/staff`
+`{"staff": [{"id", "name", "role"}]}`: the staff who can sign in now, ordered by id, for choosing who a ticket goes to. **Permissions**: level manager. chat-service calls it with the manager's token and may present its certificate instead of `X-Internal-Token`.
 
 ### `GET /admin/team`
 `{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired` or `stopped`) and, when known, `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.

@@ -252,6 +252,8 @@ func (c *Chat) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/tickets/accept", c.AdminAcceptTicket)
 	mux.HandleFunc("/chat/admin/tickets/resolve", c.AdminResolveTicket)
 	mux.HandleFunc("/admin/tickets/resolve", c.AdminResolveTicket)
+	mux.HandleFunc("/chat/admin/tickets/transfer", c.AdminTransferTicket)
+	mux.HandleFunc("/admin/tickets/transfer", c.AdminTransferTicket)
 	mux.HandleFunc("/chat/tickets/{id}/attachment", c.UploadTicketAttachment)
 	mux.HandleFunc("/tickets/{id}/attachment", c.UploadTicketAttachment)
 	mux.HandleFunc("/chat/tickets/attachment", c.UploadTicketAttachment)

@@ -303,6 +303,11 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Returns merged, paginated audit logs with actor, action, target, and date filtering (ADR-0023).",
 		Targets:     "Reads `audit_log` collection.",
 	},
+	"GET /admin/staff": {
+		Permissions: "Reviewer Token (level: manager) & (`X-Internal-Token` or the chat-service certificate)",
+		Function:    "Lists the console staff who can sign in now with id, name and level, to choose who a ticket goes to.",
+		Targets:     "Reads `reviewers` collection.",
+	},
 	"GET /admin/team": {
 		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
 		Function:    "Lists the console staff with their level, access and token expiry, never their tokens (ADR-0033).",
@@ -399,6 +404,16 @@ var KnownEndpoints = map[string]struct {
 		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
 		Function:    "Resolves support ticket globally with mandatory resolution note (ADR-0023).",
 		Targets:     "CAS updates `complaint_tickets` and releases assigned agent.",
+	},
+	"POST /chat/admin/tickets/transfer": {
+		Permissions: "Reviewer Token (level: manager) & `X-Internal-Token`",
+		Function:    "Gives an open ticket to an active staff member. Takes a reason.",
+		Targets:     "CAS updates `complaint_tickets`, writes `admin_audit`, publishes to `account:events`, notifies the customer.",
+	},
+	"POST /admin/tickets/transfer": {
+		Permissions: "Reviewer Token (level: manager) & `X-Internal-Token`",
+		Function:    "Gives an open ticket to an active staff member. Takes a reason.",
+		Targets:     "CAS updates `complaint_tickets`, writes `admin_audit`, publishes to `account:events`, notifies the customer.",
 	},
 	"POST /chat/tickets/{id}/attachment": {
 		Permissions: "Ticket Participant JWT OR Reviewer Token",

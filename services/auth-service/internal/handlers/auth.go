@@ -234,6 +234,7 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/internal/device-token/unregister", a.UnregisterStaleDeviceToken)
 	mux.HandleFunc("/auth/admin/audit", a.AdminGetAuditLogs)
 	mux.HandleFunc("/admin/audit", a.AdminGetAuditLogs)
+	mux.HandleFunc("GET /admin/staff", a.AdminListStaff)
 	mux.HandleFunc("GET /admin/team", a.AdminListTeam)
 	mux.HandleFunc("POST /admin/team", a.AdminAddTeamMember)
 	mux.HandleFunc("POST /admin/team/{id}/role", a.AdminSetTeamRole)
@@ -2896,9 +2897,9 @@ func (a *Auth) requireReviewer(w http.ResponseWriter, r *http.Request, minimum r
 
 // authenticateReviewerFrom is authenticateReviewer where, besides the
 // X-Internal-Token, a verified mTLS certificate named in certCallers counts
-// as the internal network context. Only GET /auth/reviewer/verify passes a
-// name (the weft chat service, which holds no internal token), so the
-// reviewer write endpoints still require the token.
+// as the internal network context. Only GET /auth/reviewer/verify and
+// GET /admin/staff pass a name (the weft chat service, which holds no internal
+// token), so the reviewer write endpoints still require the token.
 //
 // Such a caller relays tokens from public routes, where anyone can send
 // made-up ones. Its failures are therefore counted per end client, apart from
