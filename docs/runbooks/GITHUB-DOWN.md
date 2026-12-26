@@ -17,6 +17,9 @@ the VM reads from GitLab with a token that can only pull images.
 
 ## Automatic takeover
 
+Whoever can merge into `main` on GitLab can deploy to production this way, without
+access to the VM. Keep that right to the owner; others open merge requests.
+
 `scripts/continuity/updater.sh` runs on the VM every five minutes. When GitLab has
 tested and built a release and the VM is still not running it ten minutes later,
 the VM deploys it from GitLab. It does not matter what is stuck on GitHub: the
@@ -69,7 +72,9 @@ new `weft-saas-chat` or console image still comes from GHCR.
    from there when GHCR is down.
 3. GitLab, project `saas-core`: *Build > Pipelines > New pipeline* on
    `logic-exploitation`, once, to see it pass before it is needed. After that it
-   runs on every push to `main`. The Free plan has 400 minutes a month
+   runs on every push to `main`, after 20 minutes and only if GitHub has not
+   deployed the commit by then. A full run takes about 35 minutes of the 400 a
+   month in the Free plan
    (*Settings > Usage quotas* of the group); when they are used up, GitLab builds
    nothing and only `deploy-direct.sh` is left.
 4. Laptop: add its SSH key to GitLab (*Preferences > SSH Keys*), then run
@@ -119,8 +124,10 @@ Run from the laptop, in the main worktree.
    make release                    # GitHub is unreachable
    RELEASE_GITLAB=1 make release   # GitHub works, but its Actions are stuck
    ```
-   It ends with an error on purpose, because nothing is deployed yet. The VM
-   deploys it ten minutes after the pipeline passes; stop here if it does. If the
+   It ends with an error on purpose, because nothing is deployed yet. The
+   pipeline starts after 20 minutes; *Build > Pipelines > New pipeline* on `main`
+   starts one at once. The VM deploys the release about ten minutes after a
+   pipeline passes; stop here if it does. If the
    release already reached GitHub and only its build is stuck, skip this step:
    GitLab has the commit too.
 2. See what would change. This builds and changes nothing:
@@ -163,7 +170,15 @@ with `--images`. The first deploy generates the mTLS certificates.
 
 ## When GitHub is back
 
-`make push`, then `make release` for the same commit. That puts GitHub's `main`
+If a team merged into GitLab's `main` meanwhile, bring those commits over first,
+because the VM refuses a release that does not contain what is running:
+
+```bash
+git fetch git@gitlab.com:omarmaarouf-group/saas-core.git main
+git merge FETCH_HEAD    # on logic-exploitation
+```
+
+Then `make push` and `make release`. That puts GitHub's `main`
 and `saas-core-deploy` back in line with production.
 
 A self-hosted runner that has been offline for more than 14 days is

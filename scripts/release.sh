@@ -325,7 +325,7 @@ if [ "$GITHUB_OK" -eq 0 ]; then
 		echo
 		echo "NOT DEPLOYED YET: GitHub's main did not get ${SHORT_SHA}."
 		if [ "$GITLAB_OK" -eq 1 ]; then
-			echo "  GitLab has it. The VM deploys it about 10 minutes after its pipeline passes."
+			echo "  GitLab has it. The VM deploys it about 10 minutes after its pipeline passes (it starts in 20 minutes, or at once by hand)."
 			echo "  To deploy sooner, after the pipeline: scripts/continuity/deploy-direct.sh --gitlab"
 			echo "  When GitHub works again, run 'make push' and 'make release'."
 		else

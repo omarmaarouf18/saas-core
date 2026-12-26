@@ -4,7 +4,10 @@
 # --gitlab takes the images from here. Runbook: docs/runbooks/GITHUB-DOWN.md.
 #
 # Runs on main (every release) or when started on purpose (New pipeline, or API),
-# not on every push: the Free plan has a monthly minutes quota.
+# not on every push: the Free plan has 400 minutes a month and a full run takes
+# about 35. After a push to main it waits 20 minutes, and if GitHub has deployed
+# the commit by then, the jobs end at once. To skip the wait, start a pipeline on
+# main by hand.
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "web"
@@ -24,12 +27,23 @@ variables:
   DOCKER_TLS_CERTDIR: "/certs"
   GIT_DEPTH: "0"
 
-gate:
+.tests:
   stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+      when: delayed
+      start_in: 20 minutes
+    - when: on_success
+  artifacts:
+    paths: [ci-passed/]
+    expire_in: 1 day
+
+gate:
+  extends: .tests
   script: bash scripts/continuity/gitlab-ci.sh gate
 
 e2e:
-  stage: test
+  extends: .tests
   script: bash scripts/continuity/gitlab-ci.sh e2e
 
 publish:

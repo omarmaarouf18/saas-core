@@ -213,6 +213,40 @@ echo "$c" >"$tmp/live"
 guard "$sync $a" "$a"
 check "deploy.yml ignores the record once GitHub deployed again" $?
 
+# --- gitlab-ci.sh: no minutes for a commit that GitHub deployed ----------------
+ci="$tmp/ci" && mkdir -p "$ci/bin" "$ci/work"
+cat >"$ci/bin/wget" <<'EOF'
+#!/bin/bash
+[ -e "$CI_ANSWER" ] && cat "$CI_ANSWER"
+EOF
+cat >"$ci/bin/docker" <<'EOF'
+#!/bin/bash
+echo "docker $*" >>"$CI_LOG"
+EOF
+chmod +x "$ci/bin/"*
+gitlab_job() { # gitlab_job <job> <pipeline source>
+	: >"$ci/log"
+	(cd "$ci/work" && git init -q . 2>/dev/null
+		CI_ANSWER="$ci/answer" CI_LOG="$ci/log" PATH="$ci/bin:$PATH" CI_PIPELINE_SOURCE="$2" CI_COMMIT_SHA="$sha" \
+			CI_COMMIT_BRANCH=work CI_REGISTRY=r CI_REGISTRY_USER=u CI_REGISTRY_PASSWORD=p CI_REGISTRY_IMAGE=r/i \
+			bash "$DIR/gitlab-ci.sh" "$1") >/dev/null 2>&1
+}
+mkdir -p "$ci/work/infrastructure/deploy"
+echo 'image: x/saas-core-api-gateway:IMAGE_TAG' >"$ci/work/infrastructure/deploy/docker-compose.prod.yml"
+echo "\"message\": \"deploy: sync full structure and update image tags to commit $sha\"" >"$ci/answer"
+gitlab_job e2e push && [ ! -s "$ci/log" ] && [ ! -e "$ci/work/ci-passed" ]
+check "a release that GitHub deployed is not tested again" $?
+gitlab_job publish push && [ ! -s "$ci/log" ]
+check "and not published" $?
+gitlab_job e2e web && [ -s "$ci/log" ] && [ -e "$ci/work/ci-passed/e2e" ]
+check "a pipeline started by hand always tests" $?
+rm -rf "$ci/work/ci-passed" "$ci/answer"
+gitlab_job e2e push && [ -s "$ci/log" ] && gitlab_job publish push && [ ! -s "$ci/log" ]
+check "without an answer from GitHub it tests; one passed job does not publish" $?
+mkdir -p "$ci/work/ci-passed" && echo "$sha" | tee "$ci/work/ci-passed/gate" >"$ci/work/ci-passed/e2e"
+gitlab_job publish push && grep -q 'push -q r/i/api-gateway' "$ci/log"
+check "after both jobs passed it publishes" $?
+
 # --- push-gitlab.sh, with local repositories as GitHub and GitLab -------------
 mkdir "$tmp/hub" "$tmp/lab"
 git init -q -b main "$tmp/hub/r.git"
