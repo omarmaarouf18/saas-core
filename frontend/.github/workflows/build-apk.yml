@@ -96,6 +96,8 @@ jobs:
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          # Google sign-in in the customer app; off while empty (docs/SOCIAL_SIGN_IN.md).
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
         run: |
           set -euo pipefail
           OUT=build/app/outputs/flutter-apk
@@ -107,6 +109,7 @@ jobs:
               --dart-define=APP_CLIENT="$CLIENT"
               --dart-define=API_BASE_URL="${API_BASE_URL}"
               --dart-define=MAPS_API_KEY="${MAPS_API_KEY}"
+              --dart-define=GOOGLE_SERVER_CLIENT_ID="${GOOGLE_SERVER_CLIENT_ID}"
               --dart-define=APP_VERSION="${{ steps.vars.outputs.full_version }}")
             flutter build apk --release "${DEFINES[@]}"
             cp "$OUT/app-$CLIENT-release.apk" "dist/${NAME[$CLIENT]}.apk"

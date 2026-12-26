@@ -5299,6 +5299,120 @@
       }
     }
   },
+  "authOr": "or",
+  "@authOr": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialContinueWith": "Continue with {provider}",
+  "@socialContinueWith": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialFailed": "We couldn't open {provider} sign-in. Try again.",
+  "@socialFailed": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialDisabled": "This way of signing in isn't available right now. Use your email and password.",
+  "@socialDisabled": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialTokenInvalid": "We couldn't confirm this sign-in. Try again.",
+  "@socialTokenInvalid": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialEmailMissing": "This account has no confirmed email. Create an account with your email instead.",
+  "@socialEmailMissing": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialCustomersOnly": "This account signs in with its email and password.",
+  "@socialCustomersOnly": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialTicketInvalid": "That took too long. Go back and sign in again.",
+  "@socialTicketInvalid": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialNotLinked": "That's not the account you sign in with. Choose the right one and try again.",
+  "@socialNotLinked": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupTitle": "One last step",
+  "@socialSignupTitle": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupBody": "Enter your name and phone so the courier can reach you.",
+  "@socialSignupBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupPrivateEmail": "Your email stays hidden. Apple forwards our messages to you.",
+  "@socialSignupPrivateEmail": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialNameTaken": "This name is taken. Try another one.",
+  "@socialNameTaken": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialPhoneTaken": "This number is already on another account.",
+  "@socialPhoneTaken": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "authPhoneRequired": "Enter your phone number",
+  "@authPhoneRequired": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "authPhoneInvalid": "Enter a number like 01xxxxxxxxx",
+  "@authPhoneInvalid": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialCodeTitle": "You already have an account",
+  "@socialCodeTitle": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialCodeBody": "Enter the code once to connect it with {provider}. We sent it to",
+  "@socialCodeBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialConfirmBody": "Your account has no password. To confirm it's you, sign in with {provider} again.",
+  "@socialConfirmBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialConfirmTwoFactorBody": "To turn off 2-step verification, sign in with {provider} again.",
+  "@socialConfirmTwoFactorBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "socialConfirmUnavailable": "Your account has no password, and {provider} sign-in isn't available on this phone. Sign out and use \"Forgot your password?\" to set a password first.",
+  "@socialConfirmUnavailable": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
   "authLoginSubtitleConsole": "Sign in to run your company's orders and team",
   "@authLoginSubtitleConsole": {
     "description": "SMOOTH-UX."

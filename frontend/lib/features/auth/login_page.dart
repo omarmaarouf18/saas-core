@@ -13,6 +13,7 @@ import 'auth_nav.dart';
 import 'otp_page.dart';
 import 'signup_page.dart';
 import 'widgets/auth_scaffold.dart';
+import 'widgets/social_buttons.dart';
 
 /// Sign in (A-Login).
 ///
@@ -58,8 +59,9 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _submit() async {
-    if (_submitting || !_validate()) return;
     final auth = context.read<AuthProvider>();
+    // Loading: a Google or Apple sign-in runs.
+    if (_submitting || auth.isLoading || !_validate()) return;
     final email = _email.text.trim();
     setState(() => _submitting = true);
     final devOtp = await auth.login(email, _password.text);
@@ -224,6 +226,7 @@ class _LoginPageState extends State<LoginPage> {
           fullWidth: true,
           onPressed: _submit,
         ),
+        SocialButtons(enabled: !_submitting),
       ],
     );
   }

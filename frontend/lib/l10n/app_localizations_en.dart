@@ -4065,6 +4065,89 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get authOr => 'or';
+
+  @override
+  String socialContinueWith(String provider) {
+    return 'Continue with $provider';
+  }
+
+  @override
+  String socialFailed(String provider) {
+    return 'We couldn\'t open $provider sign-in. Try again.';
+  }
+
+  @override
+  String get socialDisabled =>
+      'This way of signing in isn\'t available right now. Use your email and password.';
+
+  @override
+  String get socialTokenInvalid =>
+      'We couldn\'t confirm this sign-in. Try again.';
+
+  @override
+  String get socialEmailMissing =>
+      'This account has no confirmed email. Create an account with your email instead.';
+
+  @override
+  String get socialCustomersOnly =>
+      'This account signs in with its email and password.';
+
+  @override
+  String get socialTicketInvalid =>
+      'That took too long. Go back and sign in again.';
+
+  @override
+  String get socialNotLinked =>
+      'That\'s not the account you sign in with. Choose the right one and try again.';
+
+  @override
+  String get socialSignupTitle => 'One last step';
+
+  @override
+  String get socialSignupBody =>
+      'Enter your name and phone so the courier can reach you.';
+
+  @override
+  String get socialSignupPrivateEmail =>
+      'Your email stays hidden. Apple forwards our messages to you.';
+
+  @override
+  String get socialNameTaken => 'This name is taken. Try another one.';
+
+  @override
+  String get socialPhoneTaken => 'This number is already on another account.';
+
+  @override
+  String get authPhoneRequired => 'Enter your phone number';
+
+  @override
+  String get authPhoneInvalid => 'Enter a number like 01xxxxxxxxx';
+
+  @override
+  String get socialCodeTitle => 'You already have an account';
+
+  @override
+  String socialCodeBody(String provider) {
+    return 'Enter the code once to connect it with $provider. We sent it to';
+  }
+
+  @override
+  String socialConfirmBody(String provider) {
+    return 'Your account has no password. To confirm it\'s you, sign in with $provider again.';
+  }
+
+  @override
+  String socialConfirmTwoFactorBody(String provider) {
+    return 'To turn off 2-step verification, sign in with $provider again.';
+  }
+
+  @override
+  String socialConfirmUnavailable(String provider) {
+    return 'Your account has no password, and $provider sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.';
+  }
+
+  @override
   String get authLoginSubtitleConsole =>
       'Sign in to run your company\'s orders and team';
 

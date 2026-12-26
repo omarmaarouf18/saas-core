@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/api_client.dart';
 import 'package:frontend/providers/auth_provider.dart';
+import 'package:frontend/services/social_sign_in.dart';
 
 import 'helpers/mock_http_harness.dart';
 import 'helpers/secure_storage_mock.dart';
@@ -513,7 +514,7 @@ void main() {
                 'status': 'scheduled',
                 'delete_after': '2027-01-24T12:00:00Z'
               }));
-      final result = await auth.deleteAccount('pass-1');
+      final result = await auth.deleteAccount(password: 'pass-1');
       await pump();
 
       expect(result.outcome, AccountDeletionOutcome.scheduled);
@@ -530,7 +531,7 @@ void main() {
     test('wrong password is sent once and keeps the session', () async {
       final (auth, http) = await signedIn((_) =>
           MockHttpResponse(401, jsonBody: {'error': 'invalid password'}));
-      final result = await auth.deleteAccount('nope');
+      final result = await auth.deleteAccount(password: 'nope');
       await pump();
 
       expect(result.outcome, AccountDeletionOutcome.failed);
@@ -549,7 +550,7 @@ void main() {
               {'code': 'wallet_balance', 'count': 1},
             ],
           }));
-      final result = await auth.deleteAccount('pass-1');
+      final result = await auth.deleteAccount(password: 'pass-1');
       await pump();
 
       expect(result.outcome, AccountDeletionOutcome.blocked);
@@ -560,13 +561,45 @@ void main() {
     test('a session that is already gone signs the phone out', () async {
       final (auth, _) = await signedIn(
           (_) => MockHttpResponse(401, jsonBody: {'error': 'invalid session'}));
-      final result = await auth.deleteAccount('pass-1');
+      final result = await auth.deleteAccount(password: 'pass-1');
       await pump();
 
       expect(result.outcome, AccountDeletionOutcome.failed);
       expect(auth.isAuthenticated, isFalse);
       expect(storage.store, isEmpty);
     });
+
+    const proof =
+        SocialCredential(provider: SocialProvider.google, idToken: 'id-1');
+
+    test('a Google confirmation replaces the password', () async {
+      final (auth, http) = await signedIn((_) => MockHttpResponse(200,
+          jsonBody: {'status': 'success', 'message': 'ok', 'user': {}}));
+      await auth.toggleTwoFactor(false, social: proof);
+      await auth.requestEmailChange('n@x.dev', social: proof);
+      await auth.deleteAccount(social: proof);
+      const social = {'provider': 'google', 'id_token': 'id-1'};
+      expect([
+        for (final r in http.requests)
+          if (r.body?.isNotEmpty ?? false) jsonDecode(r.body!)
+      ], [
+        {'two_factor_enabled': false, 'social': social},
+        {'new_email': 'n@x.dev', 'social': social},
+        {'social': social},
+      ]);
+    });
+
+    for (final code in ['social_not_linked', 'social_token_invalid']) {
+      test('$code is sent once and keeps the session', () async {
+        final (auth, http) = await signedIn((_) => MockHttpResponse(401,
+            jsonBody: {'error': 'this is not the account', 'code': code}));
+        await auth.deleteAccount(social: proof);
+        await pump();
+        expect(auth.lastErrorCode, code);
+        expect(http.requests, hasLength(1));
+        expect(auth.isAuthenticated, isTrue);
+      });
+    }
 
     for (final path in ['login', 'verify-otp']) {
       test('$path says once that the account came back', () async {
@@ -585,5 +618,111 @@ void main() {
         expect(auth.takeAccountRestored(), isFalse);
       });
     }
+  });
+
+  group('social sign-in', () {
+    const apple = SocialCredential(
+        provider: SocialProvider.apple,
+        idToken: 'id-1',
+        authorizationCode: 'code-1',
+        name: 'Mona Ali');
+
+    test('signs in with the email the server knows', () async {
+      Object? sent;
+      final (auth, _) = makeAuth(handler: (r) {
+        if (!r.uri.path.endsWith('/auth/social/login')) {
+          return MockHttpResponse(200, jsonBody: {});
+        }
+        sent = jsonDecode(r.body!);
+        return MockHttpResponse(200, jsonBody: {
+          'status': 'success',
+          'token': 'jwt',
+          'user_id': 'u',
+          'email': 'mona@example.com',
+          'username': 'Mona',
+          'role': 'user',
+          'two_factor_enabled': false,
+          'account_restored': true,
+        });
+      });
+      await pump();
+      expect(await auth.socialLogin(apple), isA<SocialSignedIn>());
+      expect(sent, {
+        'provider': 'apple',
+        'id_token': 'id-1',
+        'authorization_code': 'code-1',
+        'name': 'Mona Ali',
+      });
+      expect(auth.user!.email, 'mona@example.com');
+      expect(auth.user!.twoFactorEnabled, isFalse);
+      expect(storage.store['jwt_token'], 'jwt');
+      expect(auth.takeAccountRestored(), isTrue);
+    });
+
+    test('a new customer: ticket, then name and phone', () async {
+      final bodies = <Object?>[];
+      final (auth, _) = makeAuth(handler: (r) {
+        if (!r.uri.path.contains('/auth/social/')) {
+          return MockHttpResponse(200, jsonBody: {});
+        }
+        bodies.add(jsonDecode(r.body!));
+        return bodies.length == 1
+            ? MockHttpResponse(200, jsonBody: {
+                'status': 'signup_required',
+                'ticket': 't-1',
+                'email': 'x@privaterelay.appleid.com',
+                'private_email': true,
+                'suggested_username': 'Mona Ali',
+              })
+            : MockHttpResponse(200, jsonBody: {
+                'status': 'success',
+                'token': 'jwt',
+                'user_id': 'u',
+                'email': 'x@privaterelay.appleid.com',
+                'username': 'Mona',
+                'role': 'user',
+              });
+      });
+      await pump();
+      final need = await auth.socialLogin(apple) as SocialSignupNeeded;
+      expect((need.ticket, need.privateEmail, need.suggestedName),
+          ('t-1', true, 'Mona Ali'));
+      expect(auth.isAuthenticated, isFalse);
+      expect(
+          await auth.completeSocialSignup('t-1',
+              username: 'Mona', phone: '01001234567'),
+          isTrue);
+      expect(bodies.last,
+          {'ticket': 't-1', 'username': 'Mona', 'phone': '01001234567'});
+      expect(auth.isAuthenticated, isTrue);
+    });
+
+    test('an existing account: ticket, then the code; refusals keep the code',
+        () async {
+      var answer = MockHttpResponse(200, jsonBody: {
+        'status': 'code_required',
+        'ticket': 't-2',
+        'email': 'mona@example.com',
+        'dev_otp': '482913',
+      });
+      var calls = 0;
+      final (auth, _) = makeAuth(handler: (r) {
+        calls++;
+        return answer;
+      });
+      await pump();
+      calls = 0;
+      final need = await auth.socialLogin(apple) as SocialCodeNeeded;
+      expect((need.ticket, need.devOtp), ('t-2', '482913'));
+      answer = MockHttpResponse(401, jsonBody: {
+        'error': 'the sign-in took too long',
+        'code': 'social_ticket_invalid'
+      });
+      expect(await auth.completeSocialLink('t-2', '482913'), isFalse);
+      expect(auth.lastErrorCode, 'social_ticket_invalid');
+      expect(auth.lastErrorStatusCode, 401);
+      // No refresh was tried.
+      expect(calls, 2);
+    });
   });
 }

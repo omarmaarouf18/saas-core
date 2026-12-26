@@ -83,6 +83,9 @@ func NewMongoDB(ctx context.Context, uri, dbName string, otpCipher *otpcrypto.Ci
 	if err := s.ensureRestoreKeyIndexes(ctx); err != nil {
 		return nil, err
 	}
+	if err := s.ensureSocialIndexes(ctx); err != nil {
+		return nil, err
+	}
 
 	log.Printf("[AUTH-STORE] Connected to MongoDB: %s/%s (OTP encryption: AES-256-GCM)", redact.RedactURI(uri), dbName)
 	return s, nil

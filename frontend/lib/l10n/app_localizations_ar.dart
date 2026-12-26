@@ -4009,6 +4009,85 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get authOr => 'أو';
+
+  @override
+  String socialContinueWith(String provider) {
+    return 'كمّل بحساب $provider';
+  }
+
+  @override
+  String socialFailed(String provider) {
+    return 'معرفناش نفتح الدخول بحساب $provider. حاول تاني.';
+  }
+
+  @override
+  String get socialDisabled =>
+      'الدخول بالطريقة دي مش متاح دلوقتي. ادخل بالإيميل وكلمة السر.';
+
+  @override
+  String get socialTokenInvalid => 'معرفناش نتأكد من الدخول. حاول تاني.';
+
+  @override
+  String get socialEmailMissing =>
+      'الحساب ده مفيهوش إيميل متأكد. اعمل حساب بالإيميل بدل كده.';
+
+  @override
+  String get socialCustomersOnly => 'الحساب ده بيدخل بالإيميل وكلمة السر.';
+
+  @override
+  String get socialTicketInvalid => 'الوقت خلص. ارجع وادخل من تاني.';
+
+  @override
+  String get socialNotLinked =>
+      'ده مش الحساب اللي بتدخل بيه. اختار الحساب الصح وحاول تاني.';
+
+  @override
+  String get socialSignupTitle => 'فاضل خطوة واحدة';
+
+  @override
+  String get socialSignupBody => 'اكتب اسمك وموبايلك عشان المندوب يعرف يوصلك.';
+
+  @override
+  String get socialSignupPrivateEmail =>
+      'إيميلك هيفضل مخفي، وApple هتوصلك رسايلنا.';
+
+  @override
+  String get socialNameTaken => 'الاسم ده متاخد. جرّب اسم تاني.';
+
+  @override
+  String get socialPhoneTaken => 'الرقم ده متسجل على حساب تاني.';
+
+  @override
+  String get authPhoneRequired => 'اكتب رقم موبايلك';
+
+  @override
+  String get authPhoneInvalid => 'اكتب رقم زي 01xxxxxxxxx';
+
+  @override
+  String get socialCodeTitle => 'عندك حساب بالإيميل ده';
+
+  @override
+  String socialCodeBody(String provider) {
+    return 'اكتب الكود مرة واحدة عشان نربطه بحساب $provider. بعتناه على';
+  }
+
+  @override
+  String socialConfirmBody(String provider) {
+    return 'حسابك مفيهوش كلمة سر. عشان نتأكد إنه أنت، ادخل بحساب $provider تاني.';
+  }
+
+  @override
+  String socialConfirmTwoFactorBody(String provider) {
+    return 'عشان تقفل التحقق بخطوتين، ادخل بحساب $provider تاني.';
+  }
+
+  @override
+  String socialConfirmUnavailable(String provider) {
+    return 'حسابك مفيهوش كلمة سر، والدخول بحساب $provider مش متاح على الموبايل ده. اخرج من الحساب واعمل كلمة سر من \"نسيت كلمة السر؟\" الأول.';
+  }
+
+  @override
   String get authLoginSubtitleConsole =>
       'ادخل على حسابك عشان تدير طلبات شركتك وفريقك';
 

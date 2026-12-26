@@ -735,6 +735,64 @@ notification channel `qd_default`, which the app creates.
 
 ---
 
+### Step 9.5: Sign in with Google and Apple
+
+`auth-service` lets customers sign in with Google and Apple once these are in
+`/home/deploybot/.env`. Each provider is off, and its endpoint answers `503
+social_disabled`, while its variables are empty. A malformed value stops the
+service at startup, so the CD pre-flight catches it before the switch.
+
+| Variable | Value | Secret |
+|---|---|---|
+| `GOOGLE_SIGN_IN_CLIENT_IDS` | the **Web application** client ID (`Waddify server` in Google Cloud → Google Auth Platform → Clients). The apps ask for tokens made for it, so the Android and iOS client IDs do not belong here | no |
+| `APPLE_SIGN_IN_BUNDLE_ID` | `app.waddify` | no |
+| `APPLE_SIGN_IN_TEAM_ID` | Team ID (Apple Developer, top right) | no |
+| `APPLE_SIGN_IN_KEY_ID` | the part of `AuthKey_<key id>.p8` between `_` and `.p8` | no |
+| `APPLE_SIGN_IN_KEY_P8_B64` | the `.p8` file, base64 on one line | **yes** |
+
+1. Keep the original `.p8` in your password manager: Apple hands it out once.
+   Copy it to the VM:
+
+   ```bash
+   scp ~/Downloads/AuthKey_<key id>.p8 <you>@<vm>:/tmp/apple.p8
+   ```
+
+2. On the VM, append everything to `.env` without the key ever reaching the
+   screen, the shell history or a command line, then destroy the copy:
+
+   ```bash
+   chmod 600 /tmp/apple.p8
+   sudo grep -cE '^(GOOGLE|APPLE)_SIGN_IN_' /home/deploybot/.env   # must print 0; else delete those lines first (sudoedit)
+   {
+     echo 'GOOGLE_SIGN_IN_CLIENT_IDS=<web client id>'
+     echo 'APPLE_SIGN_IN_BUNDLE_ID=app.waddify'
+     echo 'APPLE_SIGN_IN_TEAM_ID=<team id>'
+     echo 'APPLE_SIGN_IN_KEY_ID=<key id>'
+     printf 'APPLE_SIGN_IN_KEY_P8_B64='; base64 -w0 /tmp/apple.p8; echo
+   } | sudo tee -a /home/deploybot/.env >/dev/null
+   shred -u /tmp/apple.p8
+   sudo stat -c '%U %a' /home/deploybot/.env   # still: deploybot 600
+   ```
+
+   Delete the downloaded file on your machine too once the password manager
+   holds it.
+3. Redeploy (re-run the deploy workflow, or step 7.3 by hand).
+4. Check that both are on. An invalid token is refused with `401
+   social_token_invalid`; `503 social_disabled` means the variables did not
+   arrive:
+
+   ```bash
+   for p in google apple; do
+     curl -s -X POST https://api.logiclinkeg.tech/api/v1/auth/social/login \
+       -H 'Content-Type: application/json' -d "{\"provider\":\"$p\",\"id_token\":\"x\"}"; echo
+   done
+   ```
+
+The server calls `www.googleapis.com` and `appleid.apple.com` over HTTPS.
+Replacing the Apple key: create the new one, change the two `KEY` variables,
+redeploy, then revoke the old key. Do not change `OTP_AES_KEY` lightly: it also
+protects the Apple tokens that are revoked when an account is erased.
+
 ## 10. Troubleshooting
 
 ### 10.1 `Conflict. The container name "/x" is already in use`

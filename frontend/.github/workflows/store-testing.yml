@@ -157,6 +157,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          # Google and Apple sign-in (customer app); off while empty (docs/SOCIAL_SIGN_IN.md).
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
         run: bundle exec fastlane android internal
 
       - name: Remove keystore
@@ -276,6 +278,10 @@ jobs:
           MATCH_GIT_URL: https://github.com/${{ github.repository_owner }}/${{ vars.MATCH_REPOSITORY }}.git
           CERTS_TOKEN: ${{ steps.certs-token.outputs.token }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          # Google and Apple sign-in (customer app); off while empty (docs/SOCIAL_SIGN_IN.md).
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
+          GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
+          APPLE_SIGN_IN: ${{ vars.APPLE_SIGN_IN }}
         run: |
           MATCH_GIT_BASIC_AUTHORIZATION=$(printf 'x-access-token:%s' "$CERTS_TOKEN" | base64 | tr -d '\n')
           export MATCH_GIT_BASIC_AUTHORIZATION
