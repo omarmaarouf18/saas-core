@@ -1068,6 +1068,16 @@ func (a *Auth) ToggleEmployee(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// documentOnFile is what the user is told about an uploaded document: that it
+// is there and whether it is a PDF. The apps read the field as a file name, so
+// it keeps the shape of one.
+func documentOnFile(key string) string {
+	if strings.HasSuffix(strings.ToLower(key), ".pdf") {
+		return "uploaded.pdf"
+	}
+	return "uploaded.jpg"
+}
+
 // GET /auth/user?id=<user_id>
 func (a *Auth) GetUser(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -1155,6 +1165,18 @@ func (a *Auth) GetUser(w http.ResponseWriter, r *http.Request) {
 		// tests/contracts AST guards keep passing.
 		delete(resp, "device_tokens")
 		delete(resp, "tenant_id")
+		// The verification page needs to know which documents are uploaded
+		// (#16). The storage key itself stays on the server.
+		for field, key := range map[string]string{
+			"id_front_doc":       user.IDFrontDoc,
+			"id_back_doc":        user.IDBackDoc,
+			"selfie_doc":         user.SelfieDoc,
+			"business_proof_doc": user.BusinessProofDoc,
+		} {
+			if key != "" {
+				resp[field] = documentOnFile(key)
+			}
+		}
 	}
 	if user.Role == models.RoleEmployee {
 		resp["kye_status"] = user.KYEStatus
