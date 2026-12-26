@@ -11,10 +11,16 @@
   its own steps (HUB-STOP).
 - Open notification streams do not hold up the shutdown. They are broken, not ended normally, because app versions
   before SSE-RECONNECT connect again only after a broken connection.
+- The server writes `: heartbeat` on every open stream every 30 s and announces it in `X-Heartbeat-Seconds`. The app treats
+  three missing heartbeats as a dead connection. Without the header, as with an older server, it waits as before.
+- The heartbeat is one comment line without a blank line, because older apps turn a blank line into an empty event.
 
 ## Verification
 - `make check`: PASS before each commit.
 - `serve_test.go`: a request in flight gets its answer, a stuck one is dropped after the limit, an open stream breaks.
+- `stream_replay_test.go`: an idle stream sends heartbeats. `sse_stream_test.dart`: the app reconnects when they stop.
+- `flutter_client_sse` 2.0.3, the client in older apps, run against a local server: heartbeats gave no event and no
+  reconnect, the next event arrived whole, and a broken stream reconnected after 5 s.
 
 ## Unverified
 - `docker stop` of the built containers, and a phone against a real server.

@@ -19,6 +19,8 @@ import 'api_client.dart';
 /// Whatever ends the connection, it is opened again after [firstRetry], and
 /// the wait doubles up to [maxRetry] until an event arrives. [header] is read
 /// again for every attempt, so the caller can update `Last-Event-ID` in it.
+/// A server that sends heartbeats says how often in `X-Heartbeat-Seconds`; a
+/// stream silent for three of them is dead and is opened again too.
 /// Interruptions are not reported. The one exception is 401 or 403: the token
 /// may need replacing, which is the caller's to do, so the stream ends with an
 /// [ApiClientException] carrying that status.
@@ -53,7 +55,12 @@ Stream<SSEModel> openSseStream({
           return;
         }
         if (status == 200) {
-          await for (final event in _parseEvents(response.stream)) {
+          final heartbeat =
+              int.tryParse(response.headers['x-heartbeat-seconds'] ?? '') ?? 0;
+          final Stream<List<int>> bytes = heartbeat > 0
+              ? response.stream.timeout(Duration(seconds: heartbeat * 3))
+              : response.stream;
+          await for (final event in _parseEvents(bytes)) {
             if (cancelled.isCompleted) return;
             retry = firstRetry;
             controller.add(event);
