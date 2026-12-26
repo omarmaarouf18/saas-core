@@ -20,7 +20,7 @@ func TestAuthenticateReviewer_ForwardsOnlyConsoleClientIP(t *testing.T) {
 		gotXRI = r.Header.Get("X-Real-IP")
 		gotConsole = r.Header.Get("X-Console-Client-IP")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"rev-1","name":"Reviewer"}`))
+		_, _ = w.Write([]byte(`{"id":"rev-1","name":"Reviewer","role":"admin"}`))
 	}))
 	defer auth.Close()
 

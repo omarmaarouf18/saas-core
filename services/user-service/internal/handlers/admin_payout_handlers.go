@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,10 +10,13 @@ import (
 	"strings"
 
 	"github.com/project/shared/infra/handlerutil"
+	"github.com/project/shared/infra/reviewerauth"
 	"github.com/project/user-service/internal/models"
+	"github.com/project/user-service/internal/store"
 )
 
 // AdminListPayouts lists payout requests across all tenants with optional status filter and pagination.
+// The account details are masked. Managers and admins only.
 // GET /users/admin/payouts & GET /admin/payouts
 func (u *UserService) AdminListPayouts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -20,9 +24,8 @@ func (u *UserService) AdminListPayouts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -49,6 +52,11 @@ func (u *UserService) AdminListPayouts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The full account is only in AdminRevealPayoutAccount, for every level.
+	for i := range payouts {
+		payouts[i].AccountDetails = maskAccountDetails(payouts[i].AccountDetails)
+	}
+
 	handlerutil.ShipSecurityEvent(ctx, "ADMIN_PAYOUTS_LISTED", "user-service", reviewer.ID, "", fmt.Sprintf("listed %d payouts status=%q page=%d limit=%d total=%d", len(payouts), status, page, limit, total), handlerutil.GetClientIP(r))
 
 	writeJSON(w, http.StatusOK, models.AdminPayoutListResponse{
@@ -67,9 +75,8 @@ func (u *UserService) AdminRejectPayoutRequest(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	reviewer, err := u.authenticateReviewer(r)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	if !ok {
 		return
 	}
 
@@ -92,7 +99,7 @@ func (u *UserService) AdminRejectPayoutRequest(w http.ResponseWriter, r *http.Re
 	}
 
 	ctx := r.Context()
-	err = u.store.RejectPayoutRequest(ctx, payoutID, reason)
+	err := u.store.RejectPayoutRequest(ctx, payoutID, reason)
 	if err != nil {
 		if strings.Contains(err.Error(), "not in requested state") {
 			handlerutil.WriteSafeError(w, r, http.StatusConflict, handlerutil.ErrCodeConflict, "payout request not found or not in requested state", err)
@@ -108,5 +115,58 @@ func (u *UserService) AdminRejectPayoutRequest(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message":   "payout request rejected",
 		"payout_id": payoutID,
+	})
+}
+
+// AdminRevealPayoutAccount returns the unmasked account details of one payout
+// request. Admins only, with a mandatory reason, and audited before the
+// details leave the service.
+// POST /users/admin/payouts/reveal-account & POST /admin/payouts/reveal-account
+func (u *UserService) AdminRevealPayoutAccount(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleAdmin)
+	if !ok {
+		return
+	}
+
+	var req models.AdminRejectPayoutRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusBadRequest, handlerutil.ErrCodeInvalidJSON, "invalid request body", err)
+		return
+	}
+
+	payoutID := strings.TrimSpace(req.PayoutID)
+	if payoutID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "payout_id is required"})
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if n := len([]rune(reason)); n < 1 || n > 1000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reason is required (1-1000 characters)"})
+		return
+	}
+
+	ctx := r.Context()
+	payout, err := u.store.GetPayoutRequest(ctx, payoutID)
+	if err != nil {
+		if errors.Is(err, store.ErrPayoutNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "payout request not found"})
+			return
+		}
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to read payout request", err)
+		return
+	}
+
+	handlerutil.ShipSecurityEvent(ctx, "ADMIN_PAYOUT_ACCOUNT_REVEALED", "user-service", reviewer.ID, payout.TenantID, fmt.Sprintf("revealed the account details of payout %s: %s", payoutID, reason), handlerutil.GetClientIP(r))
+	u.recordAdminAudit(r, reviewer.ID, auditPayoutAccountReveal, "payout", payoutID, reason, "tenant="+payout.TenantID)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"payout_id":       payout.ID,
+		"payout_method":   payout.PayoutMethod,
+		"account_details": payout.AccountDetails,
 	})
 }

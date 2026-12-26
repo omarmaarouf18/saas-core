@@ -189,7 +189,7 @@ func TestMongoDB_WalletAndEscrow(t *testing.T) {
 		t.Errorf("Unexpected balance after LockEscrow: %v", wLocked)
 	}
 
-	// Create active job with locked escrow for ReleaseEscrowWithSplit
+	// Create active job with locked escrow for ReleaseEscrow
 	jobEscrow := &models.Job{
 		ID:                 "job-escrow-1",
 		OwnerID:            tenantID,
@@ -198,9 +198,9 @@ func TestMongoDB_WalletAndEscrow(t *testing.T) {
 	}
 	_ = s.CreateJob(ctx, jobEscrow)
 
-	// 4. ReleaseEscrowWithSplit
-	if err := s.ReleaseEscrowWithSplit(ctx, tenantID, "job-escrow-1", 40.0); err != nil {
-		t.Fatalf("ReleaseEscrowWithSplit failed: %v", err)
+	// 4. ReleaseEscrow
+	if err := s.ReleaseEscrow(ctx, tenantID, "job-escrow-1", 40.0); err != nil {
+		t.Fatalf("ReleaseEscrow failed: %v", err)
 	}
 
 	// 5. GetLedger (returns []models.TransactionLedger)
@@ -280,14 +280,14 @@ func TestMongoDB_ReleaseEscrowFallbackCompensate(t *testing.T) {
 	}
 	_ = s.CreateJob(ctx, job)
 
-	// Inject failure hook before platform wallet update
-	s.releaseEscrowBeforePlatformWalletHook = func(c context.Context) error {
-		return fmt.Errorf("injected platform wallet update failure")
+	// Inject failure hook before the ledger write
+	s.releaseEscrowBeforeLedgerHook = func(c context.Context) error {
+		return fmt.Errorf("injected ledger write failure")
 	}
 
 	// Direct call to runTx in fallback mode
 	// Call store method which triggers fallback
-	err := s.ReleaseEscrowWithSplit(ctx, tenantID, jobID, 40.0)
+	err := s.ReleaseEscrow(ctx, tenantID, jobID, 40.0)
 	if err == nil {
 		t.Fatalf("Expected error from injected failure hook, got nil")
 	}
@@ -448,16 +448,6 @@ func TestMongoDB_EnsureSeedData_OptIn(t *testing.T) {
 	}
 	if count2 != 10 {
 		t.Fatalf("expected 10 seed services when SEED_DEMO_DATA=true, got %d", count2)
-	}
-
-	// Also verify platform config was seeded in both cases
-	cfg1 := s1.GetPlatformConfig(ctx)
-	if cfg1 == nil || cfg1.ID != "global" {
-		t.Errorf("expected platform config to exist in s1 without SEED_DEMO_DATA, got %+v", cfg1)
-	}
-	cfg2 := s2.GetPlatformConfig(ctx)
-	if cfg2 == nil || cfg2.ID != "global" {
-		t.Errorf("expected platform config to exist in s2 with SEED_DEMO_DATA, got %+v", cfg2)
 	}
 }
 

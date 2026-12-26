@@ -5,6 +5,17 @@
 - **Related Commit SHAs**: `85a5c04`, `63d300d`
 - **Related Audit Finding**: `docs/BUSINESS_LOGIC_AUDIT.md` (Finding 1 & Finding 2)
 
+## Update 2026-12-25: the commission concept is removed
+
+This record set the commission to 0% but left its shape in the code. The owner has since decided that the idea itself goes. There is no platform percentage, no platform wallet and no fee field in the code or the API any more:
+
+- `GET /users/platform/config` returns only `digital_payments_enabled`. The `platform_config` collection is no longer read or written.
+- `POST /users/jobs/complete` no longer returns `platform_fee`, `platform_fee_pct` or `net_to_tenant`. `total_amount` is the amount that moved.
+- `ReleaseEscrowWithSplit` is now `ReleaseEscrow`. The amounts are the same as before.
+- Stored data is untouched: old `platform_fee` ledger rows from before this ADR, the `platform_config` document and the `platform-central` wallet stay in the database. The app shows such an old ledger row as "Fee deduction".
+
+The text below is kept as the history of the decision.
+
 ## Context
 
 A recent business-logic audit (`docs/BUSINESS_LOGIC_AUDIT.md`) found that the codebase previously deducted a 15% platform fee (`PlatformFeePercentage`, defaulting to `15.0` in the `platform_config` collection) on every completed job, via `ReleaseEscrowWithSplit` (electronic/wallet-based payments) and legacy COD fee deduction (in `services/user-service/internal/store/mongodb.go`).

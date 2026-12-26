@@ -457,6 +457,8 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/payouts", u.AdminListPayouts)
 	mux.HandleFunc("/users/admin/payouts/reject", u.AdminRejectPayoutRequest)
 	mux.HandleFunc("/admin/payouts/reject", u.AdminRejectPayoutRequest)
+	mux.HandleFunc("/users/admin/payouts/reveal-account", u.AdminRevealPayoutAccount)
+	mux.HandleFunc("/admin/payouts/reveal-account", u.AdminRevealPayoutAccount)
 	mux.HandleFunc("/users/admin/overview", u.AdminOverview)
 	mux.HandleFunc("/admin/overview", u.AdminOverview)
 	mux.HandleFunc("/users/internal/admin-audit", u.InternalListAdminAudit)
@@ -464,6 +466,8 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/jobs", u.AdminListJobs)
 	mux.HandleFunc("/users/admin/jobs/{id}", u.AdminJobDetail)
 	mux.HandleFunc("/admin/jobs/{id}", u.AdminJobDetail)
+	mux.HandleFunc("/users/admin/jobs/{id}/reveal-phones", u.AdminRevealJobPhones)
+	mux.HandleFunc("/admin/jobs/{id}/reveal-phones", u.AdminRevealJobPhones)
 	mux.HandleFunc("/users/admin/jobs/cancel", u.AdminCancelJob)
 	mux.HandleFunc("/admin/jobs/cancel", u.AdminCancelJob)
 	mux.HandleFunc("/users/admin/jobs/{id}/cancel", u.AdminCancelJob)
@@ -1029,6 +1033,26 @@ func (u *UserService) rejectIfHoursClosed(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusPaymentRequired, map[string]string{
 		"error":   "outside_working_hours",
 		"message": msg,
+	})
+	return true
+}
+
+// rejectIfServiceHidden refuses a new booking (TrackJob) or quote (QuoteJob)
+// of a service that a reviewer has hidden from the marketplace. Knowing its ID
+// is not enough to book it. The answer is 404, like the public lookup of a
+// hidden service, and never carries the hiding reason: that is for the owner.
+// Orders booked before the hiding are not affected, because only the paths
+// that start a new booking call this.
+// Returns true when rejected (response written), false otherwise.
+func (u *UserService) rejectIfServiceHidden(w http.ResponseWriter, svc *models.Service, actorID string) bool {
+	if !svc.IsHidden {
+		return false
+	}
+	// #nosec G706 //nolint:gosec -- IDs are resolved from verified JWT/service record for failure diagnostics
+	log.Printf("[USER] Booking rejected: service %s is hidden (actor %s)", svc.ID, actorID)
+	writeJSON(w, http.StatusNotFound, map[string]string{
+		"error":   "service_not_offered",
+		"message": "This service is not available right now. Please choose another one.",
 	})
 	return true
 }

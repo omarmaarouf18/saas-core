@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/project/auth-service/internal/models"
+	"github.com/project/shared/infra/reviewerauth"
 )
 
 func TestReviewKYBKY_RejectRequiresReason(t *testing.T) {
@@ -33,7 +34,7 @@ func TestReviewKYBKY_RejectRequiresReason(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-1", Name: "Reviewer One", Token: "secret-reviewer-token-adr21"}
+	reviewer := &models.Reviewer{ID: "rev-1", Name: "Reviewer One", Token: "secret-reviewer-token-adr21", Role: reviewerauth.RoleAdmin}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
 	}
@@ -107,7 +108,7 @@ func TestReviewKYBKY_ApproveWithoutReasonStillSucceeds(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-2", Name: "Reviewer Two", Token: "secret-reviewer-token-adr21b"}
+	reviewer := &models.Reviewer{ID: "rev-2", Name: "Reviewer Two", Token: "secret-reviewer-token-adr21b", Role: reviewerauth.RoleAdmin}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
 	}
@@ -176,7 +177,7 @@ func TestReviewKYBKY_OutcomeNotificationDispatch(t *testing.T) {
 	a.notificationURL = notifSrv.URL
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-3", Name: "Reviewer Three", Token: "secret-reviewer-token-adr21c"}
+	reviewer := &models.Reviewer{ID: "rev-3", Name: "Reviewer Three", Token: "secret-reviewer-token-adr21c", Role: reviewerauth.RoleAdmin}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
 	}
@@ -255,7 +256,7 @@ func TestReviewKYBKY_NotificationFailureDoesNotFailReview(t *testing.T) {
 	a.notificationURL = failSrv.URL
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-4", Name: "Reviewer Four", Token: "secret-reviewer-token-adr21d"}
+	reviewer := &models.Reviewer{ID: "rev-4", Name: "Reviewer Four", Token: "secret-reviewer-token-adr21d", Role: reviewerauth.RoleAdmin}
 	if err := s.AddReviewer(ctx, reviewer); err != nil {
 		t.Fatalf("AddReviewer failed: %v", err)
 	}

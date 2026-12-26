@@ -204,30 +204,6 @@ void main() {
         friendlyErrorMessage(ApiClientException('x', statusCode: 500)));
   });
 
-  test('simulateAction posts email + action and rethrows failures', () async {
-    var failNext = false;
-    final (provider, overrides) = _makeProvider((req) {
-      if (failNext) {
-        return MockHttpResponse(403, jsonBody: {'error': 'account_frozen'});
-      }
-      return MockHttpResponse.ok();
-    });
-
-    await provider.simulateAction(email: 'e@x.dev', action: 'ARRIVED_PICKUP');
-    final posted = overrides.requests.last;
-    expect(posted.uri.path, endsWith('/auth/employee/action'));
-    expect(jsonDecode(posted.body!),
-        {'email': 'e@x.dev', 'action': 'ARRIVED_PICKUP'});
-
-    failNext = true;
-    await expectLater(
-      provider.simulateAction(email: 'e@x.dev', action: 'X'),
-      throwsA(isA<ApiClientException>()),
-    );
-    expect(provider.error,
-        friendlyErrorMessage(ApiClientException('x', statusCode: 403)));
-  });
-
   test(
       'acceptJobOffer fallback preserves destination and request state on activation',
       () async {

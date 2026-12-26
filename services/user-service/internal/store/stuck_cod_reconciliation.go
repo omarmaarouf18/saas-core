@@ -15,8 +15,10 @@ import (
 )
 
 var (
+	ErrPayoutNotFound     = errors.New("payout request not found")
 	ErrJobNotFound        = errors.New("job not found")
 	ErrJobAlreadyTerminal = errors.New("job already in terminal state")
+	ErrJobHasCourier      = errors.New("a courier has already taken the job")
 	ErrJobStateConflict   = errors.New("job state conflict during update")
 	ErrNotStuckCODJob     = errors.New("job is not a stuck COD reconciliation job")
 )

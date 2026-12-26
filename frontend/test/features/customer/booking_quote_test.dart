@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/api_client.dart';
 import 'package:frontend/core/maps/app_map.dart';
 import 'package:frontend/core/pricing/trip_quote.dart';
 import 'package:frontend/features/customer/booking_page.dart';
@@ -135,6 +136,20 @@ void main() {
           'Calculated by the road distance. For rides, the price may change only if a price offer is accepted.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a hidden service is reported at the quote, before ordering',
+      (tester) async {
+    final quoteSvc = _FakeQuoteService()
+      ..nextError = ApiClientException('service_not_offered',
+          statusCode: 404, serverMessage: 'server text');
+    await _pumpBooking(tester, quoteSvc, locale: ar);
+    await _pickDropoff(tester, locale: ar);
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cust_book_error')), findsOneWidget);
+    expect(find.text('الخدمة دي مش متاحة دلوقتي. اختار خدمة تانية.'),
+        findsOneWidget);
   });
 
   testWidgets('rapid drop-off updates debounce into a single quote call',

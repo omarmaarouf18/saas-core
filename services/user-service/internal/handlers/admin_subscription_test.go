@@ -57,7 +57,7 @@ func setupAdminSubscriptionTestEnvironment(t *testing.T) (*UserService, *store.M
 			revTok := r.Header.Get("X-Reviewer-Token")
 			if revTok == validReviewerToken {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"id":"reviewer-sub-admin","name":"Sub Ops Admin"}`))
+				_, _ = w.Write([]byte(`{"id":"reviewer-sub-admin","name":"Sub Ops Admin","role":"admin"}`))
 				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)
@@ -270,6 +270,7 @@ func TestAdminSubscription_ActivationAndRevocationLifecycle(t *testing.T) {
 
 	t.Run("Activate Pending Subscription", func(t *testing.T) {
 		body, _ := json.Marshal(models.AdminActivateSubscriptionRequest{
+			Reason:       "bank transfer checked",
 			TenantID:     "tenant-activate-1",
 			DurationDays: 60,
 		})
@@ -297,6 +298,7 @@ func TestAdminSubscription_ActivationAndRevocationLifecycle(t *testing.T) {
 
 	t.Run("Activate Already Active Subscription Rejection", func(t *testing.T) {
 		body, _ := json.Marshal(models.AdminActivateSubscriptionRequest{
+			Reason:   "bank transfer checked",
 			TenantID: "tenant-activate-1",
 		})
 		req := httptest.NewRequest(http.MethodPost, "/users/admin/subscriptions/activate", bytes.NewReader(body))
@@ -409,6 +411,7 @@ func TestAdminSubscription_CASConcurrencyRace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			body, _ := json.Marshal(models.AdminActivateSubscriptionRequest{
+				Reason:       "bank transfer checked",
 				TenantID:     "tenant-race-target",
 				DurationDays: 30,
 			})
@@ -456,6 +459,7 @@ func TestAdminActivateSubscription_SuspendedTenantRejected_F07(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(models.AdminActivateSubscriptionRequest{
+		Reason:       "bank transfer checked",
 		TenantID:     suspendedTenantID,
 		DurationDays: 30,
 	})
