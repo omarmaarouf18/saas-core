@@ -230,6 +230,7 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/kyb-kye/user-documents", a.GetUserDocuments)
 	mux.HandleFunc("/auth/documents/view", a.ViewDocument)
 	mux.HandleFunc("/auth/accounts", a.GetAccounts)
+	mux.HandleFunc("/auth/accounts/{id}", a.GetAccountProfile)
 	mux.HandleFunc("/auth/accounts/{id}/suspend", a.SuspendAccount)
 	mux.HandleFunc("/auth/accounts/suspend", a.SuspendAccount)
 	mux.HandleFunc("/auth/accounts/{id}/reactivate", a.ReactivateAccount)
@@ -252,6 +253,10 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/approvals/{id}/reject", a.AdminRejectRequest)
 	mux.HandleFunc("POST /admin/approvals/{id}/cancel", a.AdminCancelRequest)
 	mux.HandleFunc("GET /admin/staff", a.AdminListStaff)
+	mux.HandleFunc("GET /admin/roles", a.AdminListRoles)
+	mux.HandleFunc("POST /admin/roles", a.AdminAddRole)
+	mux.HandleFunc("POST /admin/roles/{id}", a.AdminUpdateRole)
+	mux.HandleFunc("POST /admin/roles/{id}/delete", a.AdminDeleteRole)
 	mux.HandleFunc("GET /admin/team", a.AdminListTeam)
 	mux.HandleFunc("POST /admin/team", a.AdminAddTeamMember)
 	mux.HandleFunc("POST /admin/team/{id}/role", a.AdminSetTeamRole)
@@ -2002,7 +2007,7 @@ func (a *Auth) GetPendingKYBKYESubmissions(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsView)
 	if !ok {
 		return
 	}
@@ -2095,7 +2100,7 @@ func (a *Auth) ReviewKYBKYESubmissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsDecide)
 	if !ok {
 		return
 	}
@@ -2307,7 +2312,7 @@ func (a *Auth) GetUserDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsView)
 	if !ok {
 		return
 	}
@@ -2449,7 +2454,7 @@ func (a *Auth) ViewDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsView)
 	if !ok {
 		return
 	}
@@ -2501,7 +2506,7 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.AccountsView)
 	if !ok {
 		return
 	}
@@ -2514,7 +2519,18 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 	page, limit := int(page64), int(limit64)
 
 	ctx := r.Context()
-	users, total, err := a.store.ListAccounts(ctx, search, role, status, page, limit)
+	var (
+		users []*models.User
+		total int
+		err   error
+	)
+	if ids := splitIDs(r.URL.Query().Get("ids")); len(ids) > 0 {
+		// The console puts names on the ids in its tables with this.
+		users, err = a.store.GetUsersByIDs(ctx, ids)
+		page, limit, total = 1, maxAccountIDs, len(users)
+	} else {
+		users, total, err = a.store.ListAccounts(ctx, search, role, status, page, limit)
+	}
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
@@ -2522,20 +2538,7 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]models.AccountDirectoryItem, 0, len(users))
 	for _, u := range users {
-		items = append(items, models.AccountDirectoryItem{
-			ID:               u.ID,
-			Email:            u.Email,
-			Username:         u.Username,
-			Role:             u.Role,
-			KYCStatus:        u.KYCStatus,
-			KYEStatus:        u.KYEStatus,
-			AccountStatus:    u.EffectiveAccountStatus(),
-			IsActive:         u.IsActive,
-			SuspensionReason: u.SuspensionReason,
-			SuspendedAt:      u.SuspendedAt,
-			ReactivatedAt:    u.ReactivatedAt,
-			CreatedAt:        u.CreatedAt,
-		})
+		items = append(items, accountItem(u))
 	}
 
 	handlerutil.ShipSecurityEvent(ctx, "ACCOUNTS_LISTED", "auth-service", reviewer.ID, "", fmt.Sprintf("listed accounts search=%q role=%q status=%q page=%d limit=%d total=%d", search, role, status, page, limit, total), handlerutil.GetClientIP(r))
@@ -2555,7 +2558,7 @@ func (a *Auth) SuspendAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.AccountsStop)
 	if !ok {
 		return
 	}
@@ -2680,7 +2683,7 @@ func (a *Auth) ReactivateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.AccountsStop)
 	if !ok {
 		return
 	}
@@ -2925,17 +2928,16 @@ func (a *Auth) authenticateReviewer(r *http.Request) (*models.Reviewer, error) {
 	return a.authenticateReviewerFrom(r)
 }
 
-// requireReviewer authenticates the reviewer and checks that they hold
-// minimum or a higher level (ADR-0033). When it returns false it has already
-// answered the request.
-func (a *Auth) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*models.Reviewer, bool) {
+// requireReviewer authenticates the reviewer and checks that they may do what
+// p covers (ADR-0033). When it returns false it has already answered the
+// request.
+func (a *Auth) requireReviewer(w http.ResponseWriter, r *http.Request, p reviewerauth.Permission) (*models.Reviewer, bool) {
 	reviewer, err := a.authenticateReviewer(r)
 	if err != nil {
 		writeReviewerAuthError(w, err)
 		return nil, false
 	}
-	id := reviewerauth.Identity{ID: reviewer.ID, Name: reviewer.Name, Role: reviewer.Role}
-	return reviewer, reviewerauth.Allow(w, r, "auth-service", id, minimum)
+	return reviewer, reviewerauth.Allow(w, r, "auth-service", reviewer.Identity(), p)
 }
 
 // authenticateReviewerFrom is authenticateReviewer where, besides the
@@ -3040,6 +3042,10 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 		}
 	}
 
+	if err := a.store.LoadReviewerRole(ctx, rev); err != nil {
+		return nil, err
+	}
+
 	// Reset failure counter on successful authentication
 	a.limiter.ResetReviewer(clientIP)
 	a.limiter.ResetReviewer(tokenPrefixKey)
@@ -3061,10 +3067,15 @@ func (a *Auth) VerifyReviewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	id := reviewer.Identity()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id":   reviewer.ID,
-		"name": reviewer.Name,
-		"role": string(reviewer.Role.Normalize()),
+		"id":        id.ID,
+		"name":      id.Name,
+		"role":      string(id.Role),
+		"role_name": reviewer.RoleName(),
+		// What they can do, for every level: the console and the weft chat
+		// service go by it.
+		"permissions": id.Granted(),
 		// The console warns its user before the token runs out.
 		"token_expires_at": reviewer.TokenExpiresAt(),
 	})

@@ -2970,6 +2970,7 @@ type AdminJobFilter struct {
 	CustomerID              string
 	OwnerID                 string
 	CourierID               string
+	ServiceID               string
 	Phone                   string
 	ResolvedUserIDsForPhone []string
 	Status                  string
@@ -3000,6 +3001,9 @@ func (s *MongoDB) AdminListJobs(ctx context.Context, f AdminJobFilter, page, lim
 	}
 	if f.CourierID != "" {
 		andClauses = append(andClauses, bson.M{"employee_id": f.CourierID})
+	}
+	if f.ServiceID != "" {
+		andClauses = append(andClauses, bson.M{"service_id": f.ServiceID})
 	}
 	if f.Status != "" {
 		andClauses = append(andClauses, bson.M{"$or": []bson.M{

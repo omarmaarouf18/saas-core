@@ -18,6 +18,11 @@ const (
 	RoleManager Role = "manager"
 	// RoleAdmin also owns platform-wide actions and the console team.
 	RoleAdmin Role = "admin"
+
+	// RoleCustom is not a level: the reviewer holds a role an admin put
+	// together, and may do only what is in Identity.Permissions. A service from
+	// before custom roles reads it as RoleSupport.
+	RoleCustom Role = "custom"
 )
 
 // ErrCodeInsufficientRole is the `code` of the 403 a reviewer gets for an
@@ -30,6 +35,8 @@ func (r Role) rank() int {
 		return 3
 	case RoleManager:
 		return 2
+	case RoleCustom:
+		return 0
 	default:
 		return 1
 	}
@@ -40,7 +47,7 @@ func (r Role) rank() int {
 // least access.
 func (r Role) Normalize() Role {
 	switch r {
-	case RoleManager, RoleAdmin:
+	case RoleManager, RoleAdmin, RoleCustom:
 		return r
 	default:
 		return RoleSupport
@@ -48,7 +55,8 @@ func (r Role) Normalize() Role {
 }
 
 // AtLeast reports whether r is minimum or above it. An unknown r counts as
-// RoleSupport; an unknown minimum is refused to everyone.
+// RoleSupport; an unknown minimum is refused to everyone. RoleCustom is below
+// every level.
 func (r Role) AtLeast(minimum Role) bool {
 	return minimum.Valid() && r.rank() >= minimum.rank()
 }
@@ -67,19 +75,25 @@ func ParseRole(s string) (Role, error) {
 	return "", fmt.Errorf("unknown role %q: use %s, %s or %s", s, RoleSupport, RoleManager, RoleAdmin)
 }
 
-// Allow reports whether id holds minimum or above. When it does not, it
-// answers 403 and ships a REVIEWER_ACTION_DENIED security event for service.
-func Allow(w http.ResponseWriter, r *http.Request, service string, id Identity, minimum Role) bool {
-	if id.Role.AtLeast(minimum) {
+// Allow reports whether id may do what p covers. When not, it answers 403 and
+// ships a REVIEWER_ACTION_DENIED security event for service.
+func Allow(w http.ResponseWriter, r *http.Request, service string, id Identity, p Permission) bool {
+	if id.Can(p) {
 		return true
 	}
+	level := p.Level()
 	handlerutil.ShipSecurityEvent(r.Context(), "REVIEWER_ACTION_DENIED", service, id.ID, "",
-		fmt.Sprintf("%s %s needs %s, reviewer is %s", r.Method, r.URL.Path, minimum, id.Role.Normalize()), handlerutil.GetClientIP(r))
+		fmt.Sprintf("%s %s needs %s (%s), reviewer is %s", r.Method, r.URL.Path, p, level, id.Role.Normalize()), handlerutil.GetClientIP(r))
+	message := fmt.Sprintf("this action needs the %s level", level)
+	if id.Role == RoleCustom {
+		message = "your role does not include this"
+	}
 	handlerutil.WriteJSON(w, http.StatusForbidden, map[string]string{
-		"error":         ErrCodeInsufficientRole,
-		"code":          ErrCodeInsufficientRole,
-		"message":       fmt.Sprintf("this action needs the %s level", minimum),
-		"required_role": string(minimum),
+		"error":               ErrCodeInsufficientRole,
+		"code":                ErrCodeInsufficientRole,
+		"message":             message,
+		"required_role":       string(level),
+		"required_permission": string(p),
 	})
 	return false
 }

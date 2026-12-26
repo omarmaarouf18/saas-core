@@ -36,12 +36,15 @@ var (
 	ErrNoSuchStaff = errors.New("no active staff member with this id")
 )
 
-// Identity is a verified reviewer. Role is always a known level: an answer
-// without one is read as RoleSupport.
+// Identity is a verified reviewer. Role is always a known level or
+// RoleCustom: an answer without one is read as RoleSupport.
 type Identity struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Role Role   `json:"role"`
+	// Permissions is what a RoleCustom reviewer was given. For the levels the
+	// table in this package decides, whatever is sent here.
+	Permissions []Permission `json:"permissions,omitempty"`
 }
 
 // Doer is satisfied by *http.Client and *resilience.ResilienceClient.

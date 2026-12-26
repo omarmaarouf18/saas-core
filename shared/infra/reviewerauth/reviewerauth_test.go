@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
@@ -59,7 +60,7 @@ func TestAuthenticate_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Authenticate: %v", err)
 	}
-	if *id != (Identity{ID: "rev-1", Name: "Sara", Role: RoleSupport}) {
+	if !reflect.DeepEqual(*id, Identity{ID: "rev-1", Name: "Sara", Role: RoleSupport}) {
 		t.Errorf("identity = %+v", *id)
 	}
 	if auth.path != "/auth/reviewer/verify" {
@@ -171,7 +172,7 @@ func TestVerifyToken_SendsNoConsoleIP(t *testing.T) {
 func TestFindStaff(t *testing.T) {
 	auth := newFakeAuth(t, http.StatusOK, `{"staff":[{"id":"sara","name":"Sara","role":"owner"}]}`)
 	got, err := auth.verifier().FindStaff(reviewerRequest(), "sara")
-	if err != nil || *got != (Identity{ID: "sara", Name: "Sara", Role: RoleSupport}) {
+	if err != nil || !reflect.DeepEqual(*got, Identity{ID: "sara", Name: "Sara", Role: RoleSupport}) {
 		t.Fatalf("FindStaff = %+v, %v", got, err)
 	}
 	if auth.path != "/admin/staff" || auth.got.Get(ReviewerTokenHeader) != "rev-tok" {

@@ -228,6 +228,11 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Searches and lists registered accounts with pagination, role and status filters (ADR-0022).",
 		Targets:     "Reads `users` collection.",
 	},
+	"GET /auth/accounts/{id}": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Everything auth-service keeps about one account except secrets, with an owner's employees or an employee's owner. Contact details need `contact.view` (ADR-0033).",
+		Targets:     "Reads `users`, writes `admin_audit`. Ships security audit event.",
+	},
 	"POST /auth/accounts/suspend": {
 		Permissions: "Reviewer Token (level: manager) & `X-Internal-Token`",
 		Function:    "Suspends a user account with mandatory reason, revoking active JWT sessions and dispatching notification (ADR-0022).",
@@ -347,6 +352,26 @@ var KnownEndpoints = map[string]struct {
 		Permissions: "Reviewer Token (level: manager) & (`X-Internal-Token` or the chat-service certificate)",
 		Function:    "Lists the console staff who can sign in now with id, name and level, to choose who a ticket goes to.",
 		Targets:     "Reads `reviewers` collection.",
+	},
+	"GET /admin/roles": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Lists the custom console roles with how many staff have each, and every permission with the level that has it (ADR-0033).",
+		Targets:     "Reads `reviewer_roles` and `reviewers` collections.",
+	},
+	"POST /admin/roles": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Makes a custom console role of picked permissions, never critical ones. Takes a reason.",
+		Targets:     "Writes `reviewer_roles` and `admin_audit` collections.",
+	},
+	"POST /admin/roles/{id}": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Changes the name and permissions of a custom console role. Takes a reason.",
+		Targets:     "Updates `reviewer_roles`, writes `admin_audit`, publishes to `account:events`.",
+	},
+	"POST /admin/roles/{id}/delete": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Deletes a custom console role that nobody has. Takes a reason.",
+		Targets:     "Deletes from `reviewer_roles`, writes `admin_audit`.",
 	},
 	"GET /admin/team": {
 		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
@@ -908,6 +933,36 @@ var KnownEndpoints = map[string]struct {
 		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
 		Function:    "Lists marketplace services for reviewer moderation with filters by tenant, name, has_photo, and hidden status.",
 		Targets:     "Reads `services` collection. Ships security audit event.",
+	},
+	"GET /users/admin/services/{id}": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Alias for /admin/services/{id}; one service with its job counts and its owner's subscription.",
+		Targets:     "Reads `services`, `jobs` and `subscriptions`. Ships security audit event.",
+	},
+	"GET /admin/services/{id}": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "One service with its job counts and its owner's subscription.",
+		Targets:     "Reads `services`, `jobs` and `subscriptions`. Ships security audit event.",
+	},
+	"GET /users/admin/services/{id}/photo": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Alias for /admin/services/{id}/photo; the photo of one service.",
+		Targets:     "Reads `services` and the photo from object storage.",
+	},
+	"GET /admin/services/{id}/photo": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "The photo of one service, for a reviewer who has no app token.",
+		Targets:     "Reads `services` and the photo from object storage.",
+	},
+	"GET /users/admin/accounts/{id}": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Alias for /admin/accounts/{id}; jobs, ratings, services, subscription, wallet and masked payout requests of one account; money needs `money.view` (ADR-0033).",
+		Targets:     "Reads `jobs`, `ratings`, `services`, `subscriptions`, `wallets` and `payout_requests`. Ships security audit event.",
+	},
+	"GET /admin/accounts/{id}": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Jobs, ratings, services, subscription, wallet and masked payout requests of one account; money needs `money.view` (ADR-0033).",
+		Targets:     "Reads `jobs`, `ratings`, `services`, `subscriptions`, `wallets` and `payout_requests`. Ships security audit event.",
 	},
 	"POST /users/admin/services/hide": {
 		Permissions: "Reviewer Token (level: manager) & `X-Internal-Token`",
