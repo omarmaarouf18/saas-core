@@ -1037,6 +1037,26 @@ func (u *UserService) rejectIfHoursClosed(w http.ResponseWriter, r *http.Request
 	return true
 }
 
+// rejectIfServiceHidden refuses a new booking (TrackJob) or quote (QuoteJob)
+// of a service that a reviewer has hidden from the marketplace. Knowing its ID
+// is not enough to book it. The answer is 404, like the public lookup of a
+// hidden service, and never carries the hiding reason: that is for the owner.
+// Orders booked before the hiding are not affected, because only the paths
+// that start a new booking call this.
+// Returns true when rejected (response written), false otherwise.
+func (u *UserService) rejectIfServiceHidden(w http.ResponseWriter, svc *models.Service, actorID string) bool {
+	if !svc.IsHidden {
+		return false
+	}
+	// #nosec G706 //nolint:gosec -- IDs are resolved from verified JWT/service record for failure diagnostics
+	log.Printf("[USER] Booking rejected: service %s is hidden (actor %s)", svc.ID, actorID)
+	writeJSON(w, http.StatusNotFound, map[string]string{
+		"error":   "service_not_offered",
+		"message": "This service is not available right now. Please choose another one.",
+	})
+	return true
+}
+
 // InternalSubscriptionCheck allows internal services (e.g., auth-service) to verify
 // whether a tenant has an active PlanPaid subscription.
 func (u *UserService) InternalSubscriptionCheck(w http.ResponseWriter, r *http.Request) {

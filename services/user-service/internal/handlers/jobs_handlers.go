@@ -333,6 +333,9 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "service not found"})
 			return
 		}
+		if u.rejectIfServiceHidden(w, svc, req.UserID) {
+			return
+		}
 		resolvedOwnerID = svc.TenantID
 	}
 	req.OwnerID = resolvedOwnerID
@@ -438,6 +441,11 @@ func (u *UserService) TrackJob(w http.ResponseWriter, r *http.Request) {
 	// 7. Security cross-check: the verified owner must own the service being booked
 	if hasOwnerToken && resolvedOwnerID != svc.TenantID {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "action blocked: owner ID does not match service tenant"})
+		return
+	}
+
+	// The lookup path checked this in step 3.
+	if hasOwnerToken && u.rejectIfServiceHidden(w, svc, req.UserID) {
 		return
 	}
 

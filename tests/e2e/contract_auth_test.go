@@ -50,7 +50,7 @@ func postMultipartHelper(ctx context.Context, targetURL, token, fieldName, fileN
 	return resp, respBytes, err
 }
 
-// TestContract_AuthService covers all 27 canonical auth-service endpoints:
+// TestContract_AuthService covers all 26 canonical auth-service endpoints:
 //
 // 1.  POST   /auth/signup
 // 2.  POST   /auth/verify-otp
@@ -68,17 +68,16 @@ func postMultipartHelper(ctx context.Context, targetURL, token, fieldName, fileN
 // 14. POST   /auth/email-change/confirm
 // 15. GET    /auth/employees
 // 16. POST   /auth/employee/toggle
-// 17. POST   /auth/employee/action
-// 18. GET    /auth/audit-log
-// 19. POST   /auth/kyb/upload
-// 20. POST   /auth/kye/upload
-// 21. GET    /auth/reviewer/verify
-// 22. GET    /auth/kyb-kye/pending
-// 23. POST   /auth/kyb-kye/review
-// 24. GET    /auth/documents/view
-// 25. GET    /auth/accounts
-// 26. POST   /auth/accounts/suspend (and /auth/accounts/{id}/suspend)
-// 27. POST   /auth/accounts/reactivate (and /auth/accounts/{id}/reactivate)
+// 17. GET    /auth/audit-log
+// 18. POST   /auth/kyb/upload
+// 19. POST   /auth/kye/upload
+// 20. GET    /auth/reviewer/verify
+// 21. GET    /auth/kyb-kye/pending
+// 22. POST   /auth/kyb-kye/review
+// 23. GET    /auth/documents/view
+// 24. GET    /auth/accounts
+// 25. POST   /auth/accounts/suspend (and /auth/accounts/{id}/suspend)
+// 26. POST   /auth/accounts/reactivate (and /auth/accounts/{id}/reactivate)
 func TestContract_AuthService(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -880,7 +879,7 @@ func TestContract_AuthService(t *testing.T) {
 	})
 
 	// -------------------------------------------------------------------------
-	// 15. GET /auth/employees & 16. POST /auth/employee/toggle & 17. POST /auth/employee/action
+	// 15. GET /auth/employees & 16. POST /auth/employee/toggle
 	// -------------------------------------------------------------------------
 	t.Run("GET_Auth_Employees", func(t *testing.T) {
 		empURL := fmt.Sprintf("%s/api/v1/auth/employees", cfg.GatewayURL)
@@ -958,36 +957,8 @@ func TestContract_AuthService(t *testing.T) {
 		}
 	})
 
-	t.Run("POST_Auth_Employee_Action", func(t *testing.T) {
-		actionURL := fmt.Sprintf("%s/api/v1/auth/employee/action", cfg.GatewayURL)
-
-		// Negative: Identity mismatch (customer trying to simulate courier action) -> 403/401
-		respBad, _, err := PostJSON(ctx, actionURL, customerToken, map[string]string{
-			"email":  courierEmail,
-			"action": "delivery_completed",
-		})
-		if err != nil {
-			t.Fatalf("Request failed: %v", err)
-		}
-		if respBad.StatusCode != http.StatusForbidden && respBad.StatusCode != http.StatusUnauthorized {
-			t.Errorf("Expected 403/401 for identity mismatch, got %d", respBad.StatusCode)
-		}
-
-		// Happy Path: Courier executes action -> 200 OK
-		respGood, body, err := PostJSON(ctx, actionURL, courierToken, map[string]string{
-			"email":  courierEmail,
-			"action": "clock_in",
-		})
-		if err != nil {
-			t.Fatalf("Request failed: %v", err)
-		}
-		if respGood.StatusCode != http.StatusOK {
-			t.Fatalf("Expected 200 OK, got %d: %s", respGood.StatusCode, string(body))
-		}
-	})
-
 	// -------------------------------------------------------------------------
-	// 18. GET /auth/audit-log
+	// 17. GET /auth/audit-log
 	// -------------------------------------------------------------------------
 	t.Run("GET_Auth_Audit_Log", func(t *testing.T) {
 		auditURL := fmt.Sprintf("%s/api/v1/auth/audit-log", cfg.GatewayURL)
@@ -1029,7 +1000,7 @@ func TestContract_AuthService(t *testing.T) {
 	})
 
 	// -------------------------------------------------------------------------
-	// 19. POST /auth/kyb/upload & 20. POST /auth/kye/upload
+	// 18. POST /auth/kyb/upload & 19. POST /auth/kye/upload
 	// -------------------------------------------------------------------------
 	t.Run("POST_Auth_KYB_Upload", func(t *testing.T) {
 		uploadURL := fmt.Sprintf("%s/api/v1/auth/kyb/upload?type=id_front", cfg.GatewayURL)
@@ -1086,7 +1057,7 @@ func TestContract_AuthService(t *testing.T) {
 	})
 
 	// -------------------------------------------------------------------------
-	// 21. GET /auth/reviewer/verify
+	// 20. GET /auth/reviewer/verify
 	// -------------------------------------------------------------------------
 	t.Run("GET_Auth_Reviewer_Verify", func(t *testing.T) {
 		meURL := fmt.Sprintf("%s/api/me", cfg.ConsoleURL)
@@ -1120,7 +1091,7 @@ func TestContract_AuthService(t *testing.T) {
 	})
 
 	// -------------------------------------------------------------------------
-	// 22. GET /auth/kyb-kye/pending & 23. POST /auth/kyb-kye/review & 24. GET /auth/documents/view
+	// 21. GET /auth/kyb-kye/pending & 22. POST /auth/kyb-kye/review & 23. GET /auth/documents/view
 	// -------------------------------------------------------------------------
 	t.Run("GET_Auth_KYB_KYE_Pending", func(t *testing.T) {
 		queueURL := fmt.Sprintf("%s/api/queue", cfg.ConsoleURL)
@@ -1206,7 +1177,7 @@ func TestContract_AuthService(t *testing.T) {
 	})
 
 	// -------------------------------------------------------------------------
-	// 25. GET /auth/accounts
+	// 24. GET /auth/accounts
 	// -------------------------------------------------------------------------
 	t.Run("GET_Auth_Accounts", func(t *testing.T) {
 		accountsURL := fmt.Sprintf("%s/api/accounts", cfg.ConsoleURL)
@@ -1239,7 +1210,7 @@ func TestContract_AuthService(t *testing.T) {
 	})
 
 	// -------------------------------------------------------------------------
-	// 26. POST /auth/accounts/suspend & 27. POST /auth/accounts/reactivate
+	// 25. POST /auth/accounts/suspend & 26. POST /auth/accounts/reactivate
 	// (including companion routes /auth/accounts/{id}/suspend and reactivate)
 	// -------------------------------------------------------------------------
 	t.Run("POST_Auth_Accounts_Suspend", func(t *testing.T) {

@@ -22,6 +22,14 @@
 #   8. all clear again: ok line and a plain success ping
 #   9. the ping URL never appears in the logs or in ps during a run, and
 #      bash -x is refused
+#  10. with a warning ping file, critical and warning findings go to their
+#      own URL and the other level stays green; a nearly full disk is critical
+#  11. a container that recovers before the recheck does not alert
+#  12. failed OTP emails: critical when none got through, a warning when some
+#      did, nothing below the minimum
+#  13. 5xx answers in the gateway log are counted, a path that looks like one
+#      is not
+#  14. a certificate close to its end, and one that cannot be read, warn
 # shellcheck disable=SC2015 # "A && B || fail" is meant here: fail when either is false
 set -euo pipefail
 export LC_ALL=C
@@ -30,7 +38,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HC="$HERE/../hostcheck.sh"
 PING_SERVER_PY="$HERE/fake_ping_server.py"
 
-for t in docker curl python3; do
+for t in docker curl python3 openssl; do
 	command -v "$t" >/dev/null || {
 		echo "missing tool: $t" >&2
 		exit 1
@@ -43,13 +51,16 @@ PROJ="$ID-proj"
 HC_A="$ID-a"       # healthy healthcheck
 HC_R="$ID-restart" # restarts between two runs (docker restart)
 HC_U="$ID-unheal"  # failing healthcheck
+HC_L="$ID-logs"    # prints service log lines (not part of the project)
 PING_PID=""
+TLS_PID=""
 PING_SECRET=""
 
 cleanup() {
 	local rc=$?
 	[ -z "$PING_PID" ] || kill "$PING_PID" 2>/dev/null || true
-	docker rm -f "$HC_A" "$HC_R" "$HC_U" >/dev/null 2>&1 || true
+	[ -z "$TLS_PID" ] || kill "$TLS_PID" 2>/dev/null || true
+	docker rm -f "$HC_A" "$HC_R" "$HC_U" "$HC_L" >/dev/null 2>&1 || true
 	rm -rf "$WORK"
 	if [ "$rc" -eq 0 ]; then echo "HOSTCHECK RESULT: PASS"; else echo "HOSTCHECK RESULT: FAIL (exit $rc)"; fi
 }
@@ -76,7 +87,8 @@ chmod 600 "$WORK/ping"
 echo "fake ping endpoint on 127.0.0.1:$PPORT (path kept in $WORK/ping, never echoed here)"
 
 export COMPOSE_PROJECT="$PROJ" STATE_DIR="$WORK/state" BACKUP_STATE_DIR="$WORK/backupstate" \
-	PING_FILE="$WORK/ping" DISK_MAX_PCT=85 MEM_MIN_MB=80
+	PING_FILE="$WORK/ping" WARN_PING_FILE="$WORK/ping-warning" DISK_MAX_PCT=101 DISK_CRIT_PCT=101 MEM_MIN_MB=80 \
+	RECHECK_DELAY=0 CERT_HOSTS="" AUTH_CONTAINER="$HC_L" GATEWAY_CONTAINER="$HC_L"
 
 run_hc() { # run_hc <label> [extra env via the caller's command prefix]
 	local label="$1"
@@ -225,3 +237,96 @@ tail -n 2 "$WORK/log-x" | grep -v '^\s*$' || true
 [ "$xrc" -eq 2 ] && grep -q 'refusing to run with xtrace' "$WORK/log-x" || fail "bash -x not refused"
 grep -qF "$PING_SECRET" "$WORK/log-x" && fail "xtrace printed the ping URL"
 pass "bash -x refused (exit $xrc), no URL printed"
+
+# --- 10. two levels ---------------------------------------------------------------
+section "10. critical and warning findings go to their own URL"
+WARN_SECRET="qdhw-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+printf '%s\n' "http://127.0.0.1:$PPORT/$WARN_SECRET" >"$WORK/ping-warning"
+chmod 600 "$WORK/ping-warning"
+expect_pings() { # expect_pings <critical: ok|text> <warning: ok|text>, of the last run
+	local crit warn
+	crit="$(tail -n 2 "$WORK/pinglog" | grep -F "/$PING_SECRET")" || fail "no ping to the critical URL"
+	warn="$(tail -n 2 "$WORK/pinglog" | grep -F "/$WARN_SECRET")" || fail "no ping to the warning URL"
+	if [ "$1" = ok ]; then
+		[[ "$crit" == "PING /$PING_SECRET ok: "* ]] || fail "critical URL should be green: $1"
+	else
+		[[ "$crit" == "PING /$PING_SECRET/fail "*"$1"* ]] || fail "critical URL lacks: $1"
+	fi
+	if [ "$2" = ok ]; then
+		[[ "$warn" == "PING /$WARN_SECRET ok: "* ]] || fail "warning URL should be green"
+	else
+		[[ "$warn" == "PING /$WARN_SECRET/fail "*"$2"* ]] || fail "warning URL lacks: $2"
+	fi
+}
+run_hc 10-clear
+expect_pings ok ok
+DISK_MAX_PCT=0 run_hc 10-warn
+expect_pings ok "disk / usage"
+DISK_MAX_PCT=0 DISK_CRIT_PCT=0 run_hc 10-disk
+expect_pings "disk / usage" ok
+docker stop -t 0 "$HC_A" >/dev/null
+MEM_MIN_MB=100000 run_hc 10-both
+expect_pings "$HC_A is exited" "MemAvailable"
+grep -qE 'FAIL: CRITICAL: .*; WARNING: MemAvailable' "$WORK/log-10-both" || fail "log line does not show both levels"
+pass "each level pings its own URL"
+
+# --- 11. recheck ------------------------------------------------------------------
+section "11. a container that recovers before the recheck"
+(sleep 2 && docker start "$HC_A" >/dev/null) &
+RECHECK_DELAY=8 run_hc 11-recheck
+expect_pings ok ok
+pass "no alert for a problem that is gone at the recheck"
+
+# --- 12. OTP emails ---------------------------------------------------------------
+section "12. OTP email failures"
+fake_logs() { # fake_logs <line>...: a container that printed these lines on stderr
+	docker rm -f "$HC_L" >/dev/null 2>&1 || true
+	docker run -d --name "$HC_L" busybox sh -c 'for l; do echo "$l" >&2; done; sleep 3600' sh "$@" >/dev/null
+	sleep 1
+}
+bad='2026/12/25 10:00:00 [RESEND] Error dispatching OTP email to private@example.com: 401'
+good='2026/12/25 10:00:01 [RESEND] OTP email successfully dispatched to private@example.com (id=1)'
+fake_logs "$bad" "$bad"
+run_hc 12-few
+expect_pings ok ok
+fake_logs "$bad" "$bad" "$bad" "$good"
+run_hc 12-some
+expect_pings ok "OTP emails: 3 failed, 1 sent"
+fake_logs "$bad" "$bad" "$bad"
+run_hc 12-none
+expect_pings "OTP emails: 3 failed, none sent" ok
+grep -rqF 'private@example.com' "$WORK/pinglog" "$WORK"/log-12-* && fail "a customer email left the service log"
+pass "OTP failures: ignored, warning or critical as expected, no email address in a ping"
+
+# --- 13. server errors --------------------------------------------------------------
+section "13. gateway 5xx answers"
+e5='2026/12/25 10:00:00 [TRAFFIC] GET /api/v1/jobs → 502 (1.2ms)'
+e2='2026/12/25 10:00:00 [TRAFFIC] GET /x → 502 (1ms) → 200 (1.2ms)'
+fake_logs "$e5" "$e5" "$e2"
+HTTP_5XX_MIN=3 run_hc 13-below
+expect_pings ok ok
+HTTP_5XX_MIN=2 run_hc 13-5xx
+expect_pings ok "gateway answered 2 requests with 5xx"
+pass "5xx answers counted by their real status"
+docker rm -f "$HC_L" >/dev/null
+
+# --- 14. certificates --------------------------------------------------------------
+section "14. TLS certificate expiry"
+openssl req -x509 -newkey rsa:2048 -nodes -days 5 -subj /CN=t.example \
+	-keyout "$WORK/tls.key" -out "$WORK/tls.crt" 2>/dev/null
+TPORT="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+openssl s_server -accept "127.0.0.1:$TPORT" -cert "$WORK/tls.crt" -key "$WORK/tls.key" -quiet >/dev/null 2>&1 &
+TLS_PID=$!
+sleep 1
+export CERT_HOSTS=t.example CERT_ADDR="127.0.0.1:$TPORT"
+CERT_MIN_DAYS=3 run_hc 14-valid
+expect_pings ok ok
+CERT_MIN_DAYS=10 run_hc 14-soon
+expect_pings ok "certificate of t.example expires in less than 10 days"
+kill "$TLS_PID"
+wait "$TLS_PID" 2>/dev/null || true
+TLS_PID=""
+run_hc 14-unread
+expect_pings ok "certificate of t.example could not be read"
+pass "certificate valid, close to its end, unreadable"
+if grep -qF "$WARN_SECRET" "$WORK"/log-*; then fail "warning ping URL printed in a log"; fi

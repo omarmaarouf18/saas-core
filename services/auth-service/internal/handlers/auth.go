@@ -196,7 +196,6 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/restore-key/login/options", a.RestoreKeyLoginOptions)
 	mux.HandleFunc("/auth/restore-key/login", a.LoginWithRestoreKey)
 	mux.HandleFunc("/auth/employee/toggle", a.ToggleEmployee)
-	mux.HandleFunc("/auth/employee/action", a.SimulateEmployeeAction)
 	mux.HandleFunc("/auth/audit-log", a.GetAuditLog)
 	mux.HandleFunc("/auth/employees", a.GetEmployees)
 	mux.HandleFunc("/auth/user", func(w http.ResponseWriter, r *http.Request) {
@@ -1066,124 +1065,6 @@ func (a *Auth) ToggleEmployee(w http.ResponseWriter, r *http.Request) {
 		"message":        fmt.Sprintf("employee account successfully %s", statusStr),
 		"employee_email": req.EmployeeEmail,
 		"is_active":      req.SetActive,
-	})
-}
-
-// ---------------------------------------------------------------------------
-// POST /auth/employee/action
-// ---------------------------------------------------------------------------
-
-// SimulateEmployeeAction represents a simulated write operation by an employee.
-// It performs validation and appends the action to the audit log.
-//
-// Accepts: { "email", "action" }
-func (a *Auth) SimulateEmployeeAction(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
-			"error": "method not allowed, use POST",
-		})
-		return
-	}
-
-	var req struct {
-		Email  string `json:"email"`
-		Action string `json:"action"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusBadRequest, handlerutil.ErrCodeInvalidJSON, "invalid request body", err)
-		return
-	}
-
-	if req.Email == "" || req.Action == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "email and action are required",
-		})
-		return
-	}
-	if len(req.Action) > 255 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "action cannot exceed 255 characters",
-		})
-		return
-	}
-
-	// Validate caller JWT token matches requested employee email
-	authHeader := r.Header.Get("Authorization")
-	if !strings.HasPrefix(authHeader, "Bearer ") {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{
-			"error": "missing or invalid authorization header, Bearer token required",
-		})
-		return
-	}
-	tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
-	claims, err := jwtutil.ValidateToken(tokenStr)
-	if err != nil {
-		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeInvalidToken, "invalid or expired token", err)
-		return
-	}
-
-	if claims.Email != req.Email {
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "access denied: token identity does not match requested employee email",
-		})
-		return
-	}
-
-	ctx := r.Context()
-
-	// Fetch employee
-	emp := a.store.GetByEmail(ctx, req.Email)
-	if emp == nil || emp.Role != models.RoleEmployee {
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "specified user is not an employee or does not exist",
-		})
-		return
-	}
-
-	// Verify employee is active
-	if !emp.IsActive || emp.EffectiveAccountStatus() == models.AccountStatusSuspended {
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "action blocked: employee account is frozen",
-		})
-		return
-	}
-
-	// Verify employee's owner has approved KYC and is active
-	owner := a.store.GetByID(ctx, emp.OwnerID)
-	if owner == nil || owner.KYCStatus != models.KYCApproved || owner.EffectiveAccountStatus() == models.AccountStatusSuspended || !owner.IsActive {
-		ownerStatus := "none"
-		if owner != nil {
-			ownerStatus = string(owner.KYCStatus)
-		}
-		log.Printf("[KYC BLOCKED] Employee %s (ID: %s, Owner ID: %s) attempted action %q, but owner KYC status is %q", emp.Email, emp.ID, emp.OwnerID, req.Action, ownerStatus)
-		handlerutil.ShipSecurityEvent(r.Context(), "KYC_BLOCKED", "auth-service", emp.ID, emp.OwnerID, fmt.Sprintf("attempted action %s, owner KYC status is %s", req.Action, ownerStatus), handlerutil.GetClientIP(r))
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "action blocked: owner KYC approval is pending",
-		})
-		return
-	}
-
-	// Append to Audit Log (no client IP: routine IPs are not persisted —
-	// forensic IPs stay in CloudWatch security events; see models.AuditEntry).
-	entry := models.AuditEntry{
-		EmployeeID: emp.ID,
-		TenantID:   emp.OwnerID,
-		Action:     req.Action,
-		Timestamp:  time.Now().UTC(),
-	}
-	if err := a.store.AppendAudit(ctx, entry); err != nil {
-		log.Printf("[AUDIT] Failed to record action in audit log: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to record audit entry"})
-		return
-	}
-
-	// #nosec G706 //nolint:gosec -- action is sanitized by stripping carriage return and newline characters to prevent log injection
-	log.Printf("[AUDIT] Action recorded: employee=%s tenant=%s action=%s", emp.ID, emp.OwnerID, strings.ReplaceAll(strings.ReplaceAll(req.Action, "\n", " "), "\r", " "))
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"message":     "action recorded in audit log",
-		"audit_entry": entry.ToResponse(),
 	})
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/api_client.dart';
 import 'package:frontend/features/customer/chat/chat_page.dart';
 
 import '../customer_harness.dart';
@@ -164,6 +165,22 @@ void main() {
       // Polls the new job.
       await tester.pump(const Duration(seconds: 5));
       expect(deps.marketplace.statusCalls.last, 'new-job-77');
+      await unmountOrder(tester, deps);
+    });
+
+    testWidgets('retry of a service hidden since: says it is not available',
+        (tester) async {
+      final deps = CustomerTestDeps();
+      deps.marketplace.nextBookError = ApiClientException('service_not_offered',
+          statusCode: 404, serverMessage: 'server text');
+      await pumpOrder(tester, deps, orderJob(status: 'unavailable'));
+      await tester.tap(find.byKey(const Key('ord_retry_booking')));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(
+              "This service isn't available right now. Choose another one."),
+          findsOneWidget);
+      expect(find.byKey(const Key('ord_view_unavailable')), findsOneWidget);
       await unmountOrder(tester, deps);
     });
 

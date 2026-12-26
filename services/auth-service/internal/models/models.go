@@ -377,7 +377,7 @@ type AuditEntry struct {
 }
 
 // AuditEntryResponse is the client-facing projection of AuditEntry served
-// by GET /auth/audit-log (and echoed by POST /auth/employee/action).
+// by GET /auth/audit-log.
 // It carries only the fields the owner UI consumes; in particular there
 // is no client_ip key.
 type AuditEntryResponse struct {

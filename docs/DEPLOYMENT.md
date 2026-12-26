@@ -839,31 +839,7 @@ notification channel `qd_default`, which the app creates.
 
 ## 11. Database Migrations & Data Model Corrections
 
-### 11.1 ADR-0017 Zero-Commission Data Model Migration (`platform_config`)
-
-When deploying the zero-commission subscription revenue model (ADR-0017), existing production data in the `platform_config` collection must be updated to set `platform_fee_percentage` to `0.0`. `user-service` owns `platform_config` and connects to database `${USER_MONGO_DATABASE:-user_db}` (per Finding #8 database-per-service separation).
-
-Execute the following `mongosh` script against the production MongoDB container:
-
-```bash
-docker compose exec mongo mongosh -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "${USER_MONGO_DATABASE:-user_db}" --eval '
-  db.platform_config.updateOne(
-    { _id: "global" },
-    { $set: { platform_fee_percentage: 0.0, updated_at: new Date() } },
-    { upsert: true }
-  );
-'
-```
-
-Verify migration result:
-```bash
-docker compose exec mongo mongosh -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "${USER_MONGO_DATABASE:-user_db}" --eval '
-  db.platform_config.find({ _id: "global" });
-'
-```
-Expected output: `{ _id: "global", platform_fee_percentage: 0, platform_wallet_id: "platform-central" }`.
-
-### 11.2 KYB/KYE Document Encryption at Rest Migration (`encrypt-documents`)
+### 11.1 KYB/KYE Document Encryption at Rest Migration (`encrypt-documents`)
 
 When upgrading host storage to application-level AES-256-GCM document encryption at rest, any existing unencrypted plaintext identity documents stored on local disk under `STORAGE_BASE_DIR` (e.g. `./data/documents`) must be encrypted in place using `DOCUMENT_ENCRYPTION_KEY`.
 

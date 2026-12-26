@@ -82,9 +82,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enumTxnEscrowRelease => 'Escrow release';
 
   @override
-  String get enumTxnPlatformFee => 'Platform fee';
-
-  @override
   String get enumTxnPayout => 'Payout';
 
   @override
@@ -3282,9 +3279,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ownPlanFeatureTracking => 'Live courier location on your orders';
 
   @override
-  String get ownPlanFeatureNoCommission => 'No commission on your orders';
-
-  @override
   String get ownPlanChangeTitle => 'Changing your plan';
 
   @override
@@ -3802,6 +3796,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ordering is unavailable right now. Try again in a bit.';
 
   @override
+  String get bookErrNotOffered =>
+      'This service isn\'t available right now. Choose another one.';
+
+  @override
   String get bookErrNoCourier =>
       'No courier is available nearby right now. Try again soon.';
 
@@ -3938,7 +3936,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get geoFallbackManual =>
-      'Address suggestions unavailable — you can type it manually.';
+      'Address suggestions aren\'t available now. Make sure the pin is on the place.';
+
+  @override
+  String get geoPickOrMove =>
+      'Choose the address from the list, or set its place on the map';
 
   @override
   String tripDistanceDuration(String km, String minutes) {

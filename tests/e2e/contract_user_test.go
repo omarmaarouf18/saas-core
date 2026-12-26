@@ -1295,11 +1295,13 @@ func TestContract_UserService(t *testing.T) {
 		}
 
 		var parsed struct {
-			CommissionRate float64 `json:"commission_rate"`
-			FeeCap         float64 `json:"fee_cap"`
+			DigitalPaymentsEnabled *bool `json:"digital_payments_enabled"`
 		}
 		if err := json.Unmarshal(body, &parsed); err != nil {
 			t.Errorf("Failed to parse platform config schema: %v", err)
+		}
+		if parsed.DigitalPaymentsEnabled == nil {
+			t.Errorf("platform config lacks digital_payments_enabled: %s", string(body))
 		}
 	})
 

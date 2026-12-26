@@ -148,11 +148,6 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Activates/deactivates employee account.",
 		Targets:     "Reads `users` (owner/employee), updates `users`.",
 	},
-	"POST /auth/employee/action": {
-		Permissions: "Target Employee JWT",
-		Function:    "Records a simulated worker activity.",
-		Targets:     "Writes `audit_logs` collection.",
-	},
 	"GET /auth/employees": {
 		Permissions: "Owner JWT",
 		Function:    "GetEmployees returns all employees registered under the caller's tenant owner account.",
@@ -621,8 +616,8 @@ var KnownEndpoints = map[string]struct {
 	},
 	"GET /users/platform/config": {
 		Permissions: "Public",
-		Function:    "Fetches global fees configuration.",
-		Targets:     "Reads `platform_config` collection.",
+		Function:    "Returns the client configuration (`digital_payments_enabled`).",
+		Targets:     "None (server configuration).",
 	},
 	"POST /users/subscription": {
 		Permissions: "Owner JWT (KYC Approved)",

@@ -1807,16 +1807,16 @@ func TestUserServiceHandlers(t *testing.T) {
 		}
 
 		wallet, _ := s.GetOrCreateWallet(ctx, "kyc-approved-owner-integrity")
-		// Payout for Job B was 50.0. platform fee = 0% (0.0). net = 50.0.
+		// Payout for Job B was 50.0.
 		// Wallet escrow should go from 150.0 to 100.0 (still locking job A's 100.0 escrow).
 		if wallet.EscrowBalance != 100.0 {
 			t.Errorf("Expected wallet escrow balance to be exactly 100.0, got %.2f", wallet.EscrowBalance)
 		}
 
-		// Direct call to ReleaseEscrowWithSplit for Job B again (or for more than locked) should fail
-		err := s.ReleaseEscrowWithSplit(ctx, "kyc-approved-owner-integrity", "job-integrity-B", 10.0)
+		// Direct call to ReleaseEscrow for Job B again (or for more than locked) should fail
+		err := s.ReleaseEscrow(ctx, "kyc-approved-owner-integrity", "job-integrity-B", 10.0)
 		if err == nil {
-			t.Error("Expected ReleaseEscrowWithSplit to fail for already completed/fully-released job")
+			t.Error("Expected ReleaseEscrow to fail for already completed/fully-released job")
 		}
 
 		// (c) Regression Test: UpdateJobLocation rejects implausible-speed jump
@@ -2129,9 +2129,9 @@ func TestUserServiceHandlers(t *testing.T) {
 		if wallet.EscrowBalance != 0.0 {
 			t.Errorf("Expected wallet escrow balance to be 0, got %.2f", wallet.EscrowBalance)
 		}
-		// Complete won or Cancel won: total=500.0 (0% platform commission per ADR-0017).
+		// Complete won or Cancel won: total=500.0.
 		if wallet.TotalBalance != 500.0 {
-			t.Errorf("Expected wallet total balance to be 500.0 (0%% platform commission), got %.2f", wallet.TotalBalance)
+			t.Errorf("Expected wallet total balance to be 500.0, got %.2f", wallet.TotalBalance)
 		}
 
 		// (b) Test: Concurrent CompleteJob vs CompleteJob
@@ -2293,7 +2293,6 @@ func TestUserServiceHandlers(t *testing.T) {
 
 		// Record initial platform and owner wallet balances
 		wBefore, _ := s.GetOrCreateWallet(ctx, "kyc-approved-owner-concurrency")
-		wPlatBefore, _ := s.GetOrCreateWallet(ctx, "platform")
 
 		wg.Add(2)
 		recCompCOD1 := httptest.NewRecorder()
@@ -2337,16 +2336,11 @@ func TestUserServiceHandlers(t *testing.T) {
 			t.Errorf("COD Complete vs Complete: Expected exactly 1 success and 1 failure, got success=%d, fail=%d. Comp1 code: %d, Comp2 code: %d", successCount, failCount, recCompCOD1.Code, recCompCOD2.Code)
 		}
 
-		// Verify 0 fee deduction on owner wallet and 0 platform fee credit (ADR-0017 zero commission)
+		// A COD completion moves no money in the owner wallet
 		wAfter, _ := s.GetOrCreateWallet(ctx, "kyc-approved-owner-concurrency")
-		wPlatAfter, _ := s.GetOrCreateWallet(ctx, "platform")
 
 		if wAfter.TotalBalance != wBefore.TotalBalance {
-			t.Errorf("Expected 0 fee deduction from owner's wallet (ADR-0017 zero commission), got balance: %.2f -> %.2f", wBefore.TotalBalance, wAfter.TotalBalance)
-		}
-
-		if wPlatAfter.TotalBalance != wPlatBefore.TotalBalance {
-			t.Errorf("Expected 0 platform fee credit (ADR-0017 zero commission), got balance: %.2f -> %.2f", wPlatBefore.TotalBalance, wPlatAfter.TotalBalance)
+			t.Errorf("Expected the owner's wallet to stay unchanged, got balance: %.2f -> %.2f", wBefore.TotalBalance, wAfter.TotalBalance)
 		}
 	})
 
