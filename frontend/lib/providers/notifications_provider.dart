@@ -58,7 +58,16 @@ class NotificationsProvider extends ChangeNotifier {
   Stream<NotificationModel> get kycRejectionStream =>
       _kycRejectionController.stream;
 
-  List<NotificationModel> get notifications => _notifications;
+  /// Dismissed here but still undoable: not listed, not yet deleted on the
+  /// server (see [hide]).
+  final Set<String> _hidden = {};
+
+  List<NotificationModel> get notifications => _hidden.isEmpty
+      ? _notifications
+      : [
+          for (final n in _notifications)
+            if (!_hidden.contains(n.id)) n
+        ];
   bool get isConnected => _isConnected;
   bool get isLoadingHistory => _isLoadingHistory;
   bool get isLoadingMore => _isLoadingMore;
@@ -70,7 +79,7 @@ class NotificationsProvider extends ChangeNotifier {
 
   String? get error => _error;
 
-  int get unreadCount => _notifications.where((n) => !n.isRead).length;
+  int get unreadCount => notifications.where((n) => !n.isRead).length;
 
   NotificationsProvider(
     this.apiClient, {
@@ -215,6 +224,7 @@ class NotificationsProvider extends ChangeNotifier {
     _isConnected = false;
     _lastEventId = null;
     _streamToken = null;
+    _hidden.clear(); // never act for a signed-out account
     notifyListeners();
   }
 
@@ -367,7 +377,9 @@ class NotificationsProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> markAllAsRead() async {
+  /// Marks everything read. False when the server refused and the marks were
+  /// taken back.
+  Future<bool> markAllAsRead() async {
     final previousStates = {for (final n in _notifications) n.id: n.isRead};
     for (var n in _notifications) {
       n.isRead = true;
@@ -376,8 +388,9 @@ class NotificationsProvider extends ChangeNotifier {
 
     try {
       await apiClient.post('/notifications/read-all', {});
+      return true;
     } catch (e) {
-      if (_disposed) return; // done mid-write
+      if (_disposed) return true; // done mid-write
       for (final n in _notifications) {
         if (previousStates.containsKey(n.id)) {
           n.isRead = previousStates[n.id]!;
@@ -385,42 +398,63 @@ class NotificationsProvider extends ChangeNotifier {
       }
       _error = friendlyErrorMessage(e);
       notifyListeners();
+      return false;
     }
   }
 
-  Future<void> dismiss(String id) async {
+  /// Takes a notification off the list without deleting it, so it can come
+  /// back with [unhide]. [dismiss] makes it final. A history refresh in
+  /// between does not bring it back.
+  void hide(String id) {
+    if (_hidden.add(id)) notifyListeners();
+  }
+
+  void unhide(String id) {
+    if (_hidden.remove(id)) notifyListeners();
+  }
+
+  bool isHidden(String id) => _hidden.contains(id);
+
+  /// Deletes one. False when the server refused and it is back in the list.
+  Future<bool> dismiss(String id) async {
+    _hidden.remove(id);
     final idx = _notifications.indexWhere((n) => n.id == id);
-    if (idx == -1) return;
+    if (idx == -1) return true;
     final removed = _notifications.removeAt(idx);
     notifyListeners();
 
     try {
       await apiClient.delete('/notifications/$id');
+      return true;
     } catch (e) {
-      if (_disposed) return; // done mid-write
+      if (_disposed) return true; // done mid-write
       if (e is ApiClientException && e.statusCode == 404) {
         // Stale or already removed on server; keep removed locally
         // and do not surface an intrusive error banner.
-        return;
+        return true;
       }
       _notifications.insert(idx.clamp(0, _notifications.length), removed);
       _error = friendlyErrorMessage(e);
       notifyListeners();
+      return false;
     }
   }
 
-  Future<void> clearAll() async {
+  /// Deletes everything. False when the server refused and the list is back.
+  Future<bool> clearAll() async {
     final backup = List<NotificationModel>.from(_notifications);
     _notifications.clear();
     notifyListeners();
 
     try {
       await apiClient.delete('/notifications');
+      return true;
     } catch (e) {
-      if (_disposed) return; // done mid-write
+      if (_disposed) return true; // done mid-write
       _notifications.addAll(backup);
       _error = friendlyErrorMessage(e);
       notifyListeners();
+      return false;
     }
   }
 }

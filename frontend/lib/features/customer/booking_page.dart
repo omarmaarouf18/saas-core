@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/haptics.dart';
 import '../../core/api_error_codes.dart';
 import '../../core/pricing/trip_quote.dart';
 import '../../l10n/l10n.dart';
@@ -11,6 +12,7 @@ import '../../models/marketplace_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../ui/qd_ui.dart';
+import 'booking_draft.dart';
 import 'booking_rules.dart';
 import 'customer_format.dart';
 import 'customer_location.dart';
@@ -23,8 +25,8 @@ import 'service_photo_tile.dart';
 /// opens the picker, with address text and a landmark note), who receives
 /// it ("I am the recipient" by default, or someone else's name, phone and
 /// notes), the package size and notes (delivery and shipping only), the
-/// client price estimate, and cash on delivery as the only payment. "Order
-/// now" stays disabled until a drop-off is set.
+/// client price estimate, and cash on delivery as the only payment. Until a
+/// drop-off is set, the button at the bottom asks for it and opens the picker.
 ///
 /// A booking is exactly: service + pickup + destination (+ optional
 /// address text and notes) + optional recipient + optional package details
@@ -37,19 +39,26 @@ class CustomerBookingPage extends StatefulWidget {
     super.key,
     required this.service,
     required this.pickup,
+    this.draft,
     this.quoteService,
     this.quoteDebounce = const Duration(milliseconds: 600),
   });
 
   final MarketplaceService service;
   final PickedPlace pickup;
+
+  /// Kept by the caller between companies; null = a draft of this page.
+  final BookingDraft? draft;
   final TripQuoteService? quoteService;
   final Duration quoteDebounce;
 
   static Future<void> open(BuildContext context,
-          {required MarketplaceService service, required PickedPlace pickup}) =>
+          {required MarketplaceService service,
+          required PickedPlace pickup,
+          BookingDraft? draft}) =>
       Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => CustomerBookingPage(service: service, pickup: pickup),
+        builder: (_) =>
+            CustomerBookingPage(service: service, pickup: pickup, draft: draft),
       ));
 
   @override
@@ -57,19 +66,17 @@ class CustomerBookingPage extends StatefulWidget {
 }
 
 class _CustomerBookingPageState extends State<CustomerBookingPage> {
-  late PickedPlace _pickup = widget.pickup;
-  PickedPlace? _dropoff;
+  late final BookingDraft _draft = widget.draft ?? BookingDraft();
+  PickedPlace get _pickup => _draft.pickup ?? widget.pickup;
+  PickedPlace? get _dropoff => _draft.dropoff;
   bool _submitting = false;
   bool _booked = false;
   String? _error;
 
-  /// "Someone else" receives it; false = "I am the recipient" (default).
-  bool _someoneElse = false;
-  final _recipientName = TextEditingController();
-  final _recipientPhone = TextEditingController();
-  final _recipientNotes = TextEditingController();
-  String? _packageSize;
-  final _packageNotes = TextEditingController();
+  // Where each checked part of the form is, to bring a problem into view.
+  final _routeKey = GlobalKey();
+  final _recipientKey = GlobalKey();
+  final _packageKey = GlobalKey();
   Map<BookingField, BookingError> _fieldErrors = const {};
 
   Timer? _quoteTimer;
@@ -83,12 +90,20 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
   bool get _withPackage => packageApplies(widget.service.category);
 
   @override
+  void initState() {
+    super.initState();
+    if (_draft.startedFrom != widget.pickup) {
+      _draft
+        ..startedFrom = widget.pickup
+        ..pickup = null;
+    }
+    if (_dropoff != null) _scheduleQuote();
+  }
+
+  @override
   void dispose() {
     _quoteTimer?.cancel();
-    _recipientName.dispose();
-    _recipientPhone.dispose();
-    _recipientNotes.dispose();
-    _packageNotes.dispose();
+    if (widget.draft == null) _draft.dispose();
     super.dispose();
   }
 
@@ -103,12 +118,12 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
         dropoffFloor: dropoff.trimmedFloor,
         dropoffApartment: dropoff.trimmedApartment,
         dropoffNote: dropoff.trimmedNote,
-        someoneElse: _someoneElse,
-        recipientName: _recipientName.text,
-        recipientPhone: _recipientPhone.text,
-        recipientNotes: _recipientNotes.text,
-        packageSize: _packageSize,
-        packageNotes: _packageNotes.text,
+        someoneElse: _draft.someoneElse,
+        recipientName: _draft.recipientName.text,
+        recipientPhone: _draft.recipientPhone.text,
+        recipientNotes: _draft.recipientNotes.text,
+        packageSize: _draft.packageSize,
+        packageNotes: _draft.packageNotes.text,
         withPackage: _withPackage,
       );
 
@@ -146,9 +161,9 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
     _clearError(BookingField.route);
     setState(() {
       if (pickup) {
-        _pickup = picked;
+        _draft.pickup = picked;
       } else {
-        _dropoff = picked;
+        _draft.dropoff = picked;
       }
       _quote = null;
       _quoteFailed = false;
@@ -248,6 +263,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
         _fieldErrors = invalid;
         _error = l10n.bookFixFields;
       });
+      _showFirstError();
       return;
     }
     setState(() {
@@ -285,6 +301,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
         });
         return;
       }
+      Haptics.done();
       // Refresh "My orders" in the background; the order opens right away.
       unawaited(marketplace.fetchCustomerJobs(token));
       setState(() {
@@ -304,7 +321,28 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           _error = l10n.custBookingFailed(bookingBannerText(l10n, e));
         }
       });
+      if (field != null) _showFirstError();
     }
+  }
+
+  /// Scrolls to the first part of the form with a problem: the button is at
+  /// the bottom and the field may be off the screen.
+  void _showFirstError() {
+    final key = _fieldErrors.containsKey(BookingField.route)
+        ? _routeKey
+        : _fieldErrors.keys.any(const {
+            BookingField.recipientName,
+            BookingField.recipientPhone,
+            BookingField.recipientNotes,
+          }.contains)
+            ? _recipientKey
+            : _packageKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = key.currentContext;
+      if (!mounted || target == null) return;
+      Scrollable.ensureVisible(target,
+          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
   }
 
   /// "Who receives it?" ("Who's riding?" for rides): I am / someone else,
@@ -313,6 +351,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
     final ride = isRide(widget.service.category);
     return [
       Semantics(
+          key: _recipientKey,
           header: true,
           child: Text(ride ? l10n.bookPassengerTitle : l10n.bookRecipientTitle,
               style: title)),
@@ -325,11 +364,11 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
               label: ride ? l10n.bookPassengerMe : l10n.bookRecipientMe),
           QdSegment(value: true, label: l10n.bookRecipientOther),
         ],
-        selected: _someoneElse,
+        selected: _draft.someoneElse,
         onChanged: (v) {
           if (_submitting) return;
           setState(() {
-            _someoneElse = v;
+            _draft.someoneElse = v;
             // Errors of hidden fields go away with them.
             _fieldErrors = Map.of(_fieldErrors)
               ..remove(BookingField.recipientName)
@@ -339,13 +378,13 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           });
         },
       ),
-      if (_someoneElse) ...[
+      if (_draft.someoneElse) ...[
         const SizedBox(height: QdSpace.x3),
         QdTextField(
           key: const Key('cust_book_recipient_name'),
           label: l10n.bookRecipientName,
           hint: ride ? l10n.bookPassengerNameHint : l10n.bookRecipientNameHint,
-          controller: _recipientName,
+          controller: _draft.recipientName,
           enabled: !_submitting,
           errorText: _errorOf(BookingField.recipientName),
           textInputAction: TextInputAction.next,
@@ -359,7 +398,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           label: l10n.bookRecipientPhone,
           hint: '01012345678',
           helperText: l10n.bookRecipientPhoneHelp,
-          controller: _recipientPhone,
+          controller: _draft.recipientPhone,
           enabled: !_submitting,
           errorText: _errorOf(BookingField.recipientPhone),
           ltr: true,
@@ -377,7 +416,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           key: const Key('cust_book_recipient_notes'),
           label: l10n.bookRecipientNotes,
           hint: l10n.bookRecipientNotesHint,
-          controller: _recipientNotes,
+          controller: _draft.recipientNotes,
           enabled: !_submitting,
           errorText: _errorOf(BookingField.recipientNotes),
           maxLines: 2,
@@ -393,7 +432,10 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
       AppLocalizations l10n, QdColors c, TextStyle title) {
     final sizeError = _errorOf(BookingField.packageSize);
     return [
-      Semantics(header: true, child: Text(l10n.bookPackageTitle, style: title)),
+      Semantics(
+          key: _packageKey,
+          header: true,
+          child: Text(l10n.bookPackageTitle, style: title)),
       const SizedBox(height: QdSpace.x2),
       Text(l10n.bookPackageSize,
           style: QdText.secondary.copyWith(color: c.textSecondary)),
@@ -406,10 +448,10 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
           for (final size in kPackageSizes)
             QdChoice(value: size, label: packageSizeLabel(l10n, size)),
         ],
-        selected: _packageSize,
+        selected: _draft.packageSize,
         onChanged: (v) {
           if (_submitting) return;
-          setState(() => _packageSize = v);
+          setState(() => _draft.packageSize = v);
           _clearError(BookingField.packageSize);
         },
       ),
@@ -423,7 +465,7 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
         key: const Key('cust_book_package_notes'),
         label: l10n.bookPackageNotes,
         hint: l10n.bookPackageNotesHint,
-        controller: _packageNotes,
+        controller: _draft.packageNotes,
         enabled: !_submitting,
         errorText: _errorOf(BookingField.packageNotes),
         maxLines: 2,
@@ -452,133 +494,138 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.custConfirmOrder)),
-      body: ListView(
+      // Not a lazy list: every part exists, so a problem can be scrolled to.
+      body: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.fromSTEB(
             QdSpace.gutter, QdSpace.x1, QdSpace.gutter, QdSpace.x4),
-        children: [
-          Row(
-            children: [
-              ServicePhotoTile(
-                  key: const Key('cust_book_service_photo'),
-                  serviceId: service.id,
-                  photoUrl: service.photoUrl,
-                  photoVersion: service.photoVersion,
-                  name: service.name,
-                  size: 44),
-              const SizedBox(width: QdSpace.x3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(service.name,
-                        style:
-                            QdText.rowTitleSm.copyWith(color: c.textPrimary)),
-                    Text(categoryLabel(l10n, service.category),
-                        style:
-                            QdText.secondary.copyWith(color: c.textSecondary)),
-                  ],
-                ),
-              ),
-              QdButton.text(
-                key: const Key('cust_book_change_service'),
-                label: l10n.custChange,
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-            ],
-          ),
-          if (_closed) ...[
-            const SizedBox(height: QdSpace.x4),
-            QdBanner(
-                tone: QdBannerTone.danger, message: l10n.custServiceClosed),
-          ],
-          const SizedBox(height: QdSpace.x5),
-          Semantics(
-              header: true,
-              child: Text(l10n.custRouteTitle, style: sectionTitle)),
-          const SizedBox(height: QdSpace.x2),
-          QdRouteStops(
-            key: const Key('cust_book_route'),
-            pickup: QdRouteStop(
-              caption: l10n.qdPickup,
-              value: placeTitle(l10n, _pickup),
-              note: placeNote(_pickup),
-              placeholder: l10n.custChooseLocation,
-              onTap: _submitting ? null : () => _pick(pickup: true),
-            ),
-            dropoff: QdRouteStop(
-              caption: l10n.qdDropoff,
-              value: dropoff == null ? null : placeTitle(l10n, dropoff),
-              note: dropoff == null ? null : placeNote(dropoff),
-              placeholder: l10n.custChooseDropoff,
-              onTap: _submitting ? null : () => _pick(pickup: false),
-            ),
-          ),
-          if (_errorOf(BookingField.route) case final routeError?) ...[
-            const SizedBox(height: QdSpace.x2),
-            Text(routeError,
-                key: const Key('cust_book_route_error'),
-                style: QdText.caption.copyWith(color: c.danger)),
-          ],
-          const SizedBox(height: QdSpace.x5),
-          Semantics(
-              header: true,
-              child: Text(l10n.custPriceTitle, style: sectionTitle)),
-          const SizedBox(height: QdSpace.x2),
-          if (_quoteLoading) ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Row(
-              key: const Key('cust_book_quote_loading'),
               children: [
-                SizedBox(
-                  width: 12,
-                  height: 12,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2, color: c.textSecondary),
-                ),
-                const SizedBox(width: QdSpace.x2),
+                ServicePhotoTile(
+                    key: const Key('cust_book_service_photo'),
+                    serviceId: service.id,
+                    photoUrl: service.photoUrl,
+                    photoVersion: service.photoVersion,
+                    name: service.name,
+                    size: 44),
+                const SizedBox(width: QdSpace.x3),
                 Expanded(
-                  child: Text(l10n.custQuoteLoading,
-                      style: QdText.caption.copyWith(color: c.textSecondary)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(service.name,
+                          style:
+                              QdText.rowTitleSm.copyWith(color: c.textPrimary)),
+                      Text(categoryLabel(l10n, service.category),
+                          style: QdText.secondary
+                              .copyWith(color: c.textSecondary)),
+                    ],
+                  ),
+                ),
+                QdButton.text(
+                  key: const Key('cust_book_change_service'),
+                  label: l10n.custChange,
+                  onPressed: () => Navigator.of(context).maybePop(),
                 ),
               ],
             ),
+            if (_closed) ...[
+              const SizedBox(height: QdSpace.x4),
+              QdBanner(
+                  tone: QdBannerTone.danger, message: l10n.custServiceClosed),
+            ],
+            const SizedBox(height: QdSpace.x5),
+            Semantics(
+                key: _routeKey,
+                header: true,
+                child: Text(l10n.custRouteTitle, style: sectionTitle)),
             const SizedBox(height: QdSpace.x2),
-          ],
-          _buildPriceBreakdown(l10n, c, service, estimate),
-          const SizedBox(height: QdSpace.x5),
-          QdCard(
-            key: const Key('cust_book_payment'),
-            subtle: true,
-            padding: const EdgeInsets.all(14),
-            child: MergeSemantics(
-              child: Row(
+            QdRouteStops(
+              key: const Key('cust_book_route'),
+              pickup: QdRouteStop(
+                caption: l10n.qdPickup,
+                value: placeTitle(l10n, _pickup),
+                note: placeNote(_pickup),
+                placeholder: l10n.custChooseLocation,
+                onTap: _submitting ? null : () => _pick(pickup: true),
+              ),
+              dropoff: QdRouteStop(
+                caption: l10n.qdDropoff,
+                value: dropoff == null ? null : placeTitle(l10n, dropoff),
+                note: dropoff == null ? null : placeNote(dropoff),
+                placeholder: l10n.custChooseDropoff,
+                onTap: _submitting ? null : () => _pick(pickup: false),
+              ),
+            ),
+            if (_errorOf(BookingField.route) case final routeError?) ...[
+              const SizedBox(height: QdSpace.x2),
+              Text(routeError,
+                  key: const Key('cust_book_route_error'),
+                  style: QdText.caption.copyWith(color: c.danger)),
+            ],
+            const SizedBox(height: QdSpace.x5),
+            Semantics(
+                header: true,
+                child: Text(l10n.custPriceTitle, style: sectionTitle)),
+            const SizedBox(height: QdSpace.x2),
+            if (_quoteLoading) ...[
+              Row(
+                key: const Key('cust_book_quote_loading'),
                 children: [
-                  Icon(Icons.payments_outlined,
-                      size: QdSize.iconLg, color: c.textPrimary),
-                  const SizedBox(width: QdSpace.x3),
+                  SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: c.textSecondary),
+                  ),
+                  const SizedBox(width: QdSpace.x2),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l10n.custPayCash,
-                            style: QdText.rowTitleSm
-                                .copyWith(color: c.textPrimary)),
-                        Text(l10n.custPayOnlineSoon,
-                            style: QdText.caption
-                                .copyWith(color: c.textSecondary)),
-                      ],
-                    ),
+                    child: Text(l10n.custQuoteLoading,
+                        style: QdText.caption.copyWith(color: c.textSecondary)),
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: QdSpace.x5),
-          ..._recipientSection(l10n, sectionTitle),
-          if (_withPackage) ...[
+              const SizedBox(height: QdSpace.x2),
+            ],
+            _buildPriceBreakdown(l10n, c, service, estimate),
             const SizedBox(height: QdSpace.x5),
-            ..._packageSection(l10n, c, sectionTitle),
+            QdCard(
+              key: const Key('cust_book_payment'),
+              subtle: true,
+              padding: const EdgeInsets.all(14),
+              child: MergeSemantics(
+                child: Row(
+                  children: [
+                    Icon(Icons.payments_outlined,
+                        size: QdSize.iconLg, color: c.textPrimary),
+                    const SizedBox(width: QdSpace.x3),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l10n.custPayCash,
+                              style: QdText.rowTitleSm
+                                  .copyWith(color: c.textPrimary)),
+                          Text(l10n.custPayOnlineSoon,
+                              style: QdText.caption
+                                  .copyWith(color: c.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: QdSpace.x5),
+            ..._recipientSection(l10n, sectionTitle),
+            if (_withPackage) ...[
+              const SizedBox(height: QdSpace.x5),
+              ..._packageSection(l10n, c, sectionTitle),
+            ],
           ],
-        ],
+        ),
       ),
       bottomNavigationBar: QdFooterBar(
         child: Column(
@@ -604,7 +651,11 @@ class _CustomerBookingPageState extends State<CustomerBookingPage> {
               loading: _submitting,
               // Stays enabled while loading so it keeps its gold fill;
               // QdButton ignores taps while [loading].
-              onPressed: _ready ? _submit : null,
+              onPressed: _ready
+                  ? _submit
+                  : dropoff == null && !_closed
+                      ? () => _pick(pickup: false)
+                      : null,
             ),
           ],
         ),

@@ -1265,5 +1265,14 @@
   "courCancelYourReason": "السبب اللي كتبته: {reason}",
   "remainingToPickup": "فاضل {km} كم على نقطة الاستلام",
   "remainingToDropoff": "فاضل {km} كم على نقطة الوصول",
-  "courFromPlace": "من {place}"
+  "courFromPlace": "من {place}",
+  "authLoginSubtitleConsole": "ادخل على حسابك عشان تدير طلبات شركتك وفريقك",
+  "authLoginSubtitleEmployees": "ادخل على حسابك عشان تستلم الطلبات وتوصّلها",
+  "custLocationOffLastPickup": "مقدرناش نعرف مكانك، فالشركات دي حوالين آخر مكان استلمنا منك فيه. اختار منطقة تانية لو إنت في مكان غيره.",
+  "ntfRemoved": "الإشعار اتمسح",
+  "ntfRemoveFailed": "مقدرناش نمسح الإشعار، فرجّعناه.",
+  "ntfClearFailed": "مقدرناش نمسح الإشعارات، فرجّعناها.",
+  "ntfMarkAllFailed": "مقدرناش نعلّم إنها اتقرت.",
+  "chatSending": "بتتبعت…",
+  "chatNotSent": "متبعتتش. دوس عشان تحاول تاني."
 }

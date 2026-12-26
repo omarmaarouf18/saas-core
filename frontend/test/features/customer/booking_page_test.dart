@@ -48,7 +48,7 @@ Future<void> _chooseDropoff(WidgetTester tester, {String? note}) async {
 }
 
 void main() {
-  testWidgets('before a drop-off: disabled button, base price, COD only',
+  testWidgets('before a drop-off: the button asks for it, base price, COD only',
       (tester) async {
     await _pumpBooking(tester, CustomerTestDeps(),
         pickup: const PickedPlace(
@@ -61,7 +61,7 @@ void main() {
     expect(find.text('Your current location'), findsOneWidget);
     expect(find.text('Floor 3'), findsOneWidget);
     expect(find.text('Choose the drop-off place first'), findsOneWidget);
-    expect(_submit(tester).onPressed, isNull);
+    expect(_submit(tester).onPressed, isNotNull);
     // Tenant base price wins over the service base price.
     expect(find.text('EGP 25'), findsOneWidget);
     expect(find.text('EGP 5'), findsOneWidget);

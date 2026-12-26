@@ -5298,5 +5298,41 @@
         "type": "String"
       }
     }
+  },
+  "authLoginSubtitleConsole": "Sign in to run your company's orders and team",
+  "@authLoginSubtitleConsole": {
+    "description": "SMOOTH-UX."
+  },
+  "authLoginSubtitleEmployees": "Sign in to receive orders and deliver them",
+  "@authLoginSubtitleEmployees": {
+    "description": "SMOOTH-UX."
+  },
+  "custLocationOffLastPickup": "We couldn't get your location, so these companies are near your last pickup place. Pick another area if you're somewhere else.",
+  "@custLocationOffLastPickup": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfRemoved": "Notification removed",
+  "@ntfRemoved": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfRemoveFailed": "We couldn't remove the notification, so it's back.",
+  "@ntfRemoveFailed": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfClearFailed": "We couldn't clear your notifications, so they're back.",
+  "@ntfClearFailed": {
+    "description": "SMOOTH-UX."
+  },
+  "ntfMarkAllFailed": "We couldn't mark them as read.",
+  "@ntfMarkAllFailed": {
+    "description": "SMOOTH-UX."
+  },
+  "chatSending": "Sending…",
+  "@chatSending": {
+    "description": "SMOOTH-UX."
+  },
+  "chatNotSent": "Not sent. Tap to try again.",
+  "@chatNotSent": {
+    "description": "SMOOTH-UX."
   }
 }

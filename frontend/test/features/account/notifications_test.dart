@@ -75,8 +75,7 @@ void main() {
         () {
       expect(
           notificationTarget(
-              notif('1', 'cancellation_requested', jobId: 'j-42'),
-              'owner'),
+              notif('1', 'cancellation_requested', jobId: 'j-42'), 'owner'),
           const NotificationTarget(NotificationTargetKind.job, 'j-42',
               NotificationTarget(NotificationTargetKind.order, 'j-42')));
       expect(
@@ -85,13 +84,9 @@ void main() {
               'owner'),
           const NotificationTarget(NotificationTargetKind.job, 'abc_9',
               NotificationTarget(NotificationTargetKind.order, 'abc_9')));
-      expect(
-          notificationTarget(
-              notif('1', 'cancellation_requested'),
-              'owner'),
+      expect(notificationTarget(notif('1', 'cancellation_requested'), 'owner'),
           const NotificationTarget(NotificationTargetKind.orders));
-      expect(kind('dispute_resolved', 'owner'),
-          NotificationTargetKind.orders);
+      expect(kind('dispute_resolved', 'owner'), NotificationTargetKind.orders);
       expect(
           kind('kyc_rejected', 'owner'), NotificationTargetKind.verification);
       expect(
@@ -120,8 +115,7 @@ void main() {
           kind('cancellation_resolved', 'employee',
               params: {'variant': 'accept'}),
           NotificationTargetKind.jobs);
-      expect(
-          kind('cancellation_resolved', 'employee'),
+      expect(kind('cancellation_resolved', 'employee'),
           NotificationTargetKind.jobs);
       expect(kind('dispute_resolved', 'employee'), NotificationTargetKind.jobs);
       expect(kind('kyc_rejected', 'employee'),
@@ -164,9 +158,7 @@ void main() {
               notif('1', 'ticket_assigned', params: {'ticket_id': 'abc-123'}),
               'user'),
           const NotificationTarget(NotificationTargetKind.ticket, 'abc-123'));
-      expect(
-          notificationTarget(
-              notif('1', 'ticket_resolved'), 'user'),
+      expect(notificationTarget(notif('1', 'ticket_resolved'), 'user'),
           const NotificationTarget(NotificationTargetKind.tickets));
     });
 
@@ -314,8 +306,49 @@ void main() {
       final (feed, _, _) = await _pump(tester, list);
       await tester.drag(find.byKey(const Key('ntf_n1')), const Offset(-500, 0));
       await tester.pumpAndSettle();
+      // Gone from the list; deleted once the undo line closes.
+      expect(find.text('A courier accepted your order'), findsNothing);
+      expect(feed.calls, isNot(contains('dismiss:n1')));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       expect(feed.calls, contains('dismiss:n1'));
       expect(find.text('A courier accepted your order'), findsNothing);
+    });
+
+    testWidgets('swipe, then undo: nothing is deleted', (tester) async {
+      final (feed, _, _) = await _pump(tester, list);
+      await tester.drag(find.byKey(const Key('ntf_n1')), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('A courier accepted your order'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(feed.calls, isNot(contains('dismiss:n1')));
+    });
+
+    testWidgets('refused by the server: back in the list, with a retry',
+        (tester) async {
+      final (feed, _, _) = await _pump(tester, list);
+      feed.refuse = true;
+      await tester.drag(find.byKey(const Key('ntf_n1')), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('A courier accepted your order'), findsOneWidget);
+      expect(find.text("We couldn't remove the notification, so it's back."),
+          findsOneWidget);
+      feed.refuse = false;
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('A courier accepted your order'), findsNothing);
+    });
+
+    testWidgets('mark all read refused: says so', (tester) async {
+      final (feed, _, _) = await _pump(tester, list);
+      feed.refuse = true;
+      await tester.tap(find.byKey(const Key('ntf_mark_all')));
+      await tester.pumpAndSettle();
+      expect(find.text("We couldn't mark them as read."), findsOneWidget);
     });
 
     testWidgets('clear all asks first', (tester) async {

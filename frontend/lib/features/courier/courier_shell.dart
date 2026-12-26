@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/haptics.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/employee_jobs_provider.dart';
@@ -21,7 +24,8 @@ import 'task_page.dart';
 /// Redesigned courier shell (FE-COURIER): Task / My jobs / Account with a
 /// [QdBottomNav], or the blocked screen while the
 /// account is suspended or paused. A job offer or alert refreshes the
-/// jobs, and shows a notice unless the offer itself is on screen.
+/// jobs, vibrates, and shows a notice unless the offer itself is on screen.
+/// Coming back to the app refreshes the jobs too.
 class CourierShell extends StatefulWidget {
   const CourierShell({super.key, this.initialIndex = 0, this.now});
 
@@ -40,6 +44,8 @@ class _CourierShellState extends State<CourierShell> {
   late final CourierController _ctl;
   NotificationsProvider? _notifications;
   String? _lastAlertId;
+  late final AppLifecycleListener _lifecycle;
+  Timer? _buzz;
 
   @override
   void initState() {
@@ -50,6 +56,7 @@ class _CourierShellState extends State<CourierShell> {
       auth: context.read<AuthProvider>(),
       now: widget.now,
     );
+    _lifecycle = AppLifecycleListener(onShow: _ctl.refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _ctl.refresh();
@@ -63,6 +70,8 @@ class _CourierShellState extends State<CourierShell> {
 
   @override
   void dispose() {
+    _buzz?.cancel();
+    _lifecycle.dispose();
     _notifications?.removeListener(_onNotifications);
     _ctl.dispose();
     super.dispose();
@@ -85,14 +94,28 @@ class _CourierShellState extends State<CourierShell> {
     final isOffer = _notifications!.notifications.first.type == 'job_offer';
     // Not refresh(): one already in flight may predate this offer.
     await _ctl.reload();
-    // The offer page says it all, and a notice there would cover Accept and
-    // Decline while the offer's countdown runs.
-    if (!mounted || (_index == 0 && _ctl.offer != null)) return;
+    if (!mounted) return;
     // The history loads after the shell opens: its newest offer may be long
     // gone.
     if (isOffer && _ctl.offer == null) return;
+    _vibrate();
+    // The offer page says it all, and a notice there would cover Accept and
+    // Decline while the offer's countdown runs.
+    if (_index == 0 && _ctl.offer != null) return;
     showCourierNotice(context, context.l10n.newDispatchAlertMessage,
         key: const Key('job_alert_dispatch_snackbar'));
+  }
+
+  /// Three pulses: the phone may be in a pocket or on a holder, and the offer
+  /// runs out.
+  void _vibrate() {
+    _buzz?.cancel();
+    Haptics.attention();
+    var left = 2;
+    _buzz = Timer.periodic(const Duration(milliseconds: 400), (t) {
+      Haptics.attention();
+      if (--left == 0) t.cancel();
+    });
   }
 
   /// What notification links can show here: the Task tab (offer or
