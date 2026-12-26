@@ -16,9 +16,9 @@
 #      signature, the Mongo password or a value from the fake .env
 #   2. restore.sh of the UPLOADED copies: per-collection document counts equal
 #      the source exactly; restored volume files equal the source (sha256)
-#      for documents, attachments and service photos; the volume count report
+#      for documents, attachments, weft chat and service photos; the volume count report
 #      matches the source file counts and a run directory missing an expected
-#      volume is flagged with a WARNING;
+#      volume is flagged with a WARNING and still restores;
 #      the secrets file is decrypted to a mode-600 file, nothing of its
 #      contents (not even a variable name) is printed, it is deleted without
 #      -k, and with -k it is kept and equal to the source
@@ -50,6 +50,7 @@ WORK="$(mktemp -d)"
 MONGO="$ID-mongo"
 VOL_DOCS="$ID-documents"
 VOL_ATT="$ID-attachments"
+VOL_CHAT="$ID-weft_chat"
 VOL_PH="$ID-service_photos"
 FAKE_PID=""
 PING_PID=""
@@ -60,7 +61,7 @@ cleanup() {
 	[ -z "$FAKE_PID" ] || kill "$FAKE_PID" 2>/dev/null || true
 	[ -z "$PING_PID" ] || kill "$PING_PID" 2>/dev/null || true
 	docker rm -f "$MONGO" >/dev/null 2>&1 || true
-	docker volume rm "$VOL_DOCS" "$VOL_ATT" "$VOL_PH" >/dev/null 2>&1 || true
+	docker volume rm "$VOL_DOCS" "$VOL_ATT" "$VOL_CHAT" "$VOL_PH" >/dev/null 2>&1 || true
 	rm -rf "$WORK"
 	if [ "$rc" -eq 0 ]; then echo "E2E RESULT: PASS"; else echo "E2E RESULT: FAIL (exit $rc)"; fi
 }
@@ -127,15 +128,18 @@ echo "seeded mongo container $MONGO"
 
 docker volume create "$VOL_DOCS" >/dev/null
 docker volume create "$VOL_ATT" >/dev/null
+docker volume create "$VOL_CHAT" >/dev/null
 docker volume create "$VOL_PH" >/dev/null
-docker run --rm -v "$VOL_DOCS:/d" -v "$VOL_ATT:/a" -v "$VOL_PH:/p" --entrypoint sh "$IMAGE" -c '
+docker run --rm -v "$VOL_DOCS:/d" -v "$VOL_ATT:/a" -v "$VOL_CHAT:/c" -v "$VOL_PH:/p" --entrypoint sh "$IMAGE" -c '
 set -e
 for u in 1 2 3; do mkdir -p /d/user-$u; for k in 1 2 3 4; do head -c $((u * k * 7000)) /dev/urandom >/d/user-$u/kyc-$k.enc; done; done
 mkdir -p "/d/space dir"; echo hello >"/d/space dir/a b.txt"
 for t in 1 2; do mkdir -p /a/ticket-$t; for k in 1 2 3; do head -c $((t * k * 5000)) /dev/urandom >/a/ticket-$t/att-$k.bin; done; done
+mkdir -p /c/attachments/ticket-9; for k in 1 2 3 4 5; do head -c $((k * 4000)) /dev/urandom >/c/attachments/ticket-9/att-$k; done
+chown -R 65532:65532 /c; chmod 700 /c/attachments
 chmod 600 /d/user-1/kyc-1.enc
 for o in 1 2 3; do for v in 1 2; do mkdir -p /p/services/owner-$o; head -c $((o * v * 3000)) /dev/urandom >/p/services/owner-$o/photo_$v.jpg; done; done'
-echo "seeded volumes $VOL_DOCS, $VOL_ATT, $VOL_PH"
+echo "seeded volumes $VOL_DOCS, $VOL_ATT, $VOL_CHAT, $VOL_PH"
 
 mkdir -p "$WORK/blob" "$WORK/state" "$WORK/backups"
 # Fake production .env: comments, blank lines, export, a quoted value.
@@ -175,7 +179,7 @@ printf '%s\n' "http://127.0.0.1:$PPORT/$PING_SECRET" >"$WORK/ping"
 chmod 600 "$WORK/ping"
 echo "fake ping endpoint on 127.0.0.1:$PPORT (path kept in $WORK/ping)"
 
-export MONGO_CONTAINER="$MONGO" VOLUMES="$VOL_DOCS $VOL_ATT $VOL_PH" OPTIONAL_VOLUMES="$ID-caddy-missing" \
+export MONGO_CONTAINER="$MONGO" VOLUMES="$VOL_DOCS $VOL_ATT $VOL_CHAT $VOL_PH" OPTIONAL_VOLUMES="$ID-caddy-missing" \
 	BACKUP_DIR="$WORK/backups" STATE_DIR="$WORK/state" SAS_FILE="$WORK/sas" ENV_FILE="$WORK/env" \
 	RECIPIENT_FILE="$WORK/recipient.pub" BLOB_PREFIX="e2e-host" MIN_FREE_MB=100 BACKUP_ALLOW_HTTP=1 \
 	PING_FILE="$WORK/ping"
@@ -206,8 +210,8 @@ cat "$WORK/fake.log"
 RUN1="$(find "$WORK/backups" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n 1)"
 n_local="$(find "$WORK/backups/$RUN1" -type f | wc -l)"
 n_201="$(grep -c ' -> 201' "$WORK/fake.log")"
-[ "$n_local" -eq 6 ] && [ "$n_201" -eq 6 ] || fail "expected 6 local files and 6 uploads, got $n_local / $n_201"
-pass "6 artifacts (mongo, 3 volumes incl. service photos, env, SHA256SUMS) written locally and uploaded with 201"
+[ "$n_local" -eq 7 ] && [ "$n_201" -eq 7 ] || fail "expected 7 local files and 7 uploads, got $n_local / $n_201"
+pass "7 artifacts (mongo, 4 volumes incl. weft chat and service photos, env, SHA256SUMS) written locally and uploaded with 201"
 [ -f "$WORK/backups/$RUN1/env-$RUN1.age" ] || fail "env-$RUN1.age missing"
 grep -q "  env-$RUN1.age\$" "$WORK/backups/$RUN1/SHA256SUMS" || fail "env-$RUN1.age not in SHA256SUMS"
 env_line="$(grep -n " .*/env-$RUN1.age -> 201" "$WORK/fake.log" | cut -d: -f1)"
@@ -263,15 +267,15 @@ else
 fi
 
 mkdir -p "$WORK/restore-tmp"
-RESTORE_TMP="$WORK/restore-tmp" "$RESTORE_SH" -k -i "$WORK/key.txt" "$UP/$VOL_DOCS-$RUN1.tar.gz.age" "$UP/$VOL_ATT-$RUN1.tar.gz.age" "$UP/$VOL_PH-$RUN1.tar.gz.age" | tee "$WORK/restore-vol.log"
+RESTORE_TMP="$WORK/restore-tmp" "$RESTORE_SH" -k -i "$WORK/key.txt" "$UP/$VOL_DOCS-$RUN1.tar.gz.age" "$UP/$VOL_ATT-$RUN1.tar.gz.age" "$UP/$VOL_CHAT-$RUN1.tar.gz.age" "$UP/$VOL_PH-$RUN1.tar.gz.age" | tee "$WORK/restore-vol.log"
 src_sums() { # src_sums <volume>
 	docker run --rm -v "$1:/s:ro" --entrypoint sh "$IMAGE" -c 'cd /s && find . -type f -print0 | sort -z | xargs -0 sha256sum'
 }
 mapfile -t vdirs < <(find "$WORK/restore-tmp" -mindepth 1 -maxdepth 1 -type d | sort)
-[ "${#vdirs[@]}" -eq 3 ] || fail "expected 3 extracted dirs, got ${#vdirs[@]}"
+[ "${#vdirs[@]}" -eq 4 ] || fail "expected 4 extracted dirs, got ${#vdirs[@]}"
 i=0
-for vol in "$VOL_DOCS" "$VOL_ATT" "$VOL_PH"; do
-	# restore.sh extracts in argument order: documents, attachments, photos.
+for vol in "$VOL_DOCS" "$VOL_ATT" "$VOL_CHAT" "$VOL_PH"; do
+	# restore.sh extracts in argument order: documents, attachments, chat, photos.
 	d="$(grep -o "$WORK/restore-tmp/qd-restore-[A-Za-z0-9]*" "$WORK/restore-vol.log" | sed -n "$((i + 1))p")"
 	src_sums "$vol" >"$WORK/src-$i.sums"
 	(cd "$d" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >"$WORK/dst-$i.sums"
@@ -287,15 +291,25 @@ rm -rf "$WORK/restore-tmp"
 # A run directory holding only the volume artifacts: every expected volume
 # present -> no WARNING; one more expected volume -> exactly that WARNING.
 mkdir -p "$WORK/vols-only" "$WORK/restore-tmp"
-for v in "$VOL_DOCS" "$VOL_ATT" "$VOL_PH"; do cp "$UP/$v-$RUN1.tar.gz.age" "$WORK/vols-only/"; done
-EXPECTED_VOLUMES="$VOL_DOCS $VOL_ATT $VOL_PH" RESTORE_TMP="$WORK/restore-tmp" "$RESTORE_SH" -i "$WORK/key.txt" "$WORK/vols-only" >"$WORK/restore-dir.log"
+for v in "$VOL_DOCS" "$VOL_ATT" "$VOL_CHAT" "$VOL_PH"; do cp "$UP/$v-$RUN1.tar.gz.age" "$WORK/vols-only/"; done
+EXPECTED_VOLUMES="$VOL_DOCS $VOL_ATT $VOL_CHAT $VOL_PH" RESTORE_TMP="$WORK/restore-tmp" "$RESTORE_SH" -i "$WORK/key.txt" "$WORK/vols-only" >"$WORK/restore-dir.log"
 ! grep -q 'WARNING' "$WORK/restore-dir.log" || fail "unexpected WARNING with every expected volume present: $(grep WARNING "$WORK/restore-dir.log")"
-[ "$(grep -c '^volume ' "$WORK/restore-dir.log")" -eq 3 ] || fail "run dir restore: expected 3 volume report lines"
-EXPECTED_VOLUMES="$VOL_DOCS $VOL_ATT $VOL_PH $ID-missing" RESTORE_TMP="$WORK/restore-tmp" "$RESTORE_SH" -i "$WORK/key.txt" "$WORK/vols-only" >"$WORK/restore-dir2.log"
+[ "$(grep -c '^volume ' "$WORK/restore-dir.log")" -eq 4 ] || fail "run dir restore: expected 4 volume report lines"
+EXPECTED_VOLUMES="$VOL_DOCS $VOL_ATT $VOL_CHAT $VOL_PH $ID-missing" RESTORE_TMP="$WORK/restore-tmp" "$RESTORE_SH" -i "$WORK/key.txt" "$WORK/vols-only" >"$WORK/restore-dir2.log"
 [ "$(grep -c 'WARNING' "$WORK/restore-dir2.log")" -eq 1 ] && grep -q "WARNING: vols-only has no backup of volume $ID-missing" "$WORK/restore-dir2.log" ||
 	fail "missing expected volume not flagged exactly once"
 grep -E '^(volume |== WARNING)' "$WORK/restore-dir2.log"
-pass "run dir restore: 3 volume report lines; a missing expected volume is flagged with one WARNING"
+pass "run dir restore: 4 volume report lines; a missing expected volume is flagged with one WARNING"
+
+# A run taken before the weft chat volume was backed up: it still restores
+# (exit 0, the other volumes reported), with one WARNING for the chat volume.
+rm "$WORK/vols-only/$VOL_CHAT-$RUN1.tar.gz.age"
+EXPECTED_VOLUMES="$VOL_DOCS $VOL_ATT $VOL_CHAT $VOL_PH" RESTORE_TMP="$WORK/restore-tmp" "$RESTORE_SH" -i "$WORK/key.txt" "$WORK/vols-only" >"$WORK/restore-old.log" ||
+	fail "restore of a run without the chat volume failed: $(cat "$WORK/restore-old.log")"
+[ "$(grep -c '^volume ' "$WORK/restore-old.log")" -eq 3 ] || fail "older run: expected 3 volume report lines"
+[ "$(grep -c 'WARNING' "$WORK/restore-old.log")" -eq 1 ] && grep -q "WARNING: vols-only has no backup of volume $VOL_CHAT" "$WORK/restore-old.log" ||
+	fail "older run: missing chat volume not flagged exactly once"
+pass "older run without the chat volume: restores with exit 0, 3 volumes, one WARNING"
 rm -rf "$WORK/restore-tmp" "$WORK/vols-only"
 
 mkdir -p "$WORK/restore-tmp"
