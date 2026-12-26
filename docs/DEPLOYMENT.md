@@ -750,6 +750,9 @@ notification channel `qd_default`, which the app creates.
 
 ### Step 9.5: Sign in with Google and Apple
 
+How the sign-in works, the data it gets and what is set today:
+[runbooks/SOCIAL-SIGN-IN.md](runbooks/SOCIAL-SIGN-IN.md).
+
 `auth-service` lets customers sign in with Google and Apple once these are in
 `/home/deploybot/.env`. Each provider is off, and its endpoint answers `503
 social_disabled`, while its variables are empty. A malformed value stops the
@@ -770,12 +773,13 @@ service at startup, so the CD pre-flight catches it before the switch.
    scp ~/Downloads/AuthKey_<key id>.p8 <you>@<vm>:/tmp/apple.p8
    ```
 
-2. On the VM, append everything to `.env` without the key ever reaching the
-   screen, the shell history or a command line, then destroy the copy:
+2. On the VM, append the values to `.env` without the key ever reaching the
+   screen, the shell history or a command line, then destroy the copy. Leave out
+   the `GOOGLE` line if the first command lists it:
 
    ```bash
    chmod 600 /tmp/apple.p8
-   sudo grep -cE '^(GOOGLE|APPLE)_SIGN_IN_' /home/deploybot/.env   # must print 0; else delete those lines first (sudoedit)
+   sudo grep -oE '^(GOOGLE|APPLE)_SIGN_IN_[A-Z0-9_]+' /home/deploybot/.env   # names only; delete old APPLE lines first (sudoedit)
    {
      echo 'GOOGLE_SIGN_IN_CLIENT_IDS=<web client id>'
      echo 'APPLE_SIGN_IN_BUNDLE_ID=app.waddify'
