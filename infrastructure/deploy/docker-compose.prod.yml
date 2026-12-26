@@ -150,10 +150,10 @@ services:
   # ports/saas-chat. Same routes, Mongo collections and WebSocket protocol;
   # Ed25519 tokens only, callers identified by their mTLS certificates.
   # Pinned by tag and digest to the image weft's images.yml built from dev @
-  # c01e05a (PR 78: ticket context_id as free text). The image line stays right under the service name:
+  # b1088a1 (staff levels and ticket transfer). The image line stays right under the service name:
   # deploy.yml's preflight reads it with grep -A2.
   chat-service:
-    image: ghcr.io/omarmaarouf18/weft-saas-chat:sha-c01e05a@sha256:ce66e29be147dd51c9dee9ff092a13d20657a44d1ad3152494f95018b13cf8fd
+    image: ghcr.io/omarmaarouf18/weft-saas-chat:sha-b1088a1@sha256:f80c2fa9426134df85e1b7b1cdefee01776970d9e9a5109f92a1dee553e5c2b4
     container_name: saas-chat-service
     logging: *default-logging
     mem_limit: 56m
@@ -177,6 +177,10 @@ services:
       # and history carry over.
       MONGO_DATABASE: ${MONGO_INITDB_DATABASE}
       REDIS_URI: ${REDIS_URI}
+      # Mongo and Redis are plaintext inside saas-net, on this one host. The port
+      # refuses that outside dev unless it is told the network is trusted.
+      MONGO_ALLOW_PLAINTEXT: "true"
+      REDIS_ALLOW_PLAINTEXT: "true"
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
       USER_SERVICE_URL: ${USER_SERVICE_URL}
       NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}

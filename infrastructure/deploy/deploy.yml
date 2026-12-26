@@ -134,16 +134,25 @@ jobs:
 
             echo "Pre-flight check: $svc ($IMAGE)"
 
+            # The weft chat port also checks the variables compose sets for it
+            # and reads its certificate files, so it gets both from compose:
+            # the values the container will really start with (CHAT-WEFT-UPGRADE).
+            case "$IMAGE" in
+              */weft-saas-chat:*)
+                if docker compose run --rm --no-deps -T "$svc" -check-env 2>&1; then
+                  echo "PREFLIGHT OK: $svc"
+                else
+                  echo "::error::PREFLIGHT FAILED: $svc config validation failed."
+                  PREFLIGHT_FAILED=1
+                fi
+                continue
+                ;;
+            esac
+
             # TLS cert paths are hardcoded literals in docker-compose.yml (not from .env),
             # so we pass dummy values. config.Load() only checks non-empty strings, not
             # file existence — actual file reads happen later in main() via tlsutil.
-            # The weft chat port (CHAT-WEFT2) refuses to start while the
-            # removed shared secrets are set; compose blanks them for it, so
-            # the preflight does too.
             EXTRA_ENV=()
-            case "$IMAGE" in
-              */weft-saas-chat:*) EXTRA_ENV=(-e JWT_SECRET= -e INTERNAL_SERVICE_TOKEN= -e GATEWAY_SECRET=) ;;
-            esac
             # JWT_SIGNING_KEYS (the Ed25519 seed) reaches only the auth-service in
             # compose; every verifier refuses it, so the preflight blanks it for
             # the others exactly like compose does (DEPLOY-SIGNKEY).

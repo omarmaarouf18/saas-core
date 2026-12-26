@@ -498,6 +498,12 @@ Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one.
 3. **saas-core services**: auth-service first or together with the others, because they ask it who may do what.
 4. **Chat (weft)**: publish the weft image, then pin its tag in `infrastructure/deploy/docker-compose.prod.yml`. It reads the level from auth-service and counts a missing one as `support`, so before step 3 nobody could resolve another person's ticket. Until step 4, ticket transfer answers with an error and the old ticket rules stay.
 
+   The first weft image newer than `sha-c01e05a` treats a Redis without its generation marker as one that lost its data, and refuses every token issued until then. Set the marker once, before that deploy, so nobody has to sign in again. `NX` keeps a marker that is already there:
+
+   ```bash
+   docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning set jwt:store_generation 1 NX'
+   ```
+
 ##### Console service URLs (internal network)
 The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
 
