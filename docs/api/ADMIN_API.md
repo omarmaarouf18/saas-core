@@ -96,6 +96,34 @@ A custom role gets only the numbers of what it can see: accounts (`accounts.view
 
 **Audit**: `ShipSecurityEvent` `ADMIN_OVERVIEW_VIEWED` only (no `admin_audit` record; counts only).
 
+### `GET /admin/overview/trends`
+Compares the last seven days (`week`) with the seven before (`before`), so that the console can show rates and changes instead of bare counts.
+
+- **Service**: `user-service` (also `GET /users/admin/overview/trends`)
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Query Parameters**: None
+
+**Response `200 OK`**:
+```json
+{
+  "jobs": {
+    "week": {"total": 412, "delivered": 371, "cancelled": 22, "cash": 298, "customers": 187, "owners": 24, "delivery_minutes": 41.5},
+    "before": {"total": 380, "delivered": 331, "cancelled": 31, "cash": 285, "customers": 171, "owners": 22, "delivery_minutes": 46.2},
+    "daily": [{"date": "2026-12-13", "total": 51, "delivered": 47, "cancelled": 3}]
+  },
+  "delivered_value": {"week": 31240.5, "before": 27810},
+  "top_owners": [{"owner_id": "usr-1", "delivered": 88}],
+  "subscriptions": {"paid": 19, "ending_7d": 3},
+  "accounts": {"new_accounts_7d": 114, "new_accounts_prev_7d": 96, "customers": 2210, "owners": 41, "owners_verified": 33, "employees": 120, "employees_verified": 97},
+  "tickets": {"tickets_7d": 44, "tickets_prev_7d": 51, "resolved_7d": 40, "resolved_prev_7d": 49, "resolve_minutes_7d": 95, "resolve_minutes_prev_7d": 130, "oldest_waiting_minutes": 210}
+}
+```
+- A job counts in the period it was booked in, whatever happened later. `daily` goes by the calendar day in Egypt and skips days without a job; its first day is not whole.
+- `delivery_minutes` is the average from booking to delivery. It is left out when nothing was delivered, and so are `resolve_minutes_*` and `oldest_waiting_minutes` when there is no such ticket.
+- `delivered_value` is what customers paid for the delivered jobs. It needs `money.view` (managers).
+- A part the reviewer has no permission for is left out: `jobs` (`jobs.view`), `top_owners` (`jobs.view` and `accounts.view`), `subscriptions`, `accounts`, `tickets`.
+- `accounts` or `tickets` is `"unavailable"` when that service fails, or is older than this endpoint.
+
 ---
 
 ## 3. Jobs Lookup & Mutations

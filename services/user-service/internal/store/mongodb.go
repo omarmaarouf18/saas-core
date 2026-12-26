@@ -148,6 +148,11 @@ func (s *MongoDB) ensureIndexes(ctx context.Context) error {
 		return fmt.Errorf("jobs employee_id_status_sub_status index: %w", err)
 	}
 	if _, err := s.jobs.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "created_at", Value: -1}},
+	}); err != nil {
+		return fmt.Errorf("jobs created_at index: %w", err)
+	}
+	if _, err := s.jobs.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "created_at", Value: -1}},
 	}); err != nil {
 		return fmt.Errorf("jobs owner_id_status_created_at index: %w", err)

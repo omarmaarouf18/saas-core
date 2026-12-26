@@ -461,8 +461,12 @@ func (c *Chat) GetInternalOverviewStats(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]int64{
-		"open_tickets":     openTickets,
-		"assigned_tickets": assignedTickets,
-	})
+	stats, err := c.store.TicketTrends(r.Context(), time.Now().UTC())
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to get ticket overview stats", err)
+		return
+	}
+	stats["open_tickets"] = openTickets
+	stats["assigned_tickets"] = assignedTickets
+	writeJSON(w, http.StatusOK, stats)
 }

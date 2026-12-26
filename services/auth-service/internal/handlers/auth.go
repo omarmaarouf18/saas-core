@@ -4175,12 +4175,16 @@ func (a *Auth) GetInternalOverviewStats(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]int64{
-		"pending_kyb_kye":    pendingKYC,
-		"new_accounts_today": newToday,
-		"new_accounts_7d":    new7d,
-		"suspended_accounts": suspended,
-	})
+	stats, err := a.store.AccountTrends(r.Context(), time.Now().UTC())
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to get overview stats", err)
+		return
+	}
+	stats["pending_kyb_kye"] = pendingKYC
+	stats["new_accounts_today"] = newToday
+	stats["new_accounts_7d"] = new7d
+	stats["suspended_accounts"] = suspended
+	writeJSON(w, http.StatusOK, stats)
 }
 
 // GetUserByPhone looks up a user by phone number for internal service calls.

@@ -64,6 +64,17 @@ func TestAuth_GetInternalOverviewStats(t *testing.T) {
 		CreatedAt:     now.AddDate(0, 0, -10),
 	})
 
+	// 5. Verified owner, from before the two weeks that are compared
+	s.CreateUser(ctx, &models.User{
+		ID:        "user-verified-kyb",
+		Email:     "verified@example.com",
+		Username:  "verified_owner",
+		Role:      models.RoleOwner,
+		KYCStatus: models.KYCApproved,
+		IsActive:  true,
+		CreatedAt: now.AddDate(0, -1, 0),
+	})
+
 	// Test 1: Unauthorized without internal token
 	reqNoAuth := httptest.NewRequest(http.MethodGet, "/auth/internal/overview-stats", nil)
 	recNoAuth := httptest.NewRecorder()
@@ -106,6 +117,11 @@ func TestAuth_GetInternalOverviewStats(t *testing.T) {
 	}
 	if stats["suspended_accounts"] < 1 {
 		t.Errorf("expected at least 1 suspended_accounts, got %d", stats["suspended_accounts"])
+	}
+	for key, want := range map[string]int64{"new_accounts_prev_7d": 1, "customers": 2, "owners": 2, "owners_verified": 1, "employees": 1, "employees_verified": 0} {
+		if stats[key] != want {
+			t.Errorf("%s = %d, want %d", key, stats[key], want)
+		}
 	}
 }
 

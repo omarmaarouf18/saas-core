@@ -864,6 +864,16 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Returns aggregated metrics across user-service (subscriptions, GPS disputes, stuck COD jobs, jobs today) and calls auth/chat services with resilient fallbacks.",
 		Targets:     "Reads `subscriptions` and `jobs` collections, calls `auth-service` and `chat-service` internal overview endpoints. Ships security audit event.",
 	},
+	"GET /users/admin/overview/trends": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Alias for /admin/overview/trends; compares the last seven days with the seven before.",
+		Targets:     "Reads `jobs` and `subscriptions` collections, calls `auth-service` and `chat-service` internal overview endpoints.",
+	},
+	"GET /admin/overview/trends": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Compares the last seven days with the seven before: jobs, delivery time, delivered value (managers), accounts, tickets, and the jobs of each day.",
+		Targets:     "Reads `jobs` and `subscriptions` collections, calls `auth-service` and `chat-service` internal overview endpoints.",
+	},
 	"GET /users/admin/jobs": {
 		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
 		Function:    "Alias for /admin/jobs; paginated job lookup with filters by id, phone, actor, status, and date range.",

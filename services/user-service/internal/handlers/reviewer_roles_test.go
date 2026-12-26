@@ -73,6 +73,7 @@ func TestReviewerRoles_RouteMatrix(t *testing.T) {
 		permission   reviewerauth.Permission
 	}{
 		{"GET", "/admin/overview", reviewerauth.SignedIn},
+		{"GET", "/admin/overview/trends", reviewerauth.SignedIn},
 		{"GET", "/admin/jobs", reviewerauth.JobsView},
 		{"GET", "/admin/jobs/j1", reviewerauth.JobsView},
 		{"POST", "/admin/jobs/j1/reveal-phones", reviewerauth.JobsRevealPhones},

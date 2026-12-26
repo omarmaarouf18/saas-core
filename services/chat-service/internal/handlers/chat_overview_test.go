@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestChat_GetInternalOverviewStats(t *testing.T) {
@@ -79,5 +80,20 @@ func TestChat_GetInternalOverviewStats(t *testing.T) {
 	}
 	if stats["assigned_tickets"] < 1 {
 		t.Errorf("expected at least 1 assigned_tickets, got %d", stats["assigned_tickets"])
+	}
+
+	// A week later the same tickets are the ones of the week before.
+	later, err := mongoStore.TicketTrends(ctx, time.Now().UTC().AddDate(0, 0, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats["tickets_7d"] != later["tickets_prev_7d"] || stats["resolved_7d"] < 1 || stats["resolved_7d"] != later["resolved_prev_7d"] {
+		t.Errorf("tickets of the week: %v, a week later: %v", stats, later)
+	}
+	if later["tickets_7d"] != 0 || later["oldest_waiting_minutes"] < 7*24*60 {
+		t.Errorf("a week later: %v", later)
+	}
+	if _, ok := later["resolve_minutes_7d"]; ok {
+		t.Errorf("an average of no tickets: %v", later)
 	}
 }
