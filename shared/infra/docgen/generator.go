@@ -303,6 +303,36 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Returns merged, paginated audit logs with actor, action, target, and date filtering (ADR-0023).",
 		Targets:     "Reads `audit_log` collection.",
 	},
+	"GET /admin/approvals": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Lists approval requests, newest first: the caller's own, for managers also those from support, for admins all (ADR-0033).",
+		Targets:     "Reads `approval_requests` collection.",
+	},
+	"POST /admin/approvals": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "Support asks management for an action above their level. Takes a reason.",
+		Targets:     "Writes `approval_requests` and `admin_audit` collections.",
+	},
+	"POST /admin/approvals/guard": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Called by the services with the admin's token before an action that takes two admins: allows it, or stores it as a request.",
+		Targets:     "Writes `approval_requests` and `admin_audit` collections.",
+	},
+	"POST /admin/approvals/{id}/approve": {
+		Permissions: "Reviewer Token (level: manager) & `X-Internal-Token`",
+		Function:    "Marks a request from support as approved, after the manager carried the action out.",
+		Targets:     "Updates `approval_requests`, writes `admin_audit`.",
+	},
+	"POST /admin/approvals/{id}/reject": {
+		Permissions: "Reviewer Token (level: manager) & `X-Internal-Token`",
+		Function:    "Rejects a request with a note for the requester.",
+		Targets:     "Updates `approval_requests`, writes `admin_audit`.",
+	},
+	"POST /admin/approvals/{id}/cancel": {
+		Permissions: "Reviewer Token (level: support) & `X-Internal-Token`",
+		Function:    "The requester takes a request back.",
+		Targets:     "Updates `approval_requests`, writes `admin_audit`.",
+	},
 	"GET /admin/staff": {
 		Permissions: "Reviewer Token (level: manager) & (`X-Internal-Token` or the chat-service certificate)",
 		Function:    "Lists the console staff who can sign in now with id, name and level, to choose who a ticket goes to.",

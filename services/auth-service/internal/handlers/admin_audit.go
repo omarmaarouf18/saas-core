@@ -28,6 +28,10 @@ const (
 	auditTeamRole          = "team.role_change"
 	auditTeamStop          = "team.stop"
 	auditTeamToken         = "team.token_renew"
+	auditApprovalRequest   = "approval.request"
+	auditApprovalApprove   = "approval.approve"
+	auditApprovalReject    = "approval.reject"
+	auditApprovalCancel    = "approval.cancel"
 )
 
 // adminAuditMaxLimit caps how many records one /internal/admin-audit call

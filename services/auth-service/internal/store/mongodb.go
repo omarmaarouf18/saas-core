@@ -76,6 +76,9 @@ func NewMongoDB(ctx context.Context, uri, dbName string, otpCipher *otpcrypto.Ci
 	if err := s.ensureAdminAuditIndexes(ctx); err != nil {
 		return nil, err
 	}
+	if err := s.ensureApprovalIndexes(ctx); err != nil {
+		return nil, err
+	}
 
 	if err := s.ensureRestoreKeyIndexes(ctx); err != nil {
 		return nil, err

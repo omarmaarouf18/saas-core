@@ -50,6 +50,22 @@ func setupAdminNotificationTestContext(t *testing.T) (*Notification, *memoryStor
 			return
 		}
 
+		if r.URL.Path == "/admin/approvals/guard" {
+			var approval struct {
+				RequestID string         `json:"request_id"`
+				Params    map[string]any `json:"params"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&approval)
+			title, _ := approval.Params["title"].(map[string]any)
+			// A broadcast titled "Two admins" waits unless it approves apr-1.
+			if title["en"] == "Two admins" && approval.RequestID != "apr-1" {
+				_, _ = w.Write([]byte(`{"allowed":false,"waiting_id":"apr-1"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"allowed":true}`))
+			return
+		}
+
 		if r.URL.Path == "/auth/internal/audience-lookup" {
 			var req map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&req)
@@ -517,5 +533,36 @@ func TestValidateDeepLink_RejectDotSegments(t *testing.T) {
 				t.Errorf("validateDeepLink(%q) = %v, want %v", tc.link, got, tc.valid)
 			}
 		})
+	}
+}
+
+func TestAdminNotifications_SecondAdmin(t *testing.T) {
+	_, _, mux, token, mockAuth := setupAdminNotificationTestContext(t)
+	defer mockAuth.Close()
+	send := func(extra string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/admin/notifications/send", strings.NewReader(`{"reason":"Holiday","audience":{"kind":"everyone"},
+			"title":{"en":"Two admins","ar":"عطلة"},"body":{"en":"Closed today","ar":"مغلق اليوم"},"idempotency_key":"two-admins"`+extra+`}`))
+		req.Header.Set("X-Internal-Token", "test-internal-token-456")
+		req.Header.Set("X-Reviewer-Token", token)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	for _, tc := range []struct {
+		name, extra string
+		status      int
+	}{
+		{"dry run", `,"dry_run":true`, http.StatusOK},
+		{"test send", `,"test_user_id":"me","idempotency_key":"test-send"`, http.StatusAccepted},
+		{"first admin", `,"confirm_audience_size":1200`, http.StatusConflict},
+		{"second admin", `,"confirm_audience_size":1200,"approval_id":"apr-1"`, http.StatusAccepted},
+	} {
+		rec := send(tc.extra)
+		if rec.Code != tc.status {
+			t.Errorf("%s: %d %s", tc.name, rec.Code, rec.Body)
+		}
+		if tc.status == http.StatusConflict && !strings.Contains(rec.Body.String(), `"request_id":"apr-1"`) {
+			t.Errorf("%s: %s", tc.name, rec.Body)
+		}
 	}
 }
