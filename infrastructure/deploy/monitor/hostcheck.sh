@@ -35,6 +35,8 @@
 #   7. server errors: 5xx answers in the last HTTP_WINDOW, counted in the
 #      gateway log
 #   8. the public TLS certificates are valid for CERT_MIN_DAYS more days
+#   9. the last fallback deploy from GitLab did not fail:
+#      /var/lib/quickdelivery-updater/FAILED absent (scripts/continuity/updater.sh)
 # Only counts leave the logs of 6 and 7: they hold customer emails and paths.
 #
 # Secrets: both ping URLs are secrets. They live in the root-only ping files
@@ -80,6 +82,7 @@ PING_FILE="${PING_FILE:-/etc/quickdelivery-monitor/ping}"
 WARN_PING_FILE="${WARN_PING_FILE:-/etc/quickdelivery-monitor/ping-warning}"
 STATE_DIR="${STATE_DIR:-/var/lib/quickdelivery-monitor}"
 BACKUP_STATE_DIR="${BACKUP_STATE_DIR:-/var/lib/quickdelivery-backup}"
+UPDATER_STATE_DIR="${UPDATER_STATE_DIR:-/var/lib/quickdelivery-updater}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-5}"
 MAX_TIME="${MAX_TIME:-10}"
 
@@ -252,6 +255,11 @@ for host in $CERT_HOSTS; do
 		fail_add "certificate of $host expires in less than $CERT_MIN_DAYS days"
 	fi
 done
+
+# --- 9. fallback deploy failure marker --------------------------------------------
+if [ -f "$UPDATER_STATE_DIR/FAILED" ]; then
+	fail_add "updater FAILED marker present: $(head -c 120 "$UPDATER_STATE_DIR/FAILED" | tr -s ' \n' ' ')"
+fi
 
 # --- result: ping, then log the outcome (the log is neutral: ok or findings) ------
 summary="disk ${diskpct:-?}%, mem ${mem_mb:-?}MB, $N_CONTAINERS containers of $COMPOSE_PROJECT"

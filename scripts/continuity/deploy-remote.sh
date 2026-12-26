@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 #
-# scripts/continuity/deploy-remote.sh — the production-VM half of
-# deploy-direct.sh (CONTINUITY). Not run by hand: deploy-direct.sh sends it
-# over SSH and runs it as deploybot. It puts the new deployment files into the
+# scripts/continuity/deploy-remote.sh — the production-VM half of a deploy
+# without GitHub (CONTINUITY). Not run by hand: deploy-direct.sh sends it over
+# SSH, and updater.sh takes it from the GitLab release. It puts the new deployment files into the
 # runner's own workspace as a commit (deploy.yml's rollback restores HEAD~1),
 # checks that every image is present, then runs the deploy.yml steps rendered
 # by render_steps.py.
 #
 # usage: deploy-remote.sh <payload dir> <workspace> <commit sha>
+# exit 75: another deploy is running, nothing was done
 set -euo pipefail
 
 PAYLOAD="$1"
@@ -20,11 +21,19 @@ die() {
 	exit 1
 }
 
+busy() {
+	echo "deploy-remote: $*" >&2
+	exit 75
+}
+
+# deploy.yml waits for this lock before it touches anything.
 exec 9>"${HOME}/.continuity-deploy.lock"
-flock -n 9 || die "another direct deploy is running"
+flock -n 9 || busy "another deploy without GitHub is running"
 if pgrep -f 'Runner\.Worker' >/dev/null; then
-	die "a GitHub Actions job is running on this VM; wait for it to finish"
+	busy "a GitHub Actions job is running on this VM; wait for it to finish"
 fi
+# This run holds the lock; its own copy of that step must not wait for it.
+export CONTINUITY_DEPLOY=1
 
 [ -f "$HOME/.env" ] || die "$HOME/.env is missing: restore it first (docs/runbooks/BACKUP-RESTORE.md)"
 
@@ -139,4 +148,10 @@ echo
 if [ "$FAILED" -ne 0 ]; then
 	die "DEPLOY FAILED for $SHA; read the output above (deploy.yml rolls back by itself when the health check fails)"
 fi
+# deploy.yml reads this to refuse a delayed job that would deploy an older commit.
+mkdir -p "$HOME/.continuity/tree"
+rm -f "$HOME/.continuity/sha"
+cp docker-compose.yml Caddyfile "$HOME/.continuity/tree/"
+cp "$PAYLOAD/ancestors" "$HOME/.continuity/ancestors"
+echo "$SHA" >"$HOME/.continuity/sha"
 echo "DEPLOY_VERIFIED: $SHA"
