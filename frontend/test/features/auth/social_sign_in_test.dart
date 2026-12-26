@@ -16,7 +16,7 @@ import 'package:frontend/services/social_sign_in.dart';
 
 import '../account/account_harness.dart';
 
-// SOCIAL-SIGN-IN (issue #12): Google and Apple in the customer app.
+// SOCIAL-SIGN-IN (issue #12): Google and Apple.
 
 const _signup = SocialSignupNeeded(
     ticket: 't-1', email: 'mona@example.com', suggestedName: 'Mona Ali');
@@ -62,11 +62,12 @@ void main() {
       expect(offered(TargetPlatform.linux), isEmpty);
     });
 
-    test('customers only, and only in builds with the IDs', () {
-      expect(
-          offered(TargetPlatform.android, client: AppClient.console), isEmpty);
-      expect(offered(TargetPlatform.android, client: AppClient.employees),
-          isEmpty);
+    test('all apps on Android, only in builds with the IDs', () {
+      for (final client in [AppClient.console, AppClient.employees]) {
+        expect(offered(TargetPlatform.android, client: client),
+            [SocialProvider.google]);
+        expect(offered(TargetPlatform.iOS, client: client), isEmpty);
+      }
       expect(
           SocialSignIn.offered(
               client: AppClient.customer, platform: TargetPlatform.android),
@@ -121,12 +122,14 @@ void main() {
 
     sheets.fail = false;
     deps.auth.failNext['socialLogin'] = const AuthFailure("You're not allowed.",
-        status: 403, code: 'social_customers_only');
+        status: 403, code: 'social_no_account');
     await tester.ensureVisible(find.text('Retry'));
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(sheets.opened, 2);
-    expect(find.text('This account signs in with its email and password.'),
+    expect(
+        find.text(
+            'No staff account uses this email. Ask your company to add you.'),
         findsOneWidget);
     expect(find.byKey(const Key('login_error')), findsNothing);
 
@@ -177,6 +180,16 @@ void main() {
       expect(deps.auth.calls.last,
           'completeSocialSignup:t-1|Mona Ali|01001234567');
       expect(deps.nav.homes, 1);
+    });
+
+    testWidgets('the console app talks about the business', (tester) async {
+      AppClient.debugOverride = AppClient.console;
+      addTearDown(() => AppClient.debugOverride = null);
+      await _pump(
+          tester, AuthTestDeps(), const SocialSignupPage(signup: _signup));
+      expect(
+          find.textContaining('finish your business account'), findsOneWidget);
+      expect(find.textContaining('courier'), findsNothing);
     });
 
     for (final (code, shown) in [

@@ -77,7 +77,7 @@ class SocialSignedIn extends SocialLoginResult {
   const SocialSignedIn();
 }
 
-/// A new customer: a name and a phone number are still needed.
+/// A new user: a name and a phone number are still needed.
 class SocialSignupNeeded extends SocialLoginResult {
   const SocialSignupNeeded({
     required this.ticket,
