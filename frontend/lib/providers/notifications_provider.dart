@@ -49,6 +49,12 @@ class NotificationsProvider extends ChangeNotifier {
   /// after every await so the completion path stays silent post-teardown.
   bool _disposed = false;
 
+  /// Counts sign-outs ([unsubscribe]). A request that was sent before one
+  /// belongs to the previous account, so its answer is dropped.
+  int _session = 0;
+
+  bool _isOver(int session) => _disposed || session != _session;
+
   /// Broadcast stream of KYC/KYE rejection outcome notifications (ADR-0021).
   /// The app root listens to this to present an immediate in-app dialog with
   /// the rejection reason; the notification also lands in the normal list.
@@ -224,7 +230,14 @@ class NotificationsProvider extends ChangeNotifier {
     _isConnected = false;
     _lastEventId = null;
     _streamToken = null;
-    _hidden.clear(); // never act for a signed-out account
+    // Nothing of this account may show, or be acted on, for the next one.
+    _session++;
+    _notifications.clear();
+    _hidden.clear();
+    _hasMore = false;
+    _isLoadingHistory = false;
+    _isLoadingMore = false;
+    _error = null;
     notifyListeners();
   }
 
@@ -246,6 +259,7 @@ class NotificationsProvider extends ChangeNotifier {
 
   Future<void> fetchHistory({bool refresh = false, int limit = 30}) async {
     if (_isLoadingHistory) return;
+    final session = _session;
     _isLoadingHistory = true;
     _error = null;
     notifyListeners();
@@ -255,7 +269,7 @@ class NotificationsProvider extends ChangeNotifier {
         '/notifications/history',
         queryParams: {'limit': limit.toString()},
       );
-      if (_disposed) return; // done mid-fetch
+      if (_isOver(session)) return; // done mid-fetch
 
       List<dynamic> rawList = [];
       if (response is Map && response['notifications'] is List) {
@@ -286,17 +300,20 @@ class NotificationsProvider extends ChangeNotifier {
       }
       _notifications.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     } catch (e) {
-      if (_disposed) return; // done mid-fetch: don't even record the error
+      if (_isOver(session)) return; // mid-fetch: don't even record the error
       debugPrint('Error fetching notification history: $e');
       _error = friendlyErrorMessage(e);
     } finally {
-      _isLoadingHistory = false;
-      if (!_disposed) notifyListeners();
+      if (!_isOver(session)) {
+        _isLoadingHistory = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> loadMore({int limit = 30}) async {
     if (_isLoadingMore || !_hasMore || _notifications.isEmpty) return;
+    final session = _session;
     _isLoadingMore = true;
     notifyListeners();
 
@@ -309,7 +326,7 @@ class NotificationsProvider extends ChangeNotifier {
           'before': oldest,
         },
       );
-      if (_disposed) return; // done mid-fetch
+      if (_isOver(session)) return; // done mid-fetch
 
       List<dynamic> rawList = [];
       if (response is Map && response['notifications'] is List) {
@@ -332,12 +349,14 @@ class NotificationsProvider extends ChangeNotifier {
       }
       _notifications.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     } catch (e) {
-      if (_disposed) return; // done mid-fetch
+      if (_isOver(session)) return; // done mid-fetch
       debugPrint('Error loading more notifications: $e');
       _error = friendlyErrorMessage(e);
     } finally {
-      _isLoadingMore = false;
-      if (!_disposed) notifyListeners();
+      if (!_isOver(session)) {
+        _isLoadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -355,6 +374,7 @@ class NotificationsProvider extends ChangeNotifier {
   Future<void> markAsRead(String id) async {
     final idx = _notifications.indexWhere((n) => n.id == id);
     if (idx == -1) return;
+    final session = _session;
     final prevRead = _notifications[idx].isRead;
     _notifications[idx].isRead = true;
     notifyListeners();
@@ -362,7 +382,7 @@ class NotificationsProvider extends ChangeNotifier {
     try {
       await apiClient.post('/notifications/$id/read', {});
     } catch (e) {
-      if (_disposed) return; // done mid-write
+      if (_isOver(session)) return; // done mid-write
       if (e is ApiClientException && e.statusCode == 404) {
         // Stale or already marked/removed on server; retain optimistic read state
         // and do not surface an intrusive error banner.
@@ -380,6 +400,7 @@ class NotificationsProvider extends ChangeNotifier {
   /// Marks everything read. False when the server refused and the marks were
   /// taken back.
   Future<bool> markAllAsRead() async {
+    final session = _session;
     final previousStates = {for (final n in _notifications) n.id: n.isRead};
     for (var n in _notifications) {
       n.isRead = true;
@@ -390,7 +411,7 @@ class NotificationsProvider extends ChangeNotifier {
       await apiClient.post('/notifications/read-all', {});
       return true;
     } catch (e) {
-      if (_disposed) return true; // done mid-write
+      if (_isOver(session)) return true; // done mid-write
       for (final n in _notifications) {
         if (previousStates.containsKey(n.id)) {
           n.isRead = previousStates[n.id]!;
@@ -420,6 +441,7 @@ class NotificationsProvider extends ChangeNotifier {
     _hidden.remove(id);
     final idx = _notifications.indexWhere((n) => n.id == id);
     if (idx == -1) return true;
+    final session = _session;
     final removed = _notifications.removeAt(idx);
     notifyListeners();
 
@@ -427,7 +449,7 @@ class NotificationsProvider extends ChangeNotifier {
       await apiClient.delete('/notifications/$id');
       return true;
     } catch (e) {
-      if (_disposed) return true; // done mid-write
+      if (_isOver(session)) return true; // done mid-write
       if (e is ApiClientException && e.statusCode == 404) {
         // Stale or already removed on server; keep removed locally
         // and do not surface an intrusive error banner.
@@ -442,6 +464,7 @@ class NotificationsProvider extends ChangeNotifier {
 
   /// Deletes everything. False when the server refused and the list is back.
   Future<bool> clearAll() async {
+    final session = _session;
     final backup = List<NotificationModel>.from(_notifications);
     _notifications.clear();
     notifyListeners();
@@ -450,7 +473,7 @@ class NotificationsProvider extends ChangeNotifier {
       await apiClient.delete('/notifications');
       return true;
     } catch (e) {
-      if (_disposed) return true; // done mid-write
+      if (_isOver(session)) return true; // done mid-write
       _notifications.addAll(backup);
       _error = friendlyErrorMessage(e);
       notifyListeners();
