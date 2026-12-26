@@ -53,10 +53,6 @@ type teamRequest struct {
 	Name   string `json:"name"`
 	Role   string `json:"role"`
 	Reason string `json:"reason"`
-	// ConfirmID repeats the staff ID when the result is a working admin.
-	ConfirmID string `json:"confirm_id"`
-	// ApprovalID is the other admin's request this call approves.
-	ApprovalID string `json:"approval_id"`
 }
 
 // AdminListTeam handles GET /admin/team: every console staff member.
@@ -122,22 +118,8 @@ func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, ok := parseTeamRole(w, req.Role)
-	if !ok || !confirmedAdmin(w, role, id, req) {
+	if !ok {
 		return
-	}
-	if role == reviewerauth.RoleAdmin {
-		_, err := a.store.GetReviewerByID(r.Context(), id)
-		if err == nil {
-			writeTeamError(w, http.StatusConflict, "id_taken", "this id is already used")
-			return
-		}
-		if !errors.Is(err, mongo.ErrNoDocuments) {
-			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
-			return
-		}
-		if !a.secondAdminForTeam(w, r, admin, auditTeamAdd, id, req, map[string]string{"id": id, "name": name, "role": string(role)}) {
-			return
-		}
 	}
 	token, err := jwtutil.GenerateSecureToken()
 	if err != nil {
@@ -175,13 +157,6 @@ func (a *Auth) AdminSetTeamRole(w http.ResponseWriter, r *http.Request) {
 	was := target.Role.Normalize()
 	if role == was {
 		writeTeamError(w, http.StatusConflict, "same_level", "the member already has this level")
-		return
-	}
-	if !confirmedAdmin(w, role, target.ID, req) {
-		return
-	}
-	if role == reviewerauth.RoleAdmin &&
-		!a.secondAdminForTeam(w, r, admin, auditTeamRole, target.ID, req, map[string]string{"role": string(role)}) {
 		return
 	}
 	ctx := r.Context()
@@ -231,7 +206,7 @@ func (a *Auth) AdminStopTeamMember(w http.ResponseWriter, r *http.Request) {
 // AdminRenewTeamToken handles POST /admin/team/{id}/token {reason}. The old
 // token stops working and the answer carries the new one, which is never
 // shown again. For a stopped member this is also how they come back. Admins
-// may renew their own.
+// may renew their own token, but not another admin's.
 func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 	admin, req, ok := a.teamMutation(w, r)
 	if !ok {
@@ -241,13 +216,9 @@ func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if target.StoppedAt != nil && !confirmedAdmin(w, target.Role, target.ID, req) {
-		return
-	}
-	// Whoever renews a token sees it. Alone, an admin could take over a
-	// colleague's account this way and approve their own requests.
-	if target.Role == reviewerauth.RoleAdmin && target.ID != admin.ID &&
-		!a.secondAdminForTeam(w, r, admin, auditTeamToken, target.ID, req, map[string]string{}) {
+	// Whoever renews a token sees it, so this would be admin access.
+	if target.Role == reviewerauth.RoleAdmin && target.ID != admin.ID {
+		writeAdminServerOnly(w)
 		return
 	}
 	token, err := jwtutil.GenerateSecureToken()
@@ -268,13 +239,6 @@ func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 	a.recordTeamChange(r, admin.ID, auditTeamToken, "REVIEWER_TOKEN_RENEWED", target.ID, req.Reason, details)
 	target.TokenIssuedAt, target.StoppedAt, target.StoppedBy = &now, nil, ""
 	writeTeamToken(w, http.StatusOK, teamMember(target, now), token)
-}
-
-// secondAdminForTeam is requireSecondAdmin for a change to the team.
-func (a *Auth) secondAdminForTeam(w http.ResponseWriter, r *http.Request, admin *models.Reviewer, action, targetID string, req *teamRequest, params map[string]string) bool {
-	return a.requireSecondAdmin(w, r, admin, reviewerauth.Approval{
-		Action: action, TargetType: "reviewer", TargetID: targetID, Reason: req.Reason, RequestID: strings.TrimSpace(req.ApprovalID), Params: params,
-	})
 }
 
 // teamMutation authenticates an admin and reads the body with its mandatory
@@ -354,23 +318,26 @@ func disconnectReviewer(id string) {
 	}
 }
 
+// parseTeamRole reads the level a team change gives someone. It is never
+// admin.
 func parseTeamRole(w http.ResponseWriter, value string) (reviewerauth.Role, bool) {
 	role, err := reviewerauth.ParseRole(value)
 	if err != nil {
-		writeTeamError(w, http.StatusBadRequest, "invalid_role", "role must be support, manager or admin")
+		writeTeamError(w, http.StatusBadRequest, "invalid_role", "role must be support or manager")
+		return "", false
+	}
+	if role == reviewerauth.RoleAdmin {
+		writeAdminServerOnly(w)
 		return "", false
 	}
 	return role, true
 }
 
-// confirmedAdmin requires the staff ID to be repeated before someone gets
-// admin access.
-func confirmedAdmin(w http.ResponseWriter, role reviewerauth.Role, id string, req *teamRequest) bool {
-	if role != reviewerauth.RoleAdmin || strings.TrimSpace(req.ConfirmID) == id {
-		return true
-	}
-	writeTeamError(w, http.StatusBadRequest, "confirmation_required", "repeat the member's id in confirm_id to give admin access")
-	return false
+// writeAdminServerOnly refuses to give anyone admin access. Only
+// onboard-reviewer, on the server, does that (ADR-0033): whoever gets hold of
+// an admin's token must not be able to make more admins with it.
+func writeAdminServerOnly(w http.ResponseWriter) {
+	writeTeamError(w, http.StatusForbidden, "admin_server_only", "admin access is only given on the server, with onboard-reviewer")
 }
 
 func writeTeamToken(w http.ResponseWriter, status int, member TeamMember, token string) {

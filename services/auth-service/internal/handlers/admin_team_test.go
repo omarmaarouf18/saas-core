@@ -171,8 +171,6 @@ func TestTeam_Refusals(t *testing.T) {
 		{"/admin/team", `{"id":"New One","name":"N","role":"support","reason":"r"}`, 400, "invalid_id"},
 		{"/admin/team", `{"id":"new-one","name":" ","role":"support","reason":"r"}`, 400, "invalid_name"},
 		{"/admin/team", `{"id":"new-one","name":"N","role":"owner","reason":"r"}`, 400, "invalid_role"},
-		{"/admin/team", `{"id":"new-one","name":"N","role":"admin","reason":"r"}`, 400, "confirmation_required"},
-		{"/admin/team/sara/role", `{"role":"admin","reason":"r"}`, 400, "confirmation_required"},
 		{"/admin/team/sara/role", `{"role":"support","reason":"r"}`, 409, "same_level"},
 		{"/admin/team/nobody/role", `{"role":"support","reason":"r"}`, 404, "not_found"},
 		{"/admin/team/nobody/stop", `{"reason":"r"}`, 404, "not_found"},
@@ -184,8 +182,74 @@ func TestTeam_Refusals(t *testing.T) {
 			t.Errorf("%s %s: %d %v, want %d %s", tc.path, tc.body, st, body, tc.status, tc.code)
 		}
 	}
-	if st, _ := call("boss-token", "POST", "/admin/team/sara/role", `{"role":"admin","confirm_id":"sara","reason":"r"}`); st != 200 {
-		t.Errorf("confirmed promotion: %d", st)
+}
+
+// No endpoint gives admin access, whether the caller is the only admin or
+// another one approves.
+func TestTeam_AdminIsServerOnly(t *testing.T) {
+	a, s, cleanup := setupTestAuth(t)
+	if a == nil {
+		return
+	}
+	defer cleanup()
+	call := teamCaller(a)
+	addStaff(t, s, "a1", "a1-token", reviewerauth.RoleAdmin)
+	addStaff(t, s, "sara", "sara-token", reviewerauth.RoleSupport)
+
+	refused := func(when string) {
+		t.Helper()
+		for path, body := range map[string]string{
+			"/admin/team":            `{"id":"new-admin","name":"N","role":"admin","confirm_id":"new-admin","reason":"r"`,
+			"/admin/team/sara/role":  `{"role":"admin","confirm_id":"sara","reason":"r"`,
+			"/admin/team/a2/token":   `{"confirm_id":"a2","reason":"r"`,
+			"/admin/team/gone/token": `{"confirm_id":"gone","reason":"r"`,
+		} {
+			for _, approval := range []string{"", `,"approval_id":"` + strings.Repeat("a", 24) + `"`} {
+				if st, got := call("a1-token", "POST", path, body+approval+"}"); st != 403 || got["code"] != "admin_server_only" || got["token"] != nil {
+					t.Errorf("%s: %s %s: %d %v", when, path, approval, st, got)
+				}
+			}
+		}
+	}
+	addStaff(t, s, "a2", "a2-token", reviewerauth.RoleAdmin)
+	addStaff(t, s, "gone", "gone-token", reviewerauth.RoleAdmin)
+	if st, body := call("a1-token", "POST", "/admin/team/gone/stop", `{"reason":"r"}`); st != 200 {
+		t.Fatalf("stop an admin: %d %v", st, body)
+	}
+	refused("two admins")
+	if st, body := call("a1-token", "POST", "/admin/team/a2/stop", `{"reason":"r"}`); st != 200 {
+		t.Fatalf("stop an admin: %d %v", st, body)
+	}
+	refused("one admin")
+
+	// A request that asks for it, from before this rule or made by hand,
+	// changes nothing.
+	addStaff(t, s, "a3", "a3-token", reviewerauth.RoleAdmin)
+	_, waiting := call("a3-token", "POST", "/admin/approvals/guard",
+		`{"action":"team.role_change","target_type":"reviewer","target_id":"sara","reason":"r","params":{"role":"admin"}}`)
+	id, _ := waiting["waiting_id"].(string)
+	if id == "" {
+		t.Fatalf("no request was made: %v", waiting)
+	}
+	if st, got := call("a1-token", "POST", "/admin/team/sara/role", `{"role":"admin","confirm_id":"sara","reason":"r","approval_id":"`+id+`"}`); st != 403 {
+		t.Errorf("with an approval: %d %v", st, got)
+	}
+
+	admins := 0
+	reviewers, err := s.ListReviewers(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rev := range reviewers {
+		if rev.Role == reviewerauth.RoleAdmin {
+			admins++
+		}
+	}
+	if admins != 4 || len(reviewers) != 5 {
+		t.Errorf("%d admins of %d staff after the refusals", admins, len(reviewers))
+	}
+	if st, body := call("a1-token", "POST", "/admin/team/a1/token", `{"reason":"mine"}`); st != 200 {
+		t.Errorf("an admin renews their own token: %d %v", st, body)
 	}
 }
 
