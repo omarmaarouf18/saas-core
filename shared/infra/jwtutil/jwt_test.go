@@ -762,3 +762,36 @@ func TestAMRClaimRoundTrip(t *testing.T) {
 		t.Errorf("expected empty amr for legacy token, got %v", claimsLegacy.AMR)
 	}
 }
+
+// DisconnectUser closes open sockets and leaves no revocation behind, so the
+// ID can connect again at once.
+func TestDisconnectUser(t *testing.T) {
+	mr, err := miniredis.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mr.Close()
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	defer rdb.Close()
+	SetRedisClient(rdb)
+	defer SetRedisClient(nil)
+	sub := rdb.Subscribe(t.Context(), "account:events")
+	defer sub.Close()
+	if _, err := sub.Receive(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := DisconnectUser("rev-1"); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := sub.ReceiveMessage(t.Context())
+	if err != nil || msg.Payload != `{"action":"ACCOUNT_SUSPENDED","user_id":"rev-1"}` {
+		t.Fatalf("event: %v %v", msg, err)
+	}
+	if IsUserRevoked("rev-1") {
+		t.Error("the ID counts as revoked")
+	}
+	if DisconnectUser("") == nil {
+		t.Error("an empty ID was accepted")
+	}
+}

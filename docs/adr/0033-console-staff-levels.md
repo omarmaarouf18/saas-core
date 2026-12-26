@@ -34,6 +34,7 @@ A reviewer is `support`, `manager` or `admin`. Each level can do everything the 
 | Notifications | | one user or one tenant | a whole role or everyone |
 | Audit log | their own actions | also those of support | everyone's |
 | App versions | | | read and change |
+| Console team | | | add, stop, change a level, renew a token |
 
 ### 2. The owning service enforces the level
 
@@ -47,7 +48,11 @@ A reviewer stored without a level, or with an unknown value, counts as `support`
 
 ### 4. Who sets levels
 
-The first admin is always made on the server with `onboard-reviewer`, which the auth-service image ships. Admins will add, stop and re-level staff from the console; that is follow-up work, and until then the command is the only way.
+The first admin is always made on the server with `onboard-reviewer`, which the auth-service image ships. Admins add, stop and re-level staff and renew tokens through `/admin/team`, each time with a reason and an audit record. An admin cannot stop or re-level themselves, so one always remains; the command is the way back in if every admin is locked out.
+
+### 5. Tokens expire
+
+A reviewer token works for 90 days, then an admin renews it. A token from before this rule starts its 90 days at its first use, so nobody is locked out by the deploy. The console is told the expiry with every verify answer and warns its user.
 
 ---
 
@@ -60,7 +65,7 @@ The first admin is always made on the server with `onboard-reviewer`, which the 
 
 ## Follow-up
 
-Team management in the console, ticket transfer, approval requests from support to management, and a second admin's approval for a broadcast to everyone, a forced app version and a promotion to admin.
+Ticket transfer, approval requests from support to management, and a second admin's approval for a broadcast to everyone, a forced app version and a promotion to admin.
 
 ## Alternatives Considered
 

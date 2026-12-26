@@ -27,15 +27,15 @@ All administrative endpoints require two authentication headers:
 **Verification Flow**:
 Downstream services authenticate requests via `auth-service` at `GET /auth/reviewer/verify`:
 - Checks `X-Internal-Token` and `X-Reviewer-Token`.
-- Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "...", "role": "support|manager|admin"}`).
-- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
+- Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "...", "role": "support|manager|admin", "token_expires_at": "..."}`).
+- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), a token past its 90 days or a stopped reviewer with `401` and `code` `reviewer_token_expired` or `reviewer_stopped` (not counted as a failed attempt), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
 - The calling services (user, chat, notification, gateway) answer `401` with their own plain `{"error": ...}` body when verification fails.
 
 **Staff levels** ([ADR-0033](../adr/0033-console-staff-levels.md)): every reviewer is `support`, `manager` or `admin`, and each level can do everything the ones below it can. "level: X" under Permissions is the lowest level an endpoint accepts. The owning service enforces it: a lower level gets `403` and a `REVIEWER_ACTION_DENIED` security event:
 ```json
 {"error": "insufficient_role", "code": "insufficient_role", "required_role": "manager", "message": "this action needs the manager level"}
 ```
-A reviewer stored without a level, or with an unknown one, counts as `support`. Levels are set with `onboard-reviewer` (`--set-role`, `--list`), shipped in the auth-service image.
+A reviewer stored without a level, or with an unknown one, counts as `support`. Admins manage staff through [`/admin/team`](#14-console-team); `onboard-reviewer`, shipped in the auth-service image, adds the first admin and is the way back in.
 
 ### 1.3 Rate Limiting Architecture
 `authenticateReviewer` in auth-service (used by `/auth/reviewer/verify` and every reviewer endpoint) counts failed attempts on three keys:
@@ -730,7 +730,7 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `source` | Owning service: `auth-service`, `user-service`, `chat-service`, `notification-service`, `api-gateway`. |
 | `actor_id` | Reviewer id returned by `/auth/reviewer/verify`. |
 | `action` | One of the action names below. |
-| `target_type`, `target_id` | The entity acted on (`job`, `service`, `subscription`, `payout`, `ticket`, `notification_send`, `version_policy`, `user`, `document`). |
+| `target_type`, `target_id` | The entity acted on (`job`, `service`, `subscription`, `payout`, `ticket`, `notification_send`, `version_policy`, `user`, `document`, `reviewer`). |
 | `reason` | The reviewer's reason, when the endpoint takes one. |
 | `details` | Short extra context (e.g. `decision=refund_to_customer`, `tenant=...`). |
 | `request_id` | The caller's `X-Request-ID` when it matches `[A-Za-z0-9._-]{1,64}`, else a generated id. |
@@ -762,6 +762,10 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `account.reactivate` | auth-service | `POST /auth/accounts/reactivate` |
 | `user_documents.view` | auth-service | `POST`/`GET /auth/reviewer/user-documents` |
 | `document.view` | auth-service | `GET /auth/documents/view` |
+| `team.add` | auth-service | `POST /admin/team` |
+| `team.role_change` | auth-service | `POST /admin/team/{id}/role` |
+| `team.stop` | auth-service | `POST /admin/team/{id}/stop` |
+| `team.token_renew` | auth-service | `POST /admin/team/{id}/token` |
 
 Records written before this change are not migrated: earlier KYC reviews and suspensions remain in auth-service's employee `audit_log` (served by `/auth/audit-log`) and in the security event log stream.
 
@@ -1047,3 +1051,42 @@ Admin announcements are delivered with:
      - `/orders/{id}` or `/jobs/{id}` $\rightarrow$ Opens Order Details screen for `{id}`.
      - `/tickets/{id}` $\rightarrow$ Opens Support Ticket chat screen for `{id}`.
    - If `deep_link` is absent or empty, tapping marks the notification as read and expands or displays the full announcement text in a bottom sheet dialog.
+
+---
+
+## 14. Console Team
+
+Admins add console staff, change their level, stop them and renew their tokens (ADR-0033). auth-service owns the data and checks every request against it, so a change applies to the member's next request.
+
+- **Service**: `auth-service`
+- **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
+- **Tokens** work for 90 days from `token_issued_at`. A token from before this rule starts its 90 days at its first use. The response that creates a token is the only place it ever appears.
+- **`confirm_id`** must repeat the member's id whenever the result is a working admin: adding one, promoting to `admin`, or renewing the token of a stopped admin. Otherwise `400 confirmation_required`.
+- **One admin always remains**: admins cannot stop themselves or change their own level (`409 own_account`), and a change that would still leave no working admin is undone (`409 last_admin`).
+- A level change, a stop and a renewal also close the member's open chats.
+- **Errors** are `{"error": code, "code": code, "message": "..."}`.
+
+### `GET /admin/team`
+`{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired` or `stopped`) and, when known, `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.
+
+### `POST /admin/team`
+- **Request Body**: `id` (3 to 40 lowercase letters, digits, `-` or `_`), `name` (1-80 characters), `role`, `reason` (1-1000 characters).
+- **Response `201 Created`**: `{"member": member, "token": "..."}`.
+- **Errors**: `400 invalid_id`, `invalid_name`, `invalid_role`, `invalid_reason`; `409 id_taken`.
+- **Audit**: `team.add`, `REVIEWER_ADDED`.
+
+### `POST /admin/team/{id}/role`
+- **Request Body**: `role`, `reason`. **Response `200 OK`**: `{"member": member}`.
+- **Errors**: `400 invalid_role`, `invalid_reason`; `404 not_found`; `409 same_level`, `own_account`, `last_admin`.
+- **Audit**: `team.role_change`, `REVIEWER_ROLE_CHANGED`.
+
+### `POST /admin/team/{id}/stop`
+- **Request Body**: `reason`. **Response `200 OK`**: `{"member": member}`.
+- **Errors**: `400 invalid_reason`; `404 not_found`; `409 already_stopped`, `own_account`, `last_admin`.
+- **Audit**: `team.stop`, `REVIEWER_STOPPED`.
+
+### `POST /admin/team/{id}/token`
+Replaces the token; the old one stops working. For a stopped member this ends the stop. Admins may renew their own.
+- **Request Body**: `reason`. **Response `200 OK`**: `{"member": member, "token": "..."}`.
+- **Errors**: `400 invalid_reason`; `404 not_found`.
+- **Audit**: `team.token_renew`, `REVIEWER_TOKEN_RENEWED`.
