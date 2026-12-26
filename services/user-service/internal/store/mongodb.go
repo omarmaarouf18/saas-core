@@ -2,6 +2,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -507,14 +509,9 @@ func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, 
 	}
 
 	if sortBy == "price" {
-		// Sort by FinalPrice ascending.
-		for i := 0; i < len(result)-1; i++ {
-			for j := i + 1; j < len(result); j++ {
-				if result[j].FinalPrice < result[i].FinalPrice {
-					result[i], result[j] = result[j], result[i]
-				}
-			}
-		}
+		slices.SortStableFunc(result, func(a, b models.ServiceWithPrice) int {
+			return cmp.Compare(a.FinalPrice, b.FinalPrice)
+		})
 	}
 	return result, nil
 }
@@ -522,8 +519,8 @@ func (s *MongoDB) ListServices(ctx context.Context, sortBy string, nearBy bool, 
 // ListServicesOpenOnly returns ListServices results excluding services whose
 // tenant is closed (missing/unpaid/expired subscription per ADR-0024).
 // It reuses the ListServices geo query unchanged rather than adding a second
-// query path; closed-ness is evaluated per distinct tenant via the shared
-// models.Subscription.IsClosed predicate. NOTE: filtering is post-query, so a
+// query path; closed-ness is evaluated per distinct tenant (openTenants) via the
+// shared models.Subscription.IsClosed predicate. NOTE: filtering is post-query, so a
 // page may come back short (count < limit) when closed tenants occupy slots —
 // accepted per ADR-0024 (closed tenants are expected to be rare; pushing the
 // tenant set into the Mongo filter would cost an unbounded subscriptions scan
@@ -533,21 +530,37 @@ func (s *MongoDB) ListServicesOpenOnly(ctx context.Context, sortBy string, nearB
 	if err != nil || len(all) == 0 {
 		return all, err
 	}
-	now := time.Now().UTC()
-	closed := make(map[string]bool, len(all))
-	open := make([]models.ServiceWithPrice, 0, len(all))
-	for _, svc := range all {
-		isClosed, seen := closed[svc.TenantID]
-		if !seen {
-			sub, err := s.GetSubscription(ctx, svc.TenantID)
-			if err != nil {
-				return nil, err
-			}
-			isClosed = sub.IsClosed(now)
-			closed[svc.TenantID] = isClosed
-		}
-		if !isClosed {
-			open = append(open, svc)
+	open, err := s.openTenants(ctx, all, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(svc models.ServiceWithPrice) bool {
+		return !open[svc.TenantID]
+	}), nil
+}
+
+// openTenants returns which tenants of the services are open for business, with
+// one query for the whole page. A tenant without a subscription is closed.
+func (s *MongoDB) openTenants(ctx context.Context, services []models.ServiceWithPrice, now time.Time) (map[string]bool, error) {
+	tenantIDs := make([]string, len(services))
+	for i := range services {
+		tenantIDs[i] = services[i].TenantID
+	}
+	slices.Sort(tenantIDs)
+	tenantIDs = slices.Compact(tenantIDs)
+
+	cursor, err := s.subscriptions.Find(ctx, bson.M{"tenant_id": bson.M{"$in": tenantIDs}})
+	if err != nil {
+		return nil, fmt.Errorf("store: subscriptions of listed tenants: %w", err)
+	}
+	var subs []models.Subscription
+	if err := cursor.All(ctx, &subs); err != nil {
+		return nil, fmt.Errorf("store: decode subscriptions of listed tenants: %w", err)
+	}
+	open := make(map[string]bool, len(subs))
+	for i := range subs {
+		if !subs[i].IsClosed(now) {
+			open[subs[i].TenantID] = true
 		}
 	}
 	return open, nil
