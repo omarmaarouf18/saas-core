@@ -431,44 +431,14 @@ func TestAuthHandlers(t *testing.T) {
 		t.Errorf("Expected 200 OK for ToggleEmployee, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
 
-	// SEC-07: the freeze revoked all tokens for this employee with fail-closed
-	// same-second semantics (iat has second resolution). Wait past the freeze
-	// second before minting the employee token used below, otherwise it would
-	// (correctly) be rejected as issued in the revocation second.
-	freezeSecond := time.Now().Unix()
-	for time.Now().Unix() <= freezeSecond {
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	// 5. Test SimulateEmployeeAction (Success path)
-	// Promote employee back to active first
+	// 5. Reactivate the employee
 	toggleBody.SetActive = true
 	b8, _ := json.Marshal(toggleBody)
 	req = httptest.NewRequest("POST", "/auth/employee/toggle", bytes.NewReader(b8))
 	rec = httptest.NewRecorder()
 	a.ToggleEmployee(rec, req)
-
-	// Now simulate action with employee JWT
-	empToken, _ := jwtutil.GenerateToken(empUserID, "employee", ownerID, "employee@example.com")
-	actionBody := map[string]string{
-		"email":  "employee@example.com",
-		"action": "view-jobs",
-	}
-	b9, _ := json.Marshal(actionBody)
-	req = httptest.NewRequest("POST", "/auth/employee/action", bytes.NewReader(b9))
-	req.Header.Set("Authorization", "Bearer "+empToken)
-	rec = httptest.NewRecorder()
-	a.SimulateEmployeeAction(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Errorf("Expected 200 OK for SimulateEmployeeAction, got %d. Body: %s", rec.Code, rec.Body.String())
-	}
-
-	// Test SimulateEmployeeAction (Unauthorized path)
-	req = httptest.NewRequest("POST", "/auth/employee/action", bytes.NewReader(b9))
-	rec = httptest.NewRecorder()
-	a.SimulateEmployeeAction(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("Expected 401 Unauthorized for missing auth header in SimulateEmployeeAction, got %d", rec.Code)
+		t.Errorf("Expected 200 OK for ToggleEmployee reactivation, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
 
 	// 6. Test GetUser (Success path via JWT token)
@@ -2856,7 +2826,6 @@ func TestAuth_RegisterRoutes(t *testing.T) {
 		{"POST", "/auth/verify-otp"},
 		{"GET", "/auth/user"},
 		{"POST", "/auth/employee/toggle"},
-		{"POST", "/auth/employee/action"},
 		{"POST", "/auth/kyb/upload"},
 		{"POST", "/auth/kye/upload"},
 		{"GET", "/auth/kyb-kye/pending"},
@@ -2875,6 +2844,12 @@ func TestAuth_RegisterRoutes(t *testing.T) {
 		if pattern == "" {
 			t.Errorf("Expected pattern for %s %s, got empty", r.method, r.path)
 		}
+	}
+
+	// #15: employees must not be able to write their own audit-log entries.
+	removed := httptest.NewRequest("POST", "/auth/employee/action", nil)
+	if _, pattern := mux.Handler(removed); pattern != "" {
+		t.Errorf("POST /auth/employee/action must stay removed, got pattern %q", pattern)
 	}
 }
 
@@ -2969,58 +2944,6 @@ func TestGetPublicProfile_ExtraCoverage(t *testing.T) {
 	a.GetPublicProfile(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Errorf("Expected 200 OK for ID lookup, got %d. Body: %s", rec.Code, rec.Body.String())
-	}
-}
-
-func TestSimulateEmployeeAction_ExtraCoverage(t *testing.T) {
-	a, mongoStore, cleanup := setupTestAuth(t)
-	if a == nil {
-		return
-	}
-	defer cleanup()
-
-	ctx := context.Background()
-	activeEmp := &models.User{
-		ID:       "active-emp-123",
-		Email:    "activeemp@example.com",
-		Role:     models.RoleEmployee,
-		IsActive: true,
-	}
-	frozenEmp := &models.User{
-		ID:       "frozen-emp-123",
-		Email:    "frozenemp@example.com",
-		Role:     models.RoleEmployee,
-		IsActive: false,
-	}
-	_ = mongoStore.CreateUser(ctx, activeEmp)
-	_ = mongoStore.CreateUser(ctx, frozenEmp)
-
-	// 1. Non-POST -> 405 MethodNotAllowed
-	req := httptest.NewRequest("GET", "/auth/employee/action", nil)
-	rec := httptest.NewRecorder()
-	a.SimulateEmployeeAction(rec, req)
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("Expected 405 MethodNotAllowed, got %d", rec.Code)
-	}
-
-	// 2. Missing Auth Header -> 401 Unauthorized
-	body := `{"email":"activeemp@example.com","action":"check_in"}`
-	req = httptest.NewRequest("POST", "/auth/employee/action", strings.NewReader(body))
-	rec = httptest.NewRecorder()
-	a.SimulateEmployeeAction(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("Expected 401 Unauthorized for missing auth header, got %d", rec.Code)
-	}
-
-	// 3. Frozen Employee Action -> 403 Forbidden
-	frozenToken, _ := jwtutil.GenerateToken("frozen-emp-123", "employee", "tenant-1", "frozenemp@example.com")
-	frozenBody := `{"email":"frozenemp@example.com","action":"check_in"}`
-	req = httptest.NewRequest("POST", "/auth/employee/action", strings.NewReader(frozenBody))
-	req.Header.Set("Authorization", "Bearer "+frozenToken)
-	rec = httptest.NewRecorder()
-	a.SimulateEmployeeAction(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("Expected 403 Forbidden for frozen employee action, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
 }
 

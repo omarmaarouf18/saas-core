@@ -148,11 +148,6 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Activates/deactivates employee account.",
 		Targets:     "Reads `users` (owner/employee), updates `users`.",
 	},
-	"POST /auth/employee/action": {
-		Permissions: "Target Employee JWT",
-		Function:    "Records a simulated worker activity.",
-		Targets:     "Writes `audit_logs` collection.",
-	},
 	"GET /auth/employees": {
 		Permissions: "Owner JWT",
 		Function:    "GetEmployees returns all employees registered under the caller's tenant owner account.",
