@@ -200,8 +200,7 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
   double _k = 1;
   double _top = 0;
 
-  void _measure(BuildContext context, double width) {
-    final media = MediaQuery.of(context);
+  void _measure(MediaQueryData media, double width) {
     _width = width;
     // The drawings leave 28 dp for the status bar.
     _top = math.max(0, media.viewPadding.top - 28);
@@ -411,11 +410,14 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
 
   Widget _page(BuildContext context) {
     final c = QdColors.of(context);
+    // From above the Scaffold: inside it the bottom bar's height goes away
+    // while the keyboard is open, and the drawing would grow.
+    final media = MediaQuery.of(context);
     return Scaffold(
       backgroundColor: c.surface,
       body: LayoutBuilder(builder: (context, box) {
         final width = math.min(box.maxWidth, 488.0);
-        _measure(context, width);
+        _measure(media, width);
         _place();
         final bottom = MediaQuery.paddingOf(context).bottom;
         return SingleChildScrollView(

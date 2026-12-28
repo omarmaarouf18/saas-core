@@ -20,7 +20,7 @@
 - Arabic home title is now "هنبعت إيه النهارده؟" (it was "عايز تبعت إيه النهارده؟").
 - The customer app no longer shows a subtitle on sign-in; the two staff apps keep theirs.
 - With "remove animations" on, everything shows its end state and the welcome is left out.
-- The circle takes its size from the room that the form leaves on the screen, system bars included, on every signed-out page: as large as the width allows, never under 96 dp across. Only then does a page scroll. An error message does not resize it. (Owner request: the drawing did not follow the screen as everything else does.)
+- The circle takes its size from the room that the form leaves on the screen, system bars included, on every signed-out page: as large as the width allows, never under 96 dp across. Only then does a page scroll. An error message or the keyboard does not resize it. (Owner request: the drawing did not follow the screen as everything else does.)
 - No new package, image or video file.
 
 ## Unrelated shared-widget fix
@@ -31,6 +31,7 @@
 2. `merge: bring logic-exploitation into AUTH-FLIGHT` (one conflict in `social_signup_page.dart`; the owner approved it)
 3. `fix(AUTH-FLIGHT): name lands on staff home screens, no icon before the app`
 4. `fix(AUTH-FLIGHT): the circle fits the screen by itself`
+5. `fix(AUTH-FLIGHT): the keyboard does not resize the circle`
 
 ## Verification
 - `SCOPE_BASE=origin/logic-exploitation make check` — PASS before the commit

@@ -349,5 +349,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(scale(tester), short);
     });
+
+    testWidgets('the keyboard does not resize it', (tester) async {
+      await open(tester, AppClient.console, const Size(360, 720));
+      final before = scale(tester);
+      // The keyboard covers the bar at the bottom.
+      tester.view
+        ..padding = const FakeViewPadding(top: 28)
+        ..viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      expect(scale(tester), before);
+    });
   });
 }
