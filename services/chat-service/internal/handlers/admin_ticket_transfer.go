@@ -33,7 +33,7 @@ func (c *Chat) AdminTransferTicket(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
-	reviewer, ok := c.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := c.requireReviewer(w, r, reviewerauth.TicketsManage)
 	if !ok {
 		return
 	}

@@ -190,7 +190,7 @@ func changeRole(ctx context.Context, s *store.MongoDB, id string, role reviewera
 	if err != nil {
 		return fmt.Errorf("read reviewer %q: %w", id, err)
 	}
-	if err := s.SetReviewerRole(ctx, id, role); err != nil {
+	if err := s.SetReviewerRole(ctx, id, role, ""); err != nil {
 		return fmt.Errorf("set the level of %q: %w", id, err)
 	}
 	_, err = fmt.Fprintf(out, "Reviewer %q: %s, was %s\n", id, role, rev.Role.Normalize())

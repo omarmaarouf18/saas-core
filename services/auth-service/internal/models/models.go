@@ -479,6 +479,12 @@ type Reviewer struct {
 	Token string            `json:"token" bson:"token"`
 	Name  string            `json:"name"  bson:"name"`
 	Role  reviewerauth.Role `json:"role"  bson:"role,omitempty"`
+	// CustomRoleID names the CustomRole of a reviewer whose Role is
+	// reviewerauth.RoleCustom.
+	CustomRoleID string `json:"custom_role_id,omitempty" bson:"custom_role_id,omitempty"`
+	// CustomRole is loaded by the store. While it is nil, a custom role gives
+	// nothing.
+	CustomRole *CustomRole `json:"-" bson:"-"`
 
 	CreatedAt *time.Time `json:"created_at,omitempty" bson:"created_at,omitempty"`
 	CreatedBy string     `json:"created_by,omitempty" bson:"created_by,omitempty"`
@@ -487,6 +493,35 @@ type Reviewer struct {
 	TokenIssuedAt *time.Time `json:"token_issued_at,omitempty" bson:"token_issued_at,omitempty"`
 	StoppedAt     *time.Time `json:"stopped_at,omitempty"      bson:"stopped_at,omitempty"`
 	StoppedBy     string     `json:"stopped_by,omitempty"      bson:"stopped_by,omitempty"`
+}
+
+// CustomRole is a console role an admin put together for one task, beside the
+// three levels (ADR-0033). It never holds a critical permission.
+type CustomRole struct {
+	ID          string                    `json:"id"          bson:"_id"`
+	Name        string                    `json:"name"        bson:"name"`
+	Permissions []reviewerauth.Permission `json:"permissions" bson:"permissions"`
+	CreatedAt   time.Time                 `json:"created_at"  bson:"created_at"`
+	CreatedBy   string                    `json:"created_by"  bson:"created_by"`
+	UpdatedAt   time.Time                 `json:"updated_at"  bson:"updated_at"`
+	UpdatedBy   string                    `json:"updated_by"  bson:"updated_by"`
+}
+
+// Identity is the reviewer as the permission checks see them.
+func (r *Reviewer) Identity() reviewerauth.Identity {
+	id := reviewerauth.Identity{ID: r.ID, Name: r.Name, Role: r.Role.Normalize()}
+	if id.Role == reviewerauth.RoleCustom && r.CustomRole != nil {
+		id.Permissions = r.CustomRole.Permissions
+	}
+	return id
+}
+
+// RoleName is the name of the reviewer's custom role, "" for a level.
+func (r *Reviewer) RoleName() string {
+	if r.Role == reviewerauth.RoleCustom && r.CustomRole != nil {
+		return r.CustomRole.Name
+	}
+	return ""
 }
 
 // ReviewerTokenTTL is how long a reviewer token works before an admin has to

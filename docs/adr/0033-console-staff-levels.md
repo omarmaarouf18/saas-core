@@ -1,6 +1,6 @@
 # ADR-0033: Console Staff Levels (Support, Manager, Admin)
 
-- **Status**: Accepted (owner decision, 2026-12-25; sections 4 and 6 amended 2026-12-26: admin access is given on the server only)
+- **Status**: Accepted (owner decision, 2026-12-25; sections 4 and 6 amended 2026-12-26: admin access is given on the server only; section 7, custom roles, added 2026-12-26)
 - **Date**: 2026-12-25
 - **Related**: ADR-0023 (Modular Operations Console Expansion). This record replaces its permanent boundary 2 (uniform operator permission model) and narrows boundary 1 (no provisioning from the console). ADR-0021, ADR-0022.
 
@@ -38,7 +38,7 @@ A reviewer is `support`, `manager` or `admin`. Each level can do everything the 
 
 ### 2. The owning service enforces the level
 
-`GET /auth/reviewer/verify` returns the level as `role`, and `shared/infra/reviewerauth` carries it in `Identity.Role`. Every admin handler names its lowest level where it authenticates (`requireReviewer`), and a lower one gets `403 insufficient_role` and a `REVIEWER_ACTION_DENIED` security event. What the console shows or hides is convenience, not the control.
+`GET /auth/reviewer/verify` returns the level as `role`, and `shared/infra/reviewerauth` carries it in `Identity.Role`. Every admin handler names the permission it takes where it authenticates (`requireReviewer`). Which level has a permission is one table, `rules` in `shared/infra/reviewerauth/permission.go`, so moving something to another level is a change of one line. A reviewer without it gets `403 insufficient_role` and a `REVIEWER_ACTION_DENIED` security event. What the console shows or hides is convenience, not the control.
 
 Rules that depend on the record (support cancels before a courier, support resolves their own ticket) are part of the database update, so they hold under concurrent changes.
 
@@ -62,6 +62,14 @@ A notification to everyone and a forced app version take two admins. The owning 
 
 Loosening the version policy needs no second admin, so a wrong forced version can be undone at once.
 
+### 7. Custom roles, for one task
+
+Beside the three levels an admin can make a role for someone brought in for one task (owner decision, 2026-12-26). It starts empty and holds only permissions picked one by one. One that is useless without another is refused until the other is picked too; nothing is added silently.
+
+Critical permissions are never in a custom role: the team, its tokens and roles, app versions, any notification, money decisions (disputes, stuck cash, payouts, subscriptions) and full payout accounts, identity decisions, suspending accounts, hiding services, cancelling a job that has a courier, deciding approval requests, and the audit records of others. Whoever steals the token of a custom role can read what the role reads and misuse its few harmless actions, no more.
+
+That holds in two places. auth-service refuses to store a critical permission, and `Identity.Can` in every service refuses it whatever is stored or sent. A role that is deleted from the database gives nothing. Services from before custom roles, and the weft chat service until it knows them, read `custom` as `support`, so they are released before the first custom role is made.
+
 ---
 
 ## Consequences
@@ -77,6 +85,6 @@ Loosening the version policy needs no second admin, so a wrong forced version ca
 
 ## Alternatives Considered
 
-- **A permission list per reviewer**: more flexible, but the owner asked for three levels, and a free list is easy to get wrong and hard to review.
+- **Only permission lists, no levels**: the levels cover regular staff and are easy to review. A free list is for the exception, so it is named, limited to harmless permissions and recorded.
 - **Enforcing in the console proxy only**: one place to change, but every service would still trust any reviewer token.
 - **Treating reviewers without a level as admin**, to avoid the rollout step: a forgotten or mistyped level would then give full access.

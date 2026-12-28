@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,6 +30,8 @@ type TeamMember struct {
 	ID             string     `json:"id"`
 	Name           string     `json:"name"`
 	Role           string     `json:"role"`
+	CustomRoleID   string     `json:"custom_role_id,omitempty"`
+	RoleName       string     `json:"role_name,omitempty"` // of the custom role
 	Access         string     `json:"access"`
 	CreatedAt      *time.Time `json:"created_at,omitempty"`
 	CreatedBy      string     `json:"created_by,omitempty"`
@@ -40,7 +43,7 @@ type TeamMember struct {
 
 func teamMember(rev *models.Reviewer, now time.Time) TeamMember {
 	return TeamMember{
-		ID: rev.ID, Name: rev.Name, Role: string(rev.Role.Normalize()), Access: rev.Access(now),
+		ID: rev.ID, Name: rev.Name, Role: string(rev.Role.Normalize()), CustomRoleID: rev.CustomRoleID, RoleName: rev.RoleName(), Access: rev.Access(now),
 		CreatedAt: rev.CreatedAt, CreatedBy: rev.CreatedBy,
 		TokenIssuedAt: rev.TokenIssuedAt, TokenExpiresAt: rev.TokenExpiresAt(),
 		StoppedAt: rev.StoppedAt, StoppedBy: rev.StoppedBy,
@@ -49,18 +52,20 @@ func teamMember(rev *models.Reviewer, now time.Time) TeamMember {
 
 // teamRequest is the body of every team mutation.
 type teamRequest struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Role   string `json:"role"`
-	Reason string `json:"reason"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
+	// CustomRoleID is the role to give when Role is "custom".
+	CustomRoleID string `json:"custom_role_id"`
+	Reason       string `json:"reason"`
 }
 
 // AdminListTeam handles GET /admin/team: every console staff member.
 func (a *Auth) AdminListTeam(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.requireReviewer(w, r, reviewerauth.RoleAdmin); !ok {
+	if _, ok := a.requireReviewer(w, r, reviewerauth.TeamManage); !ok {
 		return
 	}
-	reviewers, err := a.store.ListReviewers(r.Context())
+	reviewers, err := a.store.ListReviewersWithRoles(r.Context())
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
@@ -73,20 +78,19 @@ func (a *Auth) AdminListTeam(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"team": team, "total": len(team)})
 }
 
-// AdminListStaff handles GET /admin/staff: the staff who can sign in now, as
-// {id, name, role}, for managers who hand work to a colleague. chat-service
-// calls it with the manager's own token to check who a ticket is moved to.
+// AdminListStaff handles GET /admin/staff: the staff who can sign in now and
+// answer tickets, for whoever hands a ticket to a colleague. The chat service
+// calls it with the caller's own token to check who a ticket is moved to.
 func (a *Auth) AdminListStaff(w http.ResponseWriter, r *http.Request) {
 	reviewer, err := a.authenticateReviewerFrom(r, tlsutil.CallerChatService)
 	if err != nil {
 		writeReviewerAuthError(w, err)
 		return
 	}
-	id := reviewerauth.Identity{ID: reviewer.ID, Name: reviewer.Name, Role: reviewer.Role}
-	if !reviewerauth.Allow(w, r, "auth-service", id, reviewerauth.RoleManager) {
+	if !reviewerauth.Allow(w, r, "auth-service", reviewer.Identity(), reviewerauth.TicketsManage) {
 		return
 	}
-	reviewers, err := a.store.ListReviewers(r.Context())
+	reviewers, err := a.store.ListReviewersWithRoles(r.Context())
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
@@ -94,8 +98,8 @@ func (a *Auth) AdminListStaff(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	staff := make([]reviewerauth.Identity, 0, len(reviewers))
 	for i := range reviewers {
-		if rev := &reviewers[i]; rev.Access(now) == models.ReviewerActive {
-			staff = append(staff, reviewerauth.Identity{ID: rev.ID, Name: rev.Name, Role: rev.Role.Normalize()})
+		if rev := &reviewers[i]; rev.Access(now) == models.ReviewerActive && rev.Identity().Can(reviewerauth.TicketsReply) {
+			staff = append(staff, rev.Identity())
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"staff": staff})
@@ -117,7 +121,7 @@ func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 		writeTeamError(w, http.StatusBadRequest, "invalid_name", "name is required (1-80 characters)")
 		return
 	}
-	role, ok := parseTeamRole(w, req.Role)
+	role, custom, ok := a.parseTeamRole(w, r, req)
 	if !ok {
 		return
 	}
@@ -127,7 +131,7 @@ func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	rev := &models.Reviewer{ID: id, Name: name, Role: role, Token: token, CreatedAt: &now, CreatedBy: admin.ID, TokenIssuedAt: &now}
+	rev := &models.Reviewer{ID: id, Name: name, Role: role, CustomRoleID: req.CustomRoleID, CustomRole: custom, Token: token, CreatedAt: &now, CreatedBy: admin.ID, TokenIssuedAt: &now}
 	if err := a.store.AddReviewer(r.Context(), rev); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
 			writeTeamError(w, http.StatusConflict, "id_taken", "this id is already used")
@@ -136,7 +140,7 @@ func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
 	}
-	a.recordTeamChange(r, admin.ID, auditTeamAdd, "REVIEWER_ADDED", id, req.Reason, "level="+string(role))
+	a.recordTeamChange(r, admin.ID, auditTeamAdd, "REVIEWER_ADDED", id, req.Reason, "level="+describeTeamRole(rev))
 	writeTeamToken(w, http.StatusCreated, teamMember(rev, now), token)
 }
 
@@ -150,26 +154,26 @@ func (a *Auth) AdminSetTeamRole(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	role, ok := parseTeamRole(w, req.Role)
+	role, custom, ok := a.parseTeamRole(w, r, req)
 	if !ok {
 		return
 	}
-	was := target.Role.Normalize()
-	if role == was {
+	was, wasCustomID, wasDescribed := target.Role.Normalize(), target.CustomRoleID, describeTeamRole(target)
+	if role == was && req.CustomRoleID == wasCustomID {
 		writeTeamError(w, http.StatusConflict, "same_level", "the member already has this level")
 		return
 	}
 	ctx := r.Context()
-	if err := a.store.SetReviewerRole(ctx, target.ID, role); err != nil {
+	if err := a.store.SetReviewerRole(ctx, target.ID, role, req.CustomRoleID); err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
 	}
-	if !a.adminRemains(w, r, func() error { return a.store.SetReviewerRole(ctx, target.ID, was) }) {
+	if !a.adminRemains(w, r, func() error { return a.store.SetReviewerRole(ctx, target.ID, was, wasCustomID) }) {
 		return
 	}
 	disconnectReviewer(target.ID)
-	a.recordTeamChange(r, admin.ID, auditTeamRole, "REVIEWER_ROLE_CHANGED", target.ID, req.Reason, "level="+string(role)+" was="+string(was))
-	target.Role = role
+	target.Role, target.CustomRoleID, target.CustomRole = role, req.CustomRoleID, custom
+	a.recordTeamChange(r, admin.ID, auditTeamRole, "REVIEWER_ROLE_CHANGED", target.ID, req.Reason, "level="+describeTeamRole(target)+" was="+wasDescribed)
 	writeJSON(w, http.StatusOK, map[string]any{"member": teamMember(target, time.Now().UTC())})
 }
 
@@ -244,7 +248,7 @@ func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 // teamMutation authenticates an admin and reads the body with its mandatory
 // reason. When it returns false it has already answered.
 func (a *Auth) teamMutation(w http.ResponseWriter, r *http.Request) (*models.Reviewer, *teamRequest, bool) {
-	admin, ok := a.requireReviewer(w, r, reviewerauth.RoleAdmin)
+	admin, ok := a.requireReviewer(w, r, reviewerauth.TeamManage)
 	if !ok {
 		return nil, nil, false
 	}
@@ -263,6 +267,9 @@ func (a *Auth) teamMutation(w http.ResponseWriter, r *http.Request) (*models.Rev
 
 func (a *Auth) teamMemberByPath(w http.ResponseWriter, r *http.Request) (*models.Reviewer, bool) {
 	rev, err := a.store.GetReviewerByID(r.Context(), r.PathValue("id"))
+	if err == nil {
+		err = a.store.LoadReviewerRole(r.Context(), rev)
+	}
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		writeTeamError(w, http.StatusNotFound, "not_found", "no such team member")
 		return nil, false
@@ -314,23 +321,35 @@ func (a *Auth) recordTeamChange(r *http.Request, adminID, action, event, targetI
 // request is checked against the store anyway.
 func disconnectReviewer(id string) {
 	if err := jwtutil.DisconnectUser(id); err != nil {
-		log.Printf("[AUTH] could not close the open chats of reviewer %s: %v", id, err)
+		log.Printf("[AUTH] could not close the open chats of reviewer %s: %s", strconv.Quote(id), strconv.Quote(err.Error()))
 	}
 }
 
-// parseTeamRole reads the level a team change gives someone. It is never
-// admin.
-func parseTeamRole(w http.ResponseWriter, value string) (reviewerauth.Role, bool) {
-	role, err := reviewerauth.ParseRole(value)
+// parseTeamRole reads the level or custom role a team change gives someone. It
+// is never admin.
+func (a *Auth) parseTeamRole(w http.ResponseWriter, r *http.Request, req *teamRequest) (reviewerauth.Role, *models.CustomRole, bool) {
+	if req.Role == string(reviewerauth.RoleCustom) {
+		custom, ok := a.customRoleByID(w, r, req.CustomRoleID)
+		return reviewerauth.RoleCustom, custom, ok
+	}
+	req.CustomRoleID = ""
+	role, err := reviewerauth.ParseRole(req.Role)
 	if err != nil {
-		writeTeamError(w, http.StatusBadRequest, "invalid_role", "role must be support or manager")
-		return "", false
+		writeTeamError(w, http.StatusBadRequest, "invalid_role", "role must be support, manager or custom")
+		return "", nil, false
 	}
 	if role == reviewerauth.RoleAdmin {
 		writeAdminServerOnly(w)
-		return "", false
+		return "", nil, false
 	}
-	return role, true
+	return role, nil, true
+}
+
+func describeTeamRole(rev *models.Reviewer) string {
+	if rev.Role == reviewerauth.RoleCustom {
+		return "custom(" + rev.CustomRoleID + " " + rev.RoleName() + ")"
+	}
+	return string(rev.Role.Normalize())
 }
 
 // writeAdminServerOnly refuses to give anyone admin access. Only

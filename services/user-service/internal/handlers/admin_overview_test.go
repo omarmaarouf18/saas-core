@@ -271,14 +271,14 @@ func TestAdminOverview_Aggregation_Success(t *testing.T) {
 	}
 
 	// Verify user-service metrics
-	if resp.PendingPaymentSubscriptions != 2 {
-		t.Errorf("expected 2 pending_payment_subscriptions, got %d", resp.PendingPaymentSubscriptions)
+	if *resp.PendingPaymentSubscriptions != 2 {
+		t.Errorf("expected 2 pending_payment_subscriptions, got %d", *resp.PendingPaymentSubscriptions)
 	}
-	if resp.GPSDisputes != 3 { // 1 normal + 2 stuck cod
-		t.Errorf("expected 3 gps_disputes, got %d", resp.GPSDisputes)
+	if *resp.GPSDisputes != 3 { // 1 normal + 2 stuck cod
+		t.Errorf("expected 3 gps_disputes, got %d", *resp.GPSDisputes)
 	}
-	if resp.StuckCODJobs != 2 {
-		t.Errorf("expected 2 stuck_cod_jobs, got %d", resp.StuckCODJobs)
+	if *resp.StuckCODJobs != 2 {
+		t.Errorf("expected 2 stuck_cod_jobs, got %d", *resp.StuckCODJobs)
 	}
 	if resp.JobsToday[string(models.JobStatusCompleted)] != 2 {
 		t.Errorf("expected 2 completed jobs today, got %d", resp.JobsToday[string(models.JobStatusCompleted)])
@@ -342,8 +342,8 @@ func TestAdminOverview_Fallback_WhenAuthOrChatUnavailable(t *testing.T) {
 	}
 
 	// Local user-service data must be intact
-	if resp.PendingPaymentSubscriptions != 1 {
-		t.Errorf("expected 1 pending_payment_subscriptions, got %d", resp.PendingPaymentSubscriptions)
+	if *resp.PendingPaymentSubscriptions != 1 {
+		t.Errorf("expected 1 pending_payment_subscriptions, got %d", *resp.PendingPaymentSubscriptions)
 	}
 
 	// Upstream auth-service fields must fallback to "unavailable"
