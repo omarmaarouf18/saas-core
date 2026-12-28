@@ -82,6 +82,12 @@ jobs:
         with:
           cache: true
 
+      # The first shorebird command installs shell completion and says so on
+      # stdout, which breaks Shorebird's own `flutter` (now first on PATH).
+      - name: Install Shorebird's Flutter
+        if: steps.shorebird.outputs.enabled == 'true'
+        run: shorebird flutter path --install
+
       - name: Install Dependencies
         run: flutter pub get
 

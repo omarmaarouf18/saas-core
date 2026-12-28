@@ -139,6 +139,12 @@ jobs:
         with:
           cache: true
 
+      # The first shorebird command installs shell completion and says so on
+      # stdout, which breaks Shorebird's own `flutter` (now first on PATH).
+      - name: Install Shorebird's Flutter
+        if: steps.shorebird.outputs.enabled == 'true'
+        run: shorebird flutter path --install
+
       # Same rule as build-apk.yml: push only when the Firebase config lists
       # all three application IDs (ADR-0030), otherwise build without it.
       - name: Firebase config for push
@@ -291,6 +297,12 @@ jobs:
         if: steps.shorebird.outputs.enabled == 'true'
         with:
           cache: true
+
+      # The first shorebird command installs shell completion and says so on
+      # stdout, which breaks Shorebird's own `flutter` (now first on PATH).
+      - name: Install Shorebird's Flutter
+        if: steps.shorebird.outputs.enabled == 'true'
+        run: shorebird flutter path --install
 
       # match clones the private certificates repo with a GitHub App token
       # (same app as the other cross-repo workflows, ADR-0010).

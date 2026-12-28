@@ -3,7 +3,7 @@
 ## Task and scope
 - Task ID: SHOREBIRD-1
 - Item IDs covered: none
-- Allowed paths: `frontend/.github/workflows/**`, `frontend/fastlane/**`, `frontend/tool/**`, `frontend/docs/**`, `frontend/README.md`, `docs/README.md`, `frontend/shorebird.yaml`, `frontend/pubspec.yaml` (asset line only), `frontend/ios/Runner/PrivacyInfo.xcprivacy`, `scripts/test_shorebird_release.sh`, `frontend/test/core/app_version_test.dart` (pins the text of `build-apk.yml`)
+- Allowed paths: `frontend/.github/workflows/**`, `frontend/fastlane/**`, `frontend/tool/**`, `frontend/docs/**`, `frontend/README.md`, `docs/README.md`, `frontend/shorebird.yaml`, `frontend/pubspec.yaml` (asset line only), `frontend/ios/Runner/PrivacyInfo.xcprivacy`, `frontend/ios/Podfile`, `frontend/android/app/src/main/AndroidManifest.xml` (INTERNET), `scripts/test_shorebird_release.sh`, `frontend/test/core/app_version_test.dart` (pins the text of `build-apk.yml`)
 - Agent branch: claude/project-thread-uwuonr, created from logic-exploitation
 
 ## Decisions taken
@@ -13,18 +13,22 @@
 - The APK build now passes the same dart-define names as the store build, because a patch must use the defines of its release.
 - Split APKs stay plain Flutter builds: Shorebird does not support them.
 - `PrivacyInfo.xcprivacy` lists what Shorebird collects. The matching answers in App Store Connect and Play Console are owner steps.
-- The macOS entitlements and the extra INTERNET line that `shorebird init` writes were not kept: no macOS app is shipped, and the merged release manifest already has INTERNET.
+- The macOS entitlements that `shorebird init` writes were not kept: no macOS app is shipped. Its INTERNET line was first left out too, which was wrong: see below.
+- The first release with Shorebird on failed in all three app builds, and nothing was published. (1) `shorebird` announces its shell completion on stdout the first time, which breaks its own `flutter` command: the workflows now run it once first. (2) `shorebird release android` wants INTERNET in the main manifest: added. (3) Not Shorebird: Xcode 27 fails on pods with a deployment target below iOS 15, where Xcode 26 only warned: `ios/Podfile` is now committed and raises them.
 
 ## Changes per commit (message only — NO SHAs)
 1. `feat(mobile): build releases Shorebird can patch, and publish patches (SHOREBIRD-1)`
 2. `docs(mobile): Shorebird setup, keys, publishing and rollback (SHOREBIRD-1)`
 3. `feat(mobile): turn Shorebird on for the three apps (SHOREBIRD-1)`
+4. `fix(mobile): make the Shorebird and Xcode 27 builds pass (SHOREBIRD-1)`
 
 ## Verification
 - `make check` (full gate) — PASS, with local MongoDB 7.0.14 and Redis
 - Employees app, Android arm64 APK, built with Shorebird's Flutter 3.44.9 and made-up app IDs, nothing uploaded — built, with Shorebird's updater inside
 - `bash scripts/test_shorebird_release.sh`, `test_maps_api_key_release.sh`, `test_apk_channel.sh` — PASS
 - `ruby -c frontend/fastlane/Fastfile` — Syntax OK
+- The completion failure was reproduced with a new home folder, and is gone after the first run.
+- `pod install` on Linux with Flutter's own Podfile gives the targets of the failed run (9.0, 13.0 and two of 14.0); with ours every target is 15.0.
 - `actionlint` on the mobile workflows — only the custom runner label `xcode-27`, which was there before
 
 ## Unverified

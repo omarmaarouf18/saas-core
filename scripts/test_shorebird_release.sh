@@ -91,6 +91,19 @@ grep -qF 'BUILD_NUMBER=$(( GITHUB_RUN_NUMBER * 10 ))' "$WF/build-apk.yml" &&
 	grep -qF '[ $(( OFFSET % 10 )) -eq 0 ]' "$WF/store-testing.yml"
 check "APK and store build numbers cannot meet" $? "numbering changed"
 
+# 6. What stopped the first three builds with Shorebird on.
+grep -q 'android:name="android.permission.INTERNET"' "$ROOT/frontend/android/app/src/main/AndroidManifest.xml"
+check "the main AndroidManifest.xml has INTERNET" $? "shorebird release android refuses the project"
+
+for f in build-apk.yml store-testing.yml; do
+	[ "$(grep -c 'uses: shorebirdtech/setup-shorebird@' "$WF/$f")" -eq "$(grep -c 'run: shorebird flutter path --install$' "$WF/$f")" ]
+	check "$f installs Shorebird's Flutter right after the CLI" $? "the first 'flutter' command would fail"
+done
+
+XCODE_MIN="$(sed -nE 's/^.*IPHONEOS_DEPLOYMENT_TARGET = ([0-9.]+);.*/\1/p' "$ROOT/frontend/ios/Runner.xcodeproj/project.pbxproj" | sort -u)"
+[ -n "$XCODE_MIN" ] && grep -qx "MIN_IOS = '$XCODE_MIN'" "$ROOT/frontend/ios/Podfile"
+check "Podfile and Runner.xcodeproj have one iOS minimum" $? "Runner.xcodeproj: '$XCODE_MIN'"
+
 if [ "$fails" -ne 0 ]; then
 	printf '%d check(s) failed\n' "$fails"
 	exit 1
