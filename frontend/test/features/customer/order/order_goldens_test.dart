@@ -5,6 +5,7 @@ import 'package:frontend/features/customer/order/rating_page.dart';
 import 'package:frontend/models/chat_message.dart';
 import 'package:frontend/models/job.dart';
 
+import '../../../helpers/still_motion.dart';
 import '../customer_harness.dart';
 import 'order_fixtures.dart';
 import 'order_harness.dart';
@@ -65,6 +66,7 @@ final Map<String, Job Function(Locale)> _views = {
 };
 
 void main() {
+  useStillMotion();
   setUpAll(loadPlexFont);
 
   for (final locale in bothLocales) {

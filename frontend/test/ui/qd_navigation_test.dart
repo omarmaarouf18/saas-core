@@ -117,16 +117,13 @@ void main() {
           ),
         ));
         await tester.tap(find.text('My orders'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(index, 1);
-        final colors = _indicators(tester)
-            .map((c) => (c.decoration! as BoxDecoration).color)
-            .toList();
-        expect(colors, [
-          Colors.transparent,
-          QdColors.light.gold,
-          Colors.transparent,
-        ]);
+        // One bar, slid over to the picked item.
+        final bar = _indicators(tester).single;
+        expect((bar.decoration! as BoxDecoration).color, QdColors.light.gold);
+        expect(tester.getCenter(find.byWidget(bar)).dx,
+            closeTo(tester.getCenter(find.text('My orders')).dx, 0.5));
         expect(tester.widget<Text>(find.text('My orders')).style?.color,
             QdColors.light.textPrimary);
         expect(tester.widget<Text>(find.text('Home')).style?.color,

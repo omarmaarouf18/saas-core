@@ -139,7 +139,10 @@ class _QdCountdownState extends State<QdCountdown> {
           child: CustomPaint(
             painter: _RingPainter(
               fraction: fraction,
-              fill: c.gold,
+              // Turns to the warning color over the last third, so the end
+              // is felt without reading the number.
+              fill: Color.lerp(c.warning, c.gold,
+                  ((fraction - 0.2) / 0.13).clamp(0.0, 1.0))!,
               track: c.border,
               rtl: Directionality.of(context) == TextDirection.rtl,
             ),
