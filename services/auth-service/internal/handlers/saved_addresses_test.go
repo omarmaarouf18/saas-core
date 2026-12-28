@@ -85,7 +85,7 @@ func TestSavedAddresses_PUT_and_PATCH_SyncsFrequentAddresses(t *testing.T) {
 	}
 
 	// 2. Verify stored state directly in database
-	dbUser := s.GetByID(context.Background(), userID)
+	dbUser := userByID(t, s, userID)
 	if dbUser == nil {
 		t.Fatalf("user not found in DB")
 	}
@@ -153,7 +153,7 @@ func TestSavedAddresses_PUT_and_PATCH_SyncsFrequentAddresses(t *testing.T) {
 		t.Fatalf("PATCH /auth/user expected 200, got %d: %s", patchRec.Code, patchRec.Body.String())
 	}
 
-	dbUserAfterPatch := s.GetByID(context.Background(), userID)
+	dbUserAfterPatch := userByID(t, s, userID)
 	if len(dbUserAfterPatch.SavedAddresses) != 1 || dbUserAfterPatch.SavedAddresses[0].Label != "مخزن" {
 		t.Errorf("after PATCH expected 1 saved address ('مخزن'), got %+v", dbUserAfterPatch.SavedAddresses)
 	}

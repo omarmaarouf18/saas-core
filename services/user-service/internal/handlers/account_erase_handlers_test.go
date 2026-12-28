@@ -126,7 +126,7 @@ func TestCloseAccountHandler(t *testing.T) {
 		t.Helper()
 		listed := map[bool]bool{}
 		for _, near := range []bool{false, true} {
-			for _, sv := range s.ListServices(ctx, "", near, 30, 31, 10, 200, 0) {
+			for _, sv := range must(s.ListServices(ctx, "", near, 30, 31, 10, 200, 0)) {
 				if sv.ID == id {
 					listed[near] = true
 				}

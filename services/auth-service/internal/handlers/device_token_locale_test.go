@@ -49,7 +49,7 @@ func TestDeviceToken_LocalePerToken(t *testing.T) {
 	}
 	locales := func() map[string]string {
 		got := map[string]string{}
-		for _, dt := range mongoStore.GetByID(ctx, user.ID).DeviceTokens {
+		for _, dt := range userByID(t, mongoStore, user.ID).DeviceTokens {
 			got[dt.Token] = dt.Locale
 		}
 		return got

@@ -116,7 +116,7 @@ func TestUpdateProfile_SelfServiceAndSecurity(t *testing.T) {
 		}
 
 		// Verify database state directly
-		fetched := s.GetByID(ctx, userA.ID)
+		fetched := userByID(t, s, userA.ID)
 		if fetched == nil {
 			t.Fatalf("User A missing from database after update")
 		}
@@ -162,7 +162,7 @@ func TestUpdateProfile_SelfServiceAndSecurity(t *testing.T) {
 		}
 
 		// Confirm User B's profile was NOT modified
-		fetchedB := s.GetByID(ctx, userB.ID)
+		fetchedB := userByID(t, s, userB.ID)
 		if fetchedB.Username == "hacked_user_b" {
 			t.Fatalf("IDOR CRITICAL VULNERABILITY: User B's username was mutated by User A!")
 		}
@@ -206,7 +206,7 @@ func TestUpdateProfile_SelfServiceAndSecurity(t *testing.T) {
 		}
 
 		// Verify that sensitive fields were NOT changed
-		fetched := s.GetByID(ctx, userA.ID)
+		fetched := userByID(t, s, userA.ID)
 		if fetched.Email != "userA@example.com" {
 			t.Errorf("SECURITY DEFECT: User email was mutated via PATCH payload! Expected userA@example.com, got %s", fetched.Email)
 		}

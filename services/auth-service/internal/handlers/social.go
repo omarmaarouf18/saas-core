@@ -353,7 +353,11 @@ func (a *Auth) completeSocialSignup(w http.ResponseWriter, r *http.Request, tick
 
 func (a *Auth) completeSocialLink(w http.ResponseWriter, r *http.Request, ticket socialTicket, req models.SocialCompleteRequest, clientIP string) {
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, ticket.UserID)
+	user, err := a.store.GetByID(ctx, ticket.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil || !strings.EqualFold(user.Email, ticket.Email) {
 		a.dropSocialTicket(ctx, req.Ticket)
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, errCodeSocialTicketInvalid, "please sign in again", nil)

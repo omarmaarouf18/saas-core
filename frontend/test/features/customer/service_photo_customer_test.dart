@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/customer/booking_page.dart';
 import 'package:frontend/features/customer/customer_location.dart';
 import 'package:frontend/features/customer/market_page.dart';
+import 'package:frontend/features/customer/service_photo_tile.dart';
+import 'package:frontend/ui/qd_theme.dart';
 
 import '../../helpers/fake_service_photos.dart';
 import 'customer_harness.dart';
@@ -80,5 +82,29 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('service_photo_placeholder')), findsOneWidget);
+  });
+
+  // Runs outside the fake clock: the image is really decoded.
+  testWidgets('a large photo is decoded near the size of its tile',
+      (tester) async {
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildQdTheme(),
+        home: Center(
+          child: ServicePhotoTile(
+              serviceId: 'svc-1',
+              photoUrl: null,
+              bytes: solidPng(600, 40, 90, 160),
+              name: 'Nile'),
+        ),
+      ));
+      final image = tester.widget<Image>(find.byType(Image)).image;
+      await precacheImage(image, tester.element(find.byType(Image)));
+      await tester.pump();
+    });
+    final decoded = tester.widget<RawImage>(find.byType(RawImage)).image!;
+    expect((decoded.width, decoded.height), (160, 160)); // 40 × 2 × 2
   });
 }

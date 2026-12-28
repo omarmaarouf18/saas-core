@@ -149,10 +149,6 @@ class UserProfile {
     return kycStatus ?? '';
   }
 
-  bool get isApproved => effectiveKycStatus == 'approved';
-  bool get isPendingApproval =>
-      effectiveKycStatus == 'pending_super_admin_approval';
-  bool get isRejected => effectiveKycStatus == 'rejected';
   bool get isSuspended => accountStatus == 'suspended';
   bool get isActiveAccount => !isSuspended;
 }

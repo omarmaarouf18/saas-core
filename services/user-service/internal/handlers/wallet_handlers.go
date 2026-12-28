@@ -228,7 +228,11 @@ func (u *UserService) GetLedger(w http.ResponseWriter, r *http.Request) {
 	// matching ledger document — an unbounded-response DoS surface.
 	limit := int64(parseIntDefault(r.URL.Query().Get("limit"), 100))
 	offset := int64(parseIntDefault(r.URL.Query().Get("offset"), 0))
-	entries := u.store.GetLedger(r.Context(), tenantID, limit, offset)
+	entries, err := u.store.GetLedger(r.Context(), tenantID, limit, offset)
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "service temporarily unavailable, please try again", err)
+		return
+	}
 	resp := make([]models.LedgerEntryResponse, 0, len(entries))
 	for _, e := range entries {
 		resp = append(resp, models.NewLedgerEntryResponse(e))

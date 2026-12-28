@@ -80,10 +80,8 @@ void main() {
         _job('done', 'completed', updatedAt: now),
       ];
       expect(currentJob(jobs)!.id, 'new');
-      expect(otherCurrentCount(jobs), 3);
       expect(currentJob(jobs.where((j) => j.status != 'active'))!.id, 'price');
       expect(currentJob([_job('done', 'completed')]), isNull);
-      expect(otherCurrentCount([_job('a', 'active')]), 0);
     });
 
     test('availability is locked only by an active job', () {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/project/user-service/internal/models"
@@ -22,6 +23,10 @@ const (
 	ownerStandingTTL = time.Minute
 	// ownerStandingBudget bounds all the owner lookups of one list request.
 	ownerStandingBudget = 2 * time.Second
+	// ownerStandingWorkers is how many owners of one list are looked up at the
+	// same time. It stays below the 5 failures in a row that open the circuit
+	// breaker, which bookings share.
+	ownerStandingWorkers = 4
 )
 
 // ownerAccount is what auth-service says about the owner of a tenant.
@@ -109,25 +114,57 @@ func (u *UserService) suspendedOwners(ctx context.Context, tenantIDs []string) m
 	ctx, cancel := context.WithTimeout(ctx, ownerStandingBudget)
 	defer cancel()
 	suspended := make(map[string]bool)
-	reachable := true
+	var unknown []string
 	for _, id := range tenantIDs {
 		if _, done := suspended[id]; done {
 			continue
 		}
 		isSuspended, ok := u.ownerStanding.get(id, time.Now())
-		if !ok && reachable {
-			acc, err := u.fetchOwnerAccount(ctx, id)
-			if errors.Is(err, ErrServiceUnavailable) {
-				log.Printf("[USER] Owner standing unknown, auth-service unavailable: listing services as they are")
-				reachable = false
-			} else {
-				isSuspended = err == nil && acc.Suspended
-				u.ownerStanding.put(id, isSuspended, time.Now())
-			}
-		}
 		suspended[id] = isSuspended
+		if !ok {
+			unknown = append(unknown, id)
+		}
+	}
+	// The first owner goes alone: when auth-service is down, that one lookup
+	// finds out and the rest are never sent.
+	if len(unknown) == 0 || !u.lookUpStanding(ctx, unknown[0]) {
+		return suspended
+	}
+	var (
+		wg          sync.WaitGroup
+		next        atomic.Int64 // unknown[0] is done, so Add(1) starts at 1
+		unreachable atomic.Bool
+	)
+	for range min(ownerStandingWorkers, len(unknown)-1) {
+		wg.Go(func() {
+			for !unreachable.Load() {
+				i := int(next.Add(1))
+				if i >= len(unknown) {
+					return
+				}
+				if !u.lookUpStanding(ctx, unknown[i]) {
+					unreachable.Store(true)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	for _, id := range unknown {
+		suspended[id], _ = u.ownerStanding.get(id, time.Now())
 	}
 	return suspended
+}
+
+// lookUpStanding asks auth-service for the standing of an owner and caches it.
+// It reports false when auth-service cannot answer.
+func (u *UserService) lookUpStanding(ctx context.Context, tenantID string) bool {
+	acc, err := u.fetchOwnerAccount(ctx, tenantID)
+	if errors.Is(err, ErrServiceUnavailable) {
+		log.Printf("[USER] Owner standing unknown, auth-service unavailable: listing services as they are")
+		return false
+	}
+	u.ownerStanding.put(tenantID, err == nil && acc.Suspended, time.Now())
+	return true
 }
 
 func (u *UserService) ownerSuspended(ctx context.Context, tenantID string) bool {

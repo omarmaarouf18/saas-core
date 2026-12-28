@@ -97,7 +97,11 @@ func (a *Auth) GetAccountProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	u := a.store.GetByID(ctx, strings.TrimSpace(r.PathValue("id")))
+	u, err := a.store.GetByID(ctx, strings.TrimSpace(r.PathValue("id")))
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if u == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
@@ -141,7 +145,12 @@ func (a *Auth) GetAccountProfile(w http.ResponseWriter, r *http.Request) {
 		if ownerID == "" {
 			ownerID = u.TenantID
 		}
-		if owner := a.store.GetByID(ctx, ownerID); owner != nil {
+		owner, err := a.store.GetByID(ctx, ownerID)
+		if err != nil {
+			writeStoreUnavailable(w, r, err)
+			return
+		}
+		if owner != nil {
 			item := accountItem(owner)
 			p.Company = &item
 		}

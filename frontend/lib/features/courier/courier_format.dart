@@ -2,8 +2,7 @@ import 'dart:math' as math;
 
 import '../../l10n/app_localizations.dart';
 import '../../models/job.dart';
-import '../customer/customer_format.dart'
-    show formatAddressDetails, formatKm, formatMoney;
+import '../customer/customer_format.dart' show formatAddressDetails, formatKm;
 
 export '../customer/customer_format.dart'
     show formatAddressDetails, formatKm, formatMoney, jobRef, jobRefIsolated;
@@ -69,12 +68,6 @@ bool isCod(Job job) => job.paymentMethod.trim().toLowerCase() == 'cod';
 
 /// The order price ([Job.price]).
 double? priceOf(Job job) => job.price;
-
-/// Money line for a job's price, or "not set yet".
-String priceLabel(AppLocalizations l10n, Job job) {
-  final p = priceOf(job);
-  return p == null ? l10n.courPriceNotSet : formatMoney(l10n, p);
-}
 
 String? packageSizeLabel(AppLocalizations l10n, String? size) => switch (size) {
       'small' => l10n.courPackageSmall,

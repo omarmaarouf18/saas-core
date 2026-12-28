@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -43,6 +44,19 @@ import (
 // notificationStreamPath is the one route that stays open (SSE).
 const notificationStreamPath = "/api/v1/notifications/stream"
 
+// newUpstreamTransport is the mTLS transport to the backend services. All
+// traffic goes to a handful of hosts, so it keeps many more idle connections
+// per host than net/http's default of 2: past that default, concurrent requests
+// pay a new TLS handshake nearly every time. Idle connections are dropped
+// before the services' own 120s IdleTimeout closes them.
+func newUpstreamTransport(tlsConfig *tls.Config) *http.Transport {
+	return &http.Transport{
+		TLSClientConfig:     tlsConfig,
+		MaxIdleConnsPerHost: 64,
+		IdleConnTimeout:     90 * time.Second,
+	}
+}
+
 func main() {
 	// --check-env: validate config and exit without starting the server.
 	// Used by the CD pipeline pre-flight to verify env vars before deployment.
@@ -74,9 +88,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("Failed to load gateway client TLS config: %v", err)
 		}
-		clientTransport = &http.Transport{
-			TLSClientConfig: tlsConfig,
-		}
+		clientTransport = newUpstreamTransport(tlsConfig)
 	} else {
 		clientTransport = http.DefaultTransport
 	}

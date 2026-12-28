@@ -77,7 +77,11 @@ func (u *UserService) ListServices(w http.ResponseWriter, r *http.Request) {
 
 	// ADR-0024: the public listing excludes closed tenants' services server-side
 	// (missing/unpaid/expired subscription); customers need no client-side logic.
-	services := u.store.ListServicesOpenOnly(ctx, sortBy, nearBy, refLat, refLon, radius, limit, offset)
+	services, err := u.store.ListServicesOpenOnly(ctx, sortBy, nearBy, refLat, refLon, radius, limit, offset)
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "service temporarily unavailable, please try again", err)
+		return
+	}
 	services = u.withoutSuspendedOwners(ctx, services)
 	for i := range services {
 		if isLocalPath(services[i].PhotoURL) {

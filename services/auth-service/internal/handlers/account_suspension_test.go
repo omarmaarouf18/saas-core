@@ -458,7 +458,7 @@ func TestSuspendAndReactivateLifecycle(t *testing.T) {
 	}
 
 	// Verify database record
-	updatedUser := s.GetByID(ctx, user.ID)
+	updatedUser := userByID(t, s, user.ID)
 	if updatedUser.AccountStatus != models.AccountStatusSuspended || updatedUser.IsActive != false {
 		t.Fatalf("expected account_status=suspended and is_active=false, got status=%s active=%v", updatedUser.AccountStatus, updatedUser.IsActive)
 	}
@@ -548,7 +548,7 @@ func TestSuspendAndReactivateLifecycle(t *testing.T) {
 	}
 
 	// Verify database record restored
-	reactivatedUser := s.GetByID(ctx, user.ID)
+	reactivatedUser := userByID(t, s, user.ID)
 	if reactivatedUser.AccountStatus != models.AccountStatusActive || reactivatedUser.IsActive != true {
 		t.Fatalf("expected account_status=active and is_active=true, got status=%s active=%v", reactivatedUser.AccountStatus, reactivatedUser.IsActive)
 	}

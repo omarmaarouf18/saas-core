@@ -1030,24 +1030,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authSignupTitle => 'حساب جديد';
 
   @override
-  String get authRoleQuestion => 'أنت مين؟';
-
-  @override
-  String get authRoleCustomer => 'عميل';
-
-  @override
-  String get authRoleCustomerHint => 'عايز أبعت طلبات';
-
-  @override
-  String get authRoleOwner => 'صاحب شغل';
-
-  @override
-  String get authRoleOwnerHint => 'عندي شركة ومندوبين';
-
-  @override
-  String get authCourierNote => 'المندوبين بياخدوا حساباتهم من صاحب الشغل.';
-
-  @override
   String get authNameLabel => 'الاسم';
 
   @override
@@ -3904,9 +3886,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get custPriceApproxDisclaimer =>
       'ده تقدير تقريبي بالمسافة المباشرة — مسافة الطريق مش متاحة دلوقتي. السعر النهائي بيتحسب على مسافة الطريق وقت الحجز.';
-
-  @override
-  String get custDistanceLabel => 'مسافة المشوار';
 
   @override
   String get authAccountRestored => 'أهلاً بيك تاني. حسابك مش هيتمسح.';
