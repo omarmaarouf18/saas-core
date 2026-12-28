@@ -3902,8 +3902,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get authStaffAccountsNote =>
-      'Staff accounts are created by your company. Ask your manager for your sign-in details.';
+  String get authStaffAccountsNote => 'No account? Your company creates it.';
 
   @override
   String get mapUnavailableTitle => 'Map unavailable';
@@ -4130,14 +4129,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String socialConfirmUnavailable(String provider) {
     return 'Your account has no password, and $provider sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.';
   }
-
-  @override
-  String get authLoginSubtitleConsole =>
-      'Sign in to run your company\'s orders and team';
-
-  @override
-  String get authLoginSubtitleEmployees =>
-      'Sign in to receive orders and deliver them';
 
   @override
   String get custLocationOffLastPickup =>
