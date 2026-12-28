@@ -2,22 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
-import 'flight/arrival.dart';
 import 'flight/flight_paint.dart';
 import 'launch_splash.dart';
 import 'login_page.dart';
 import 'role_home.dart';
 
-/// Launch router (UX-17): [LaunchSplash] (or [splash]) while the stored
-/// session is restored (AuthProvider.isRestoringSession) and the intro runs,
-/// then the role's home ([RoleHome]) or [LoginPage]. AuthProvider.isLoading
+/// Launch router (UX-17): [LaunchWait] while the stored session is read
+/// (AuthProvider.isRestoringSession), then the role's home ([RoleHome]) at
+/// once, or the intro ([LaunchSplash]) and [LoginPage]. AuthProvider.isLoading
 /// is also true during every sign-in request; keying the splash off it would
 /// unmount the sign-in page mid-request, so a sign-in that needs a code
 /// would never reach the code page (HOTFIX-LOGIN).
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key, this.splash});
 
-  /// Replaces the intro (tests): shown only while the session is restored.
+  /// Replaces [LaunchWait] and leaves out the intro (tests).
   final Widget? splash;
 
   @override
@@ -34,13 +33,13 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final splash = widget.splash;
-    if (splash != null) {
-      if (auth.isRestoringSession) return splash;
-    } else if (!_introDone) {
+    if (auth.isRestoringSession) return widget.splash ?? const LaunchWait();
+    if (auth.isAuthenticated || widget.splash != null) {
+      // Signed out later, the sign-in page opens without the intro.
+      _introDone = true;
+    }
+    if (!_introDone) {
       return LaunchSplash(
-        waiting: auth.isRestoringSession,
-        signedIn: auth.isAuthenticated,
         onDone: (from) => setState(() {
           _introDone = true;
           _from = from;
@@ -52,7 +51,7 @@ class _AuthGateState extends State<AuthGate> {
     final covered = ModalRoute.of(context)?.isCurrent == false;
     if (auth.isAuthenticated && !(_signingIn && covered)) {
       _signingIn = false;
-      return ArrivalPage(from: _from, child: const RoleHome());
+      return const RoleHome();
     }
     _signingIn = true;
     return FlightFrom(snapshot: _from, child: const LoginPage());

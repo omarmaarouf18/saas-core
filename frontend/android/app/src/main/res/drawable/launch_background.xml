@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- Plain Ink, without the mark: the app opens straight into its first screen
+     and nothing looks like a loading step. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/splash_background"/>
-        </shape>
-    </item>
-
-    <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@drawable/splash_mark" />
-    </item>
+    <item android:drawable="@color/splash_background" />
 </layer-list>
