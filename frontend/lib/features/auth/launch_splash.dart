@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,22 +9,58 @@ import '../../ui/qd_ui.dart';
 import 'flight/auth_stage.dart';
 import 'flight/flight_paint.dart';
 
-/// Launch intro (AUTH-FLIGHT, "fast" picked by the owner), shown while
-/// AuthProvider restores the session, so the sign-in page never flashes
-/// before the session verdict exists (UX-17).
+/// The first frames, while AuthProvider reads the stored session (UX-17: no
+/// flash of the sign-in page). The plain Ink of the native launch screen, so
+/// nothing seems to load; a spinner only when it takes long.
+class LaunchWait extends StatefulWidget {
+  const LaunchWait({super.key});
+
+  @override
+  State<LaunchWait> createState() => _LaunchWaitState();
+}
+
+class _LaunchWaitState extends State<LaunchWait> {
+  bool _slow = false;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(
+        const Duration(milliseconds: 1200), () => setState(() => _slow = true));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          key: const Key('auth_launch_wait'),
+          backgroundColor: QdColors.dark.surface,
+          body: Center(
+            child: _slow
+                ? CircularProgressIndicator(
+                    strokeWidth: 2.5, color: QdColors.dark.sun)
+                : null,
+          ),
+        ),
+      );
+}
+
+/// Launch intro (AUTH-FLIGHT, "fast" picked by the owner) of a signed-out
+/// user. A signed-in one goes straight to the home screen without it.
 ///
 /// The pigeon flies one loop and cuts a white circle out of the Ink page;
 /// the name shows in it. [onDone] then opens the sign-in page, which goes on
-/// from the same circle, or the home screen. A signed-in user ([signedIn])
-/// waits only for the loop, and a tap skips the rest. While [waiting] for
-/// the session it stays, with a spinner once the intro is over. With motion
-/// off it is the still end picture.
+/// from the same circle. A tap skips it. With motion off it is the still end
+/// picture.
 class LaunchSplash extends StatefulWidget {
-  const LaunchSplash(
-      {super.key, this.waiting = true, this.signedIn = false, this.onDone});
-
-  final bool waiting;
-  final bool signedIn;
+  const LaunchSplash({super.key, this.onDone});
 
   /// Called once, with the place of the circle and the pigeon.
   final ValueChanged<FlightSnapshot>? onDone;
@@ -58,23 +95,13 @@ class _LaunchSplashState extends State<LaunchSplash>
   }
 
   @override
-  void didUpdateWidget(LaunchSplash oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
-  }
-
-  @override
   void dispose() {
     _time.dispose();
     super.dispose();
   }
 
   void _check() {
-    if (!mounted || _done || widget.waiting) return;
-    final over = _time.isCompleted ||
-        _skipped ||
-        (widget.signedIn && _t >= _cutAt + 0.15);
-    if (!over) return;
+    if (!mounted || _done || !(_time.isCompleted || _skipped)) return;
     _done = true;
     _time.stop();
     // Never from inside a build.
@@ -152,19 +179,6 @@ class _LaunchSplashState extends State<LaunchSplash>
                       ),
                     ),
                   ),
-                  if (_time.isCompleted && widget.waiting)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: size.height * 0.12,
-                      child: Center(
-                        child: SizedBox.square(
-                          dimension: 24,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2.5, color: QdColors.dark.sun),
-                        ),
-                      ),
-                    ),
                 ],
               );
             },

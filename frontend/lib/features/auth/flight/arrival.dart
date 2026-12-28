@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:provider/provider.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../ui/qd_ui.dart';
 import 'flight_paint.dart';
 
@@ -39,19 +42,51 @@ class ArrivalScope extends InheritedNotifier<ValueNotifier<bool>> {
 /// First word of a display name.
 String firstName(String name) => name.trim().split(RegExp(r'\s+')).first;
 
+/// The user's name above the title of a home screen. After a sign-in the
+/// pigeon brings the first name here ([ArrivalPage]); the line keeps its place
+/// until then. Every home screen has one: without it the name has nowhere to
+/// land and leaves with the pigeon.
+class ArrivalName extends StatelessWidget {
+  const ArrivalName({super.key, this.full = false});
+
+  /// The whole name, as for a business, not only the first word.
+  final bool full;
+
+  @override
+  Widget build(BuildContext context) {
+    final name =
+        (context.select((AuthProvider? a) => a?.user?.username) ?? '').trim();
+    if (name.isEmpty) return const SizedBox.shrink();
+    final arrival = ArrivalScope.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      heightFactor: 1,
+      child: Opacity(
+        opacity: arrival?.landed ?? true ? 1 : 0,
+        alwaysIncludeSemantics: true,
+        child: Text(
+          full ? name : firstName(name),
+          key: arrival?.nameKey,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: QdText.sheetTitle.copyWith(color: QdColors.of(context).gold),
+        ),
+      ),
+    );
+  }
+}
+
 /// From the last signed-out screen into the home screen [child]: the circle
 /// says hello, grows into the page, and the pigeon pulls the name to its
-/// place at the top of the home screen, then flies off.
-///
-/// Without a [name] (the app opened with a stored session) the circle only
-/// grows. Without [from], or with motion off, [child] shows at once. A tap
-/// skips it.
+/// place at the top of the home screen ([ArrivalName]), then flies off. With
+/// motion off [child] shows at once. A tap skips it.
 class ArrivalPage extends StatefulWidget {
-  const ArrivalPage({super.key, required this.child, this.from, this.name});
+  const ArrivalPage(
+      {super.key, required this.child, required this.from, required this.name});
 
   final Widget child;
-  final FlightSnapshot? from;
-  final String? name;
+  final FlightSnapshot from;
+  final String name;
 
   @override
   State<ArrivalPage> createState() => _ArrivalPageState();
@@ -72,21 +107,19 @@ class _ArrivalPageState extends State<ArrivalPage>
   bool _over = false;
   bool _build = false;
 
+  /// Where the name goes, fixed when the pull starts: the home screen may
+  /// still change under it when its data arrives.
+  Rect? _target;
+  bool _pulling = false;
+
   double get _t => _time.value * _total;
-  bool get _greets => widget.name != null;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (widget.from == null || QdMotion.off(context)) {
-      _finish();
-      return;
-    }
-    if (!_greets) _landed.value = true;
-    _build = !_greets;
-    _time.forward(from: _greets ? 0 : (_openAt - 0.05) / _total);
+    QdMotion.off(context) ? _finish() : _time.forward();
   }
 
   @override
@@ -102,7 +135,29 @@ class _ArrivalPageState extends State<ArrivalPage>
     // Built behind the circle, just before it opens.
     if (!_build && _t >= 0.85) setState(() => _build = true);
     if (_t >= 2.3) _landed.value = true;
-    if (_time.isCompleted || (!_greets && _t >= 2.05)) setState(_finish);
+    if (_time.isCompleted) setState(_finish);
+  }
+
+  /// The first name inside the home screen's name line, once it is laid out.
+  Rect? _slot() {
+    final box = _name.currentContext?.findRenderObject();
+    if (box is! RenderParagraph || !box.attached || !box.hasSize) return null;
+    final boxes = box.getBoxesForSelection(TextSelection(
+        baseOffset: 0, extentOffset: firstName(widget.name).length));
+    if (boxes.isEmpty) return null;
+    return boxes
+        .map((b) => b.toRect())
+        .reduce((a, b) => a.expandToInclude(b))
+        .shift(box.localToGlobal(Offset.zero));
+  }
+
+  (Rect?, bool) _home() {
+    final slot = _slot();
+    if (!_pulling) {
+      _target = slot;
+      _pulling = _t >= _ArrivalPainter.pullAt;
+    }
+    return (_target, slot != null);
   }
 
   void _finish() {
@@ -116,6 +171,8 @@ class _ArrivalPageState extends State<ArrivalPage>
   @override
   Widget build(BuildContext context) {
     final c = QdColors.of(context);
+    final name = firstName(widget.name);
+    final greeting = context.l10n.authWelcomeName(name);
     return ArrivalScope._(
       nameKey: _name,
       landed: _landed,
@@ -131,20 +188,15 @@ class _ArrivalPageState extends State<ArrivalPage>
                 onTap: () => setState(_finish),
                 child: Semantics(
                   liveRegion: true,
-                  label: _greets
-                      ? context.l10n.authWelcomeName(firstName(widget.name!))
-                      : null,
+                  label: greeting,
                   child: CustomPaint(
                     painter: _ArrivalPainter(
                       time: _time,
                       total: _total,
-                      from: widget.from!,
-                      greeting: _greets
-                          ? context.l10n
-                              .authWelcomeName(firstName(widget.name!))
-                          : null,
-                      name: _greets ? firstName(widget.name!) : '',
-                      nameKey: _name,
+                      from: widget.from,
+                      greeting: greeting,
+                      name: name,
+                      home: _home,
                       surface: c.surface,
                       nameColor: c.gold,
                       dark: Theme.of(context).brightness == Brightness.dark,
@@ -169,7 +221,7 @@ class _ArrivalPainter extends CustomPainter {
     required this.from,
     required this.greeting,
     required this.name,
-    required this.nameKey,
+    required this.home,
     required this.surface,
     required this.nameColor,
     required this.dark,
@@ -180,9 +232,11 @@ class _ArrivalPainter extends CustomPainter {
   final Animation<double> time;
   final double total;
   final FlightSnapshot from;
-  final String? greeting;
+  final String greeting;
   final String name;
-  final GlobalKey nameKey;
+
+  /// Where the name goes on the home screen, and if its line is there now.
+  final (Rect?, bool) Function() home;
   final Color surface;
   final Color nameColor;
   final bool dark;
@@ -190,6 +244,9 @@ class _ArrivalPainter extends CustomPainter {
 
   /// Size of the name on the home screen.
   final double homeFont;
+
+  /// When the pigeon starts to pull the name.
+  static const double pullAt = 1.35;
 
   static final Color _ink = QdColors.light.navy;
 
@@ -201,15 +258,8 @@ class _ArrivalPainter extends CustomPainter {
       QdText.screenTitle.copyWith(fontSize: size, height: 1.2, color: color);
 
   static double _pull(double w) {
-    final x = clamp01((w - 1.35) / 0.95);
+    final x = clamp01((w - pullAt) / 0.95);
     return x < 0.5 ? 4 * x * x * x : 1 - 4 * math.pow(1 - x, 3).toDouble();
-  }
-
-  /// The home screen's name line, once it is laid out.
-  Rect? _home() {
-    final box = nameKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize || !box.attached) return null;
-    return box.localToGlobal(Offset.zero) & box.size;
   }
 
   @override
@@ -236,13 +286,6 @@ class _ArrivalPainter extends CustomPainter {
     }
 
     final hello = greeting;
-    if (hello == null) {
-      final gone = 1 - smooth((w - 1) / 0.25);
-      if (gone > 0) _old(canvas, at, disc, gone);
-      _bird(canvas, _leaving(w), at, radius, w);
-      return;
-    }
-
     final swap = smooth(w / 0.18);
     if (swap < 1) _old(canvas, at, disc, 1 - swap);
 
@@ -280,7 +323,7 @@ class _ArrivalPainter extends CustomPainter {
       });
     }
 
-    final home = _home();
+    final (home, there) = this.home();
     final e = _pull(w);
     final target = home ??
         // No name line on this home screen: the name leaves with the pigeon.
@@ -291,10 +334,13 @@ class _ArrivalPainter extends CustomPainter {
     final middle = Offset.lerp(start.center, target.center, e)! -
         Offset(0, 28 * math.sin(math.pi * e));
     final nameFont = home == null ? font : mix(font, homeFont, e);
+    // Its line went away (the courier's first job arrived): it fades there.
+    final stays = home == null || there ? 1.0 : 1 - smooth((w - 2) / 0.3);
     final color =
         Color.lerp(_ink, nameColor, home == null && !dark ? 0 : open)!;
     final word = _text(TextSpan(
-        text: name, style: _style(nameFont, color.withValues(alpha: shown))));
+        text: name,
+        style: _style(nameFont, color.withValues(alpha: shown * stays))));
     void drawName() =>
         word.paint(canvas, middle - Offset(word.width / 2, word.height / 2));
     if (w < 2.3) e > 0 ? drawName() : _scaled(canvas, at, pop, drawName);
@@ -305,7 +351,7 @@ class _ArrivalPainter extends CustomPainter {
       final m = Offset.lerp(start.center, target.center, e)! -
           Offset(0, 28 * math.sin(math.pi * e));
       final hold = Offset(mix(start.width / 2, word.width / 2, e) + 18, -34);
-      if (w < 1.35) {
+      if (w < pullAt) {
         final u = smooth((w - 0.2) / 1.12), v = 1 - u;
         final a = from.bird.at, b = start.center + hold;
         final p = a * (v * v * v) +
@@ -339,13 +385,6 @@ class _ArrivalPainter extends CustomPainter {
     }
     _bird(canvas, BirdPose(now.at, turn(kRestAngle, heading, k), now.size), at,
         radius, w * k);
-  }
-
-  /// The app opened signed in: the pigeon dives on and out.
-  BirdPose _leaving(double w) {
-    final u = clamp01((w - 1) / 0.7);
-    return BirdPose(from.bird.at + LoopLine.dive * (520 * u * u),
-        turn(from.bird.angle, kRestAngle, smooth(u * 3)), from.bird.size);
   }
 
   /// White on the Ink page, Ink on the white one.

@@ -8,6 +8,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../providers/notifications_provider.dart';
 import '../../ui/qd_ui.dart';
+import '../auth/flight/arrival.dart';
 import 'order_detail_page.dart';
 import 'owner_controller.dart';
 import 'owner_format.dart';
@@ -76,11 +77,7 @@ class _OwnerTodayPageState extends State<OwnerTodayPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if ((user?.username ?? '').trim().isNotEmpty)
-                  Text(user!.username.trim(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: QdText.secondary.copyWith(color: c.textSecondary)),
+                const ArrivalName(full: true),
                 Semantics(
                   header: true,
                   child: Text(l10n.ownTodayTitle,

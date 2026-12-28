@@ -23,6 +23,26 @@ void main() {
             '${hex(QdColors.light.navy.toARGB32())}<'));
   });
 
+  test('the native launch screens are plain, without an icon', () {
+    const res = 'android/app/src/main/res';
+    for (final dir in ['drawable', 'drawable-v21']) {
+      final xml = File('$res/$dir/launch_background.xml').readAsStringSync();
+      expect(xml, contains('@color/splash_background'));
+      expect(xml, isNot(contains('<bitmap')));
+    }
+    // Android 12+ would show the launcher icon without one of its own.
+    for (final dir in ['values-v31', 'values-night-v31']) {
+      expect(
+          File('$res/$dir/styles.xml').readAsStringSync(),
+          contains('name="android:windowSplashScreenAnimatedIcon">'
+              '@android:color/transparent<'));
+    }
+    expect(
+        File('ios/Runner/Base.lproj/LaunchScreen.storyboard')
+            .readAsStringSync(),
+        isNot(contains('<imageView')));
+  });
+
   test('each iOS app has its own complete icon set', () {
     final project =
         File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();

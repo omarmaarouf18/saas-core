@@ -8,10 +8,12 @@
 
 ## Decisions taken
 - Launch: the pigeon flies one loop and cuts the circle out; the circle becomes the one of the sign-in page. A tap skips it. A slow session restore shows a spinner after the intro.
-- A signed-in user sees only the loop, then the circle opens into the home screen, without a greeting.
+- A signed-in user goes straight to the home screen, without the intro (owner request after trying the build; it was the loop, then the circle opening). A signed-out user still gets the intro, which leads into the sign-in page.
+- The native launch screens are plain Ink without the mark, so no icon shows before the first screen. This undoes the splash mark of the brand fix, on the owner's request. Android 12+ always draws its own launch screen; its icon is set to transparent.
+- While the stored session is read the app shows the same plain Ink; a spinner only after 1.2 s.
 - Signed-out pages are always on the dark palette with white fields; the theme button there still sets the theme of the app.
 - The pigeon stands on the field in use, then on the button; the ring around the circle fills with the finished fields (it replaces the step bar of the password reset).
-- After sign-in the circle says hello and the pigeon pulls the first name to a new line above the title of the customer home screen. The owner and courier home screens have no such line: there the name leaves with the pigeon.
+- After sign-in the circle says hello and the pigeon pulls the first name to the line above the title of the home screen (`ArrivalName`, in all three apps; the owner's line keeps the whole name). If a courier opens on an offer or a running job there is no such line, and the name leaves with the pigeon.
 - A failure is a white bubble that drops out of the circle (`AuthError`): the ring turns red, the circle shakes once, and the pigeon goes to the first refused field. The email change sheet keeps `QdBanner`.
 - New Arabic copy of this journey is gender neutral; there is no gender field.
 - The location request of the customer home screen waits until the welcome is over.
@@ -26,11 +28,15 @@
 ## Changes per commit (message only — NO SHAs)
 1. `feat(AUTH-FLIGHT): sign-in journey with the pigeon`
 2. `merge: bring logic-exploitation into AUTH-FLIGHT` (one conflict in `social_signup_page.dart`; the owner approved it)
+3. `fix(AUTH-FLIGHT): name lands on staff home screens, no icon before the app`
 
 ## Verification
 - `SCOPE_BASE=origin/logic-exploitation make check` — PASS before the commit
 - Frames of the whole journey (Arabic light, English dark, errors, large text, signed-in launch) were rendered in the test runner and looked at.
 - Golden images of the signed-out screens and the customer home screen were regenerated on purpose.
+
+- The Android launch resources were compiled and linked with aapt2 8.7.3: the Android 12+ theme, light and night, resolves to the plain Ink background and the transparent icon.
+- Golden images of the owner and courier home screens were regenerated on purpose (the name line).
 
 ## Unverified
 - Nothing was run on a real phone: smoothness on a cheap phone, the on-screen keyboard, iOS, and the hand-over from the native launch screen.

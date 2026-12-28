@@ -1,19 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/auth/auth_gate.dart';
+import 'package:frontend/features/auth/flight/arrival.dart';
 import 'package:frontend/features/auth/flight/auth_error.dart';
 import 'package:frontend/features/auth/flight/auth_stage.dart';
 import 'package:frontend/features/auth/flight/flight_paint.dart';
 import 'package:frontend/features/auth/login_page.dart';
 import 'package:frontend/features/auth/otp_page.dart';
+import 'package:frontend/features/courier/courier_shell.dart';
 import 'package:frontend/features/customer/customer_shell.dart';
+import 'package:frontend/features/owner/owner_shell.dart';
 
+import '../courier/courier_harness.dart' show CourierTestDeps, courierApp;
+import '../owner/owner_harness.dart' show OwnerTestDeps, ownerApp;
 import 'auth_harness.dart';
 import 'journey_harness.dart';
 
 // The sign-in journey (AUTH-FLIGHT): intro, pigeon on the fields, welcome.
 
 const _splash = Key('auth_splash_screen');
+const _wait = Key('auth_launch_wait');
 
 Future<void> _run(WidgetTester tester, int ms) async {
   for (var t = 0; t < ms; t += 50) {
@@ -25,10 +31,10 @@ FlightSnapshot _stageOf(WidgetTester tester, Type page) =>
     AuthStage.snapshotOf(tester.element(find.descendant(
         of: find.byType(page), matching: find.byType(AuthStage))))!;
 
-/// The opacity the customer's name is shown with on the home screen.
-double _nameOpacity(WidgetTester tester) => tester
+/// The opacity the [name] is shown with on the home screen.
+double _nameOpacity(WidgetTester tester, [String name = 'Mona']) => tester
     .widget<Opacity>(find
-        .ancestor(of: find.text('Mona'), matching: find.byType(Opacity))
+        .ancestor(of: find.text(name), matching: find.byType(Opacity))
         .first)
     .opacity;
 
@@ -58,36 +64,44 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('waits for the session, also after a tap', (tester) async {
+    testWidgets('waits for the session, then plays', (tester) async {
       usePhone(tester);
       final deps = JourneyDeps();
       deps.auth.auth.isRestoringSession = true;
       await tester.pumpWidget(deps.app(const AuthGate()));
-      await tester.tapAt(const Offset(180, 400));
-      await _run(tester, 3000);
-      expect(find.byKey(_splash), findsOneWidget);
+      await _run(tester, 500);
+      expect(find.byKey(_wait), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await _run(tester, 1000);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       deps.auth.auth
         ..isRestoringSession = false
         ..notifyListeners();
+      await tester.pump();
+      expect(find.byKey(_wait), findsNothing);
+      expect(find.byKey(_splash), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.byType(LoginPage), findsOneWidget);
     });
 
-    testWidgets('signed in: opens the home screen without a greeting',
+    testWidgets('signed in: the home screen at once, without the intro',
         (tester) async {
       usePhone(tester);
       final deps = JourneyDeps(
           auth: FakeAuthFlow(user: FakeAuthFlow.customer(), token: 'jwt'));
+      deps.auth.auth.isRestoringSession = true;
       await tester.pumpWidget(deps.app(const AuthGate()));
-      await _run(tester, 1500);
+      expect(find.byKey(_wait), findsOneWidget);
+      deps.auth.auth
+        ..isRestoringSession = false
+        ..notifyListeners();
+      await tester.pump();
+      expect(find.byKey(_splash), findsNothing);
       expect(find.byType(CustomerShell), findsOneWidget);
-      expect(find.byType(LoginPage), findsNothing);
-      expect(find.bySemanticsLabel('أهلاً يا Mona'), findsNothing);
-      await _run(tester, 1500);
       expect(_nameOpacity(tester), 1);
-      expect(deps.customer.locator.calls, 1);
+      expect(find.bySemanticsLabel('أهلاً يا Mona'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
+      expect(deps.customer.locator.calls, 1);
     });
 
     testWidgets('motion off: a still picture, then the page', (tester) async {
@@ -227,6 +241,41 @@ void main() {
       expect(_nameOpacity(tester), 1);
       expect(deps.customer.locator.calls, 1);
       await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  group('the name lands on the home screen of', () {
+    const from = FlightSnapshot(
+        cam: StageCam(Offset(180, 200), 1),
+        bird: BirdPose(Offset(180, 600), kRestAngle, 40),
+        title: 'Waddify',
+        titleSize: 26);
+
+    /// Hidden while the pigeon carries it to its line, shown when it lands.
+    Future<void> lands(WidgetTester tester, String name) async {
+      await _run(tester, 1500);
+      expect(_nameOpacity(tester, name), 0);
+      await _run(tester, 1500);
+      expect(_nameOpacity(tester, name), 1);
+      await tester.pump(const Duration(seconds: 3));
+    }
+
+    testWidgets('the owner, with the whole name', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(ownerApp(
+          OwnerTestDeps(),
+          const ArrivalPage(
+              from: from, name: 'Nile Express', child: OwnerShell()),
+          locale: ar));
+      await lands(tester, 'Nile Express');
+    });
+
+    testWidgets('the courier', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(courierApp(CourierTestDeps(),
+          const ArrivalPage(from: from, name: 'Karim', child: CourierShell()),
+          locale: ar));
+      await lands(tester, 'Karim');
     });
   });
 
