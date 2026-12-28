@@ -25,3 +25,7 @@
 
 ## Open questions
 - Production runs the weft chat, which needs the same ticket figures. Until then the console shows them as unavailable.
+
+## Follow-up: a test that failed at random
+- `TestChat_GetInternalOverviewStats` read the figures in the millisecond in which it had just resolved a ticket. MongoDB keeps milliseconds and the period ends before the read, so the ticket was not counted. The test now waits two milliseconds. The service is unchanged.
+- Seen twice in GitHub CI; 850 local runs did not reproduce it, and 1500 with the fix passed.
