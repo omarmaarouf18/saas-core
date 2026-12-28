@@ -140,10 +140,9 @@ void main() {
       expect(find.text('new@example.com'), findsOneWidget);
     });
 
-    testWidgets('each app says what signing in is for', (tester) async {
+    testWidgets('the staff apps say what signing in is for', (tester) async {
       addTearDown(() => AppClient.debugOverride = null);
       for (final (client, text) in [
-        (AppClient.customer, 'Sign in to order and follow your orders'),
         (AppClient.console, "Sign in to run your company's orders and team"),
         (AppClient.employees, 'Sign in to receive orders and deliver them'),
       ]) {

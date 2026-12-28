@@ -1,88 +1,224 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../l10n/l10n.dart';
-import '../../ui/components/qd_brand_mark.dart';
 import '../../ui/qd_ui.dart';
+import 'flight/auth_stage.dart';
+import 'flight/flight_paint.dart';
 
-/// UX-17 launch splash in the redesign: shown while AuthProvider restores
-/// the stored session, so the sign-in page never flashes before the
-/// session verdict exists. The A-Login brand tile (navy, gold box mark),
-/// the wordmark and a spinner, centred on the page colour; no other text.
+/// Launch intro (AUTH-FLIGHT, "fast" picked by the owner), shown while
+/// AuthProvider restores the session, so the sign-in page never flashes
+/// before the session verdict exists (UX-17).
 ///
-/// The pigeon lands in the tile along its own 55° dive line and the wordmark
-/// follows. It runs while the session is restored and never holds the app
-/// back. The mark only moves, it is never turned (WADDIFY_BRAND.md).
+/// The pigeon flies one loop and cuts a white circle out of the Ink page;
+/// the name shows in it. [onDone] then opens the sign-in page, which goes on
+/// from the same circle, or the home screen. A signed-in user ([signedIn])
+/// waits only for the loop, and a tap skips the rest. While [waiting] for
+/// the session it stays, with a spinner once the intro is over. With motion
+/// off it is the still end picture.
 class LaunchSplash extends StatefulWidget {
-  const LaunchSplash({super.key});
+  const LaunchSplash(
+      {super.key, this.waiting = true, this.signedIn = false, this.onDone});
+
+  final bool waiting;
+  final bool signedIn;
+
+  /// Called once, with the place of the circle and the pigeon.
+  final ValueChanged<FlightSnapshot>? onDone;
 
   @override
   State<LaunchSplash> createState() => _LaunchSplashState();
 }
 
 class _LaunchSplashState extends State<LaunchSplash>
-    with SingleTickerProviderStateMixin, QdEntrance {
+    with SingleTickerProviderStateMixin {
+  /// The loop, then a moment to read the name.
+  static const double _loop = 1.3;
+  static const double _total = 1.6;
+  static final double _cutAt = LoopLine.closesAt * _loop;
+
+  late final AnimationController _time = AnimationController(
+      vsync: this, duration: Duration(milliseconds: (_total * 1000).round()))
+    ..addListener(_check)
+    ..addStatusListener((_) => _check());
+  bool _started = false;
+  bool _done = false;
+  bool _skipped = false;
+
+  double get _t => _time.value * _total;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    QdMotion.off(context) ? _time.value = 1 : _time.forward();
+  }
+
+  @override
+  void didUpdateWidget(LaunchSplash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
+
+  void _check() {
+    if (!mounted || _done || widget.waiting) return;
+    final over = _time.isCompleted ||
+        _skipped ||
+        (widget.signedIn && _t >= _cutAt + 0.15);
+    if (!over) return;
+    _done = true;
+    _time.stop();
+    // Never from inside a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onDone?.call(_snapshot());
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  FlightSnapshot _snapshot() => FlightSnapshot(
+        cam: _cam(MediaQuery.sizeOf(context)),
+        bird: _bird(_cam(MediaQuery.sizeOf(context))),
+        title: context.l10n.otpFooterBrand,
+        titleSize: _font(MediaQuery.sizeOf(context)),
+      );
+
+  static double _k(Size s) => math.min(s.width / 390, s.height / 760);
+  static StageCam _cam(Size s) => StageCam(
+      Offset(s.width / 2, s.height * 0.474), 1.35 * _k(s).clamp(0.6, 1.4));
+  static double _font(Size s) => 26 * _cam(s).scale;
+
+  BirdPose _bird(StageCam cam) {
+    final f = clamp01(_t / _loop);
+    final near = 1 - smooth(f / 0.4);
+    final pose =
+        LoopLine.at(LoopLine.flown(f), size: kBird * (1 + 0.55 * near));
+    // Lands with a small bounce along its dive.
+    final z = _t - _loop;
+    final bounce = z > 0 ? math.exp(-z * 6) * math.sin(z * 22) * 4 : 0.0;
+    return BirdPose(cam.place(pose.at + LoopLine.dive * bounce),
+        f < 1 ? pose.angle : kRestAngle, pose.size * cam.scale);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = QdColors.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      key: const Key('auth_splash_screen'),
-      backgroundColor: c.surface,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ExcludeSemantics(
-              child: Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: QdColors.light.navy,
-                  borderRadius: BorderRadius.circular(QdRadius.card),
-                  border: dark ? Border.all(color: c.border) : null,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: AnimatedBuilder(
-                  animation: entrance,
-                  builder: (_, mark) {
-                    final t = const Interval(0, 0.6, curve: Curves.easeOutBack)
-                        .transform(entrance.value);
-                    // Up and to the right, against the dive.
-                    return Transform.translate(
-                      offset: const Offset(0.819, -0.574) * (64 * (1 - t)),
-                      child: mark,
-                    );
-                  },
-                  child: const Center(
-                    child: QdBrandMark(
-                      size: 48,
-                      variant: QdBrandMarkVariant.onDark,
+    final brand = context.l10n.otpFooterBrand;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        key: const Key('auth_splash_screen'),
+        backgroundColor: QdColors.dark.surface,
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            _skipped = true;
+            _check();
+          },
+          child: AnimatedBuilder(
+            animation: _time,
+            builder: (context, _) {
+              final size = MediaQuery.sizeOf(context);
+              final cam = _cam(size);
+              final cut = _t - _cutAt;
+              final side = kDisc * cam.scale * 1.62;
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _IntroPainter(
+                          cam: cam, bird: _bird(cam), time: _t, cut: cut),
                     ),
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(height: QdSpace.x4),
-            QdAppear(
-              animation: entrance,
-              order: 4,
-              child: Text(
-                context.l10n.otpFooterBrand,
-                style: QdText.header.copyWith(color: c.textPrimary),
-              ),
-            ),
-            const SizedBox(height: QdSpace.x6),
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: c.textPrimary,
-              ),
-            ),
-          ],
+                  Positioned(
+                    left: cam.center.dx - side / 2,
+                    top: cam.center.dy - side / 2,
+                    width: side,
+                    height: side,
+                    child: Opacity(
+                      opacity: smooth((cut - 0.12) / 0.12),
+                      alwaysIncludeSemantics: true,
+                      child: Transform.scale(
+                        scale: math.max(0.05, overshoot((cut - 0.12) / 0.35)),
+                        child: DiscTitle(
+                            text: brand, size: _font(size), side: side),
+                      ),
+                    ),
+                  ),
+                  if (_time.isCompleted && widget.waiting)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: size.height * 0.12,
+                      child: Center(
+                        child: SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.5, color: QdColors.dark.sun),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
+}
+
+class _IntroPainter extends CustomPainter {
+  const _IntroPainter(
+      {required this.cam,
+      required this.bird,
+      required this.time,
+      required this.cut});
+
+  final StageCam cam;
+  final BirdPose bird;
+  final double time;
+
+  /// Seconds since the ring closed.
+  final double cut;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = kDisc * cam.scale;
+    if (cut > 0) {
+      final pop = 1 + 0.09 * math.exp(-cut * 8) * math.sin(cut * 20);
+      canvas.drawCircle(cam.center, r * pop, Paint()..color = Colors.white);
+      // The piece that was cut out falls away.
+      final d = cut / 0.6;
+      if (d < 1) {
+        canvas
+          ..save()
+          ..translate(cam.center.dx - 250 * cam.scale * d * (0.5 + 0.5 * d),
+              cam.center.dy + (-70 * d + 440 * d * d) * cam.scale)
+          ..scale(1 - 0.4 * d, (1 - 0.4 * d) * math.cos(d * 4).abs() + 0.02)
+          ..drawCircle(Offset.zero, r, Paint()..color = const Color(0xFF24426E))
+          ..restore();
+      }
+    }
+    final f = clamp01(time / _LaunchSplashState._loop);
+    paintLine(
+        canvas,
+        cam,
+        LoopLine.upTo(LoopLine.flown(f) - bird.size / cam.scale * 0.4),
+        QdColors.dark.sun);
+    paintPigeon(canvas, bird,
+        flap:
+            mix(0.8 + 0.2 * math.cos(time * 26), 1, smooth((f - 0.85) / 0.15)));
+  }
+
+  @override
+  bool shouldRepaint(_IntroPainter old) =>
+      old.time != time || old.cam.scale != cam.scale;
 }

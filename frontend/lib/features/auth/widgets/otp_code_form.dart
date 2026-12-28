@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../ui/qd_ui.dart';
+import '../flight/auth_error.dart';
+import '../flight/auth_stage.dart';
 import 'auth_scaffold.dart';
 
 /// Result of a verify or resend call made by an [OtpCodeForm] owner.
@@ -83,11 +85,31 @@ class _OtpCodeFormState extends State<OtpCodeForm> {
   OtpOutcome? _failure;
   bool _failureFromResend = false;
 
+  final _boxes = GlobalKey();
+  final _confirm = GlobalKey();
+
+  /// Set inside the sign-in journey; null in a sheet (email change).
+  AuthStageState? _stage;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _stage = AuthStage.maybeOf(context);
+    _perch();
+  }
+
+  /// The pigeon stands on the digit to type, then on the button.
+  void _perch() => _stage?.setPerches([
+        for (var i = 0; i < 6; i++)
+          AuthPerch(_boxes, done: i < _code.text.length, slot: i, slots: 6),
+      ], _confirm, failed: _failure != null || _showIncomplete);
+
   @override
   void initState() {
     super.initState();
     _devOtp = _clean(widget.devOtp);
     if (_devOtp != null) _code.text = _devOtp!;
+    _code.addListener(_perch);
     _startCooldown();
   }
 
@@ -164,6 +186,8 @@ class _OtpCodeFormState extends State<OtpCodeForm> {
 
   @override
   Widget build(BuildContext context) {
+    // A banner that comes or goes moves the boxes.
+    _perch();
     final l10n = context.l10n;
     final c = QdColors.of(context);
     final failure = _failure;
@@ -171,34 +195,28 @@ class _OtpCodeFormState extends State<OtpCodeForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (failure != null) ...[
-          QdBanner(
-            key: Key(failure.retryable
-                ? (_failureFromResend ? 'otp_resend_error' : 'otp_error')
-                : 'otp_lockout'),
-            tone: QdBannerTone.danger,
-            icon: Icons.error_outline,
-            message: failure.error!,
-            actionLabel: failure.retryable ? l10n.retry : null,
-            onAction: failure.retryable
-                ? (_failureFromResend ? _resend : _verify)
-                : null,
-          ),
+          _failureMessage(l10n, failure),
           const SizedBox(height: QdSpace.x4),
         ],
-        QdOtpInput(
-          key: const Key('otp_boxes'),
-          controller: _code,
-          semanticLabel: l10n.authOtpLabel,
-          hasError: (failure != null && !_failureFromResend) || _showIncomplete,
-          onChanged: (_) {
-            if (_showIncomplete || (failure != null && !_failureFromResend)) {
-              setState(() {
-                _showIncomplete = false;
-                if (!_failureFromResend) _failure = null;
-              });
-            }
-          },
-          onCompleted: (_) => _verify(),
+        KeyedSubtree(
+          key: _boxes,
+          child: QdOtpInput(
+            key: const Key('otp_boxes'),
+            onInk: _stage != null,
+            controller: _code,
+            semanticLabel: l10n.authOtpLabel,
+            hasError:
+                (failure != null && !_failureFromResend) || _showIncomplete,
+            onChanged: (_) {
+              if (_showIncomplete || (failure != null && !_failureFromResend)) {
+                setState(() {
+                  _showIncomplete = false;
+                  if (!_failureFromResend) _failure = null;
+                });
+              }
+            },
+            onCompleted: (_) => _verify(),
+          ),
         ),
         if (_showIncomplete) ...[
           const SizedBox(height: QdSpace.x2),
@@ -218,17 +236,44 @@ class _OtpCodeFormState extends State<OtpCodeForm> {
             message: l10n.authDevOtp(_devOtp!),
           ),
         ],
-        const SizedBox(height: QdSpace.x6),
-        QdButton(
-          key: const Key('otp_confirm'),
-          label: widget.confirmLabel ?? l10n.authOtpConfirm,
-          loading: _verifying,
-          fullWidth: true,
-          onPressed: _resending ? null : _verify,
+        SizedBox(height: _stage == null ? QdSpace.x6 : kPerchGap),
+        KeyedSubtree(
+          key: _confirm,
+          child: QdButton(
+            key: const Key('otp_confirm'),
+            label: widget.confirmLabel ?? l10n.authOtpConfirm,
+            loading: _verifying,
+            fullWidth: true,
+            onPressed: _resending ? null : _verify,
+          ),
         ),
         const SizedBox(height: QdSpace.x6),
         _resendLine(context),
       ],
+    );
+  }
+
+  Widget _failureMessage(AppLocalizations l10n, OtpOutcome failure) {
+    final key = Key(failure.retryable
+        ? (_failureFromResend ? 'otp_resend_error' : 'otp_error')
+        : 'otp_lockout');
+    final label = failure.retryable ? l10n.retry : null;
+    final action =
+        !failure.retryable ? null : (_failureFromResend ? _resend : _verify);
+    if (_stage != null) {
+      return AuthError(
+          key: key,
+          message: failure.error!,
+          actionLabel: label,
+          onAction: action);
+    }
+    return QdBanner(
+      key: key,
+      tone: QdBannerTone.danger,
+      icon: Icons.error_outline,
+      message: failure.error!,
+      actionLabel: label,
+      onAction: action,
     );
   }
 

@@ -322,7 +322,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get custChooseLocation => 'اختار المكان';
 
   @override
-  String get custHomeTitle => 'عايز تبعت إيه النهارده؟';
+  String get custHomeTitle => 'هنبعت إيه النهارده؟';
 
   @override
   String get custCatDelivery => 'توصيل طلب';
@@ -992,7 +992,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authLoginTitle => 'أهلاً بيك';
 
   @override
-  String get authLoginSubtitle => 'ادخل على حسابك عشان تطلب وتتابع طلباتك';
+  String authWelcomeName(String name) {
+    return 'أهلاً يا $name';
+  }
 
   @override
   String get authEmailLabel => 'الإيميل';

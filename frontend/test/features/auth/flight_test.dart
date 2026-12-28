@@ -1,0 +1,273 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/features/auth/auth_gate.dart';
+import 'package:frontend/features/auth/flight/auth_error.dart';
+import 'package:frontend/features/auth/flight/auth_stage.dart';
+import 'package:frontend/features/auth/flight/flight_paint.dart';
+import 'package:frontend/features/auth/login_page.dart';
+import 'package:frontend/features/auth/otp_page.dart';
+import 'package:frontend/features/customer/customer_shell.dart';
+
+import 'auth_harness.dart';
+import 'journey_harness.dart';
+
+// The sign-in journey (AUTH-FLIGHT): intro, pigeon on the fields, welcome.
+
+const _splash = Key('auth_splash_screen');
+
+Future<void> _run(WidgetTester tester, int ms) async {
+  for (var t = 0; t < ms; t += 50) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+FlightSnapshot _stageOf(WidgetTester tester, Type page) =>
+    AuthStage.snapshotOf(tester.element(find.descendant(
+        of: find.byType(page), matching: find.byType(AuthStage))))!;
+
+/// The opacity the customer's name is shown with on the home screen.
+double _nameOpacity(WidgetTester tester) => tester
+    .widget<Opacity>(find
+        .ancestor(of: find.text('Mona'), matching: find.byType(Opacity))
+        .first)
+    .opacity;
+
+Finder _button(String key) => find.byKey(Key(key));
+
+void main() {
+  group('intro', () {
+    testWidgets('plays once, then the sign-in page', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(JourneyDeps().app(const AuthGate()));
+      await _run(tester, 1500);
+      expect(find.byKey(_splash), findsOneWidget);
+      await _run(tester, 400);
+      expect(find.byKey(_splash), findsNothing);
+      expect(find.byType(LoginPage), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a tap skips it', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(JourneyDeps().app(const AuthGate()));
+      await _run(tester, 200);
+      await tester.tapAt(const Offset(180, 400));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(LoginPage), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('waits for the session, also after a tap', (tester) async {
+      usePhone(tester);
+      final deps = JourneyDeps();
+      deps.auth.auth.isRestoringSession = true;
+      await tester.pumpWidget(deps.app(const AuthGate()));
+      await tester.tapAt(const Offset(180, 400));
+      await _run(tester, 3000);
+      expect(find.byKey(_splash), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      deps.auth.auth
+        ..isRestoringSession = false
+        ..notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
+
+    testWidgets('signed in: opens the home screen without a greeting',
+        (tester) async {
+      usePhone(tester);
+      final deps = JourneyDeps(
+          auth: FakeAuthFlow(user: FakeAuthFlow.customer(), token: 'jwt'));
+      await tester.pumpWidget(deps.app(const AuthGate()));
+      await _run(tester, 1500);
+      expect(find.byType(CustomerShell), findsOneWidget);
+      expect(find.byType(LoginPage), findsNothing);
+      expect(find.bySemanticsLabel('أهلاً يا Mona'), findsNothing);
+      await _run(tester, 1500);
+      expect(_nameOpacity(tester), 1);
+      expect(deps.customer.locator.calls, 1);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('motion off: a still picture, then the page', (tester) async {
+      usePhone(tester);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(JourneyDeps().app(const AuthGate()));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+  });
+
+  testWidgets('the pigeon stands on the field in use, then on the button',
+      (tester) async {
+    usePhone(tester);
+    await tester.pumpWidget(JourneyDeps().app(const LoginPage()));
+    await tester.pumpAndSettle();
+    final rest = _stageOf(tester, LoginPage).bird.at;
+    expect(rest.dy, lessThan(tester.getTopLeft(_button('login_email')).dy));
+
+    double above(String key) {
+      final box =
+          find.descendant(of: _button(key), matching: find.byType(TextField));
+      return tester.getTopLeft(box).dy - _stageOf(tester, LoginPage).bird.at.dy;
+    }
+
+    await tester.tap(find.descendant(
+        of: _button('login_email'), matching: find.byType(TextField)));
+    await tester.pumpAndSettle();
+    expect(above('login_email'), inInclusiveRange(5, 40));
+
+    await typeInto(tester, 'login_email', 'mona@example.com');
+    await tester.tap(find.descendant(
+        of: _button('login_password'), matching: find.byType(TextField)));
+    await tester.pumpAndSettle();
+    expect(above('login_password'), inInclusiveRange(5, 40));
+
+    await typeInto(tester, 'login_password', 'secret-pass');
+    await tester.pumpAndSettle();
+    final bird = _stageOf(tester, LoginPage).bird;
+    expect(tester.getTopLeft(_button('login_submit')).dy - bird.at.dy,
+        inInclusiveRange(5, 40));
+    // The mark at rest: 55 degrees, wings down.
+    expect(bird.angle, kRestAngle);
+  });
+
+  testWidgets('a refused field: the pigeon goes to the first one',
+      (tester) async {
+    usePhone(tester);
+    await tester.pumpWidget(JourneyDeps().app(const LoginPage()));
+    await typeInto(tester, 'login_email', 'mona');
+    await typeInto(tester, 'login_password', 'secret-pass');
+    await tester.pumpAndSettle();
+    await tester.tap(_button('login_submit'));
+    await tester.pumpAndSettle();
+    final box = tester.getTopLeft(find.descendant(
+        of: _button('login_email'), matching: find.byType(TextField)));
+    expect(box.dy - _stageOf(tester, LoginPage).bird.at.dy,
+        inInclusiveRange(5, 40));
+  });
+
+  testWidgets('a refused sign-in: a message with one action', (tester) async {
+    usePhone(tester);
+    final deps = JourneyDeps();
+    deps.auth.auth.failNext['login'] =
+        const AuthFailure('Wrong email or password', status: 401);
+    await tester.pumpWidget(deps.app(const LoginPage(), locale: en));
+    await typeInto(tester, 'login_email', 'mona@example.com');
+    await typeInto(tester, 'login_password', 'secret-pass');
+    await tester.tap(_button('login_submit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AuthError), findsOneWidget);
+    expect(find.text('Wrong email or password'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OtpPage), findsOneWidget);
+    await tester.pump(const Duration(seconds: 61));
+  });
+
+  testWidgets('a wrong code: the pigeon goes with the button', (tester) async {
+    usePhone(tester);
+    final deps = JourneyDeps();
+    deps.auth.auth.failNext['verifyOtp'] =
+        const AuthFailure('wrong', status: 401);
+    await tester.pumpWidget(
+        deps.app(const OtpPage(email: 'mona@example.com', devOtp: '482913')));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('otp_confirm'));
+    await tester.pumpAndSettle();
+    final bird = _stageOf(tester, OtpPage).bird.at;
+    expect(tester.getTopLeft(_button('otp_confirm')).dy - bird.dy,
+        inInclusiveRange(5, 40));
+    await tester.pump(const Duration(seconds: 61));
+  });
+
+  group('after the code', () {
+    Future<JourneyDeps> toCode(WidgetTester tester) async {
+      usePhone(tester);
+      final deps = JourneyDeps();
+      await tester.pumpWidget(
+          deps.app(const OtpPage(email: 'mona@example.com', devOtp: '482913')));
+      await tester.pumpAndSettle();
+      await tester.tap(_button('otp_confirm'));
+      return deps;
+    }
+
+    testWidgets('greets by name and the name lands on the home screen',
+        (tester) async {
+      final deps = await toCode(tester);
+      await _run(tester, 600);
+      expect(find.bySemanticsLabel('أهلاً يا Mona'), findsOneWidget);
+      expect(find.byType(OtpPage), findsNothing);
+
+      await _run(tester, 900);
+      expect(find.byType(CustomerShell), findsOneWidget);
+      expect(_nameOpacity(tester), 0);
+      // The location permission does not open over the welcome.
+      expect(deps.customer.locator.calls, 0);
+
+      await _run(tester, 1500);
+      expect(_nameOpacity(tester), 1);
+      expect(find.bySemanticsLabel('أهلاً يا Mona'), findsNothing);
+      expect(deps.customer.locator.calls, 1);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a tap skips it', (tester) async {
+      final deps = await toCode(tester);
+      await _run(tester, 500);
+      await tester.tapAt(const Offset(180, 400));
+      await tester.pump();
+      await tester.pump();
+      expect(_nameOpacity(tester), 1);
+      expect(deps.customer.locator.calls, 1);
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  testWidgets('a direct sign-in from the launch page greets too',
+      (tester) async {
+    usePhone(tester);
+    final deps = JourneyDeps();
+    deps.auth.auth
+      ..loginAuthenticates = true
+      ..devOtp = null;
+    await tester.pumpWidget(deps.app(const AuthGate()));
+    await _run(tester, 3500);
+    await typeInto(tester, 'login_email', 'mona@example.com');
+    await typeInto(tester, 'login_password', 'secret-pass');
+    await tester.pumpAndSettle();
+    await tester.tap(_button('login_submit'));
+    await _run(tester, 600);
+    expect(find.bySemanticsLabel('أهلاً يا Mona'), findsOneWidget);
+    await _run(tester, 2500);
+    expect(find.byType(CustomerShell), findsOneWidget);
+    expect(find.byType(LoginPage), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('large text on a small phone does not overflow', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final locale in bothLocales) {
+      for (final page in [
+        const LoginPage(),
+        const OtpPage(email: 'mona@example.com', devOtp: '482913'),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(JourneyDeps().app(page, locale: locale));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+}

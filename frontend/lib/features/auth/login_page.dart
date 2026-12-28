@@ -6,10 +6,11 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../ui/components/qd_brand_mark.dart';
 import '../../ui/qd_ui.dart';
 import 'auth_forms.dart';
 import 'auth_nav.dart';
+import 'flight/auth_error.dart';
+import 'flight/auth_stage.dart';
 import 'otp_page.dart';
 import 'signup_page.dart';
 import 'widgets/auth_scaffold.dart';
@@ -41,8 +42,28 @@ class _LoginPageState extends State<LoginPage> {
   bool _submitting = false;
   bool _navigating = false;
 
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  final _emailBox = GlobalKey();
+  final _passwordBox = GlobalKey();
+  final _submitBox = GlobalKey();
+  late final Listenable _form =
+      Listenable.merge([_email, _password, _emailFocus, _passwordFocus]);
+
+  @override
+  void initState() {
+    super.initState();
+    _form.addListener(_moved);
+  }
+
+  /// The pigeon follows what is filled in and focused.
+  void _moved() => setState(() {});
+
   @override
   void dispose() {
+    _form.removeListener(_moved);
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -74,9 +95,8 @@ class _LoginPageState extends State<LoginPage> {
       await AuthNavScope.of(context).goHome(context);
       return;
     }
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => OtpPage(email: email, devOtp: devOtp),
-    ));
+    await Navigator.of(context).push<void>(
+        authRoute(context, (_) => OtpPage(email: email, devOtp: devOtp)));
   }
 
   // One push at a time: a double tap must not stack two pages.
@@ -113,8 +133,29 @@ class _LoginPageState extends State<LoginPage> {
     final auth = context.watch<AuthProvider>();
     final themeMode = context.watch<ThemeProvider>().themeMode;
     final error = authErrorText(l10n, auth);
+    final emailDone = validateEmail(l10n, _email.text) == null;
+    final passwordDone = _password.text.isNotEmpty;
+    final subtitle = switch (AppClient.current) {
+      AppClient.customer => null,
+      AppClient.console => l10n.authLoginSubtitleConsole,
+      AppClient.employees => l10n.authLoginSubtitleEmployees,
+    };
 
-    return AuthScaffold(
+    return AuthStage(
+      disc: AuthDisc.login,
+      title: l10n.authLoginTitle,
+      perches: [
+        AuthPerch(_emailBox,
+            done: emailDone,
+            focused: _emailFocus.hasFocus,
+            error: _emailError != null),
+        AuthPerch(_passwordBox,
+            done: passwordDone,
+            focused: _passwordFocus.hasFocus,
+            error: _passwordError != null),
+      ],
+      failed: error != null,
+      button: _submitBox,
       actions: [
         Builder(builder: (context) {
           final c = QdColors.of(context);
@@ -144,8 +185,8 @@ class _LoginPageState extends State<LoginPage> {
               key: const Key('login_to_signup'),
               question: l10n.authNoAccount,
               link: l10n.authCreateAccountLink,
-              onTap: () => _open(() => Navigator.of(context).push<String>(
-                  MaterialPageRoute(builder: (_) => const SignupPage()))),
+              onTap: () => _open(() => Navigator.of(context)
+                  .push<String>(authRoute(context, (_) => const SignupPage()))),
             )
           : Builder(
               builder: (context) => Text(
@@ -157,24 +198,13 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
       children: [
-        const SizedBox(height: 48),
-        const _BrandTile(),
-        const SizedBox(height: QdSpace.x5),
-        AuthHeading(
-          title: l10n.authLoginTitle,
-          subtitle: switch (AppClient.current) {
-            AppClient.customer => l10n.authLoginSubtitle,
-            AppClient.console => l10n.authLoginSubtitleConsole,
-            AppClient.employees => l10n.authLoginSubtitleEmployees,
-          },
-          large: true,
-        ),
-        const SizedBox(height: 36),
+        if (subtitle != null) ...[
+          AuthNote(subtitle),
+          const SizedBox(height: QdSpace.x4),
+        ],
         if (error != null) ...[
-          QdBanner(
+          AuthError(
             key: const Key('login_error'),
-            tone: QdBannerTone.danger,
-            icon: Icons.error_outline,
             message: error,
             actionLabel: l10n.retry,
             onAction: _submit,
@@ -186,6 +216,10 @@ class _LoginPageState extends State<LoginPage> {
           label: l10n.authEmailLabel,
           hint: l10n.authEmailHint,
           controller: _email,
+          focusNode: _emailFocus,
+          boxKey: _emailBox,
+          onInk: true,
+          done: emailDone,
           ltr: true,
           errorText: _emailError,
           keyboardType: TextInputType.emailAddress,
@@ -200,6 +234,10 @@ class _LoginPageState extends State<LoginPage> {
           key: const Key('login_password'),
           label: l10n.authPasswordLabel,
           controller: _password,
+          focusNode: _passwordFocus,
+          boxKey: _passwordBox,
+          onInk: true,
+          done: passwordDone,
           obscure: true,
           errorText: _passwordError,
           textInputAction: TextInputAction.done,
@@ -219,47 +257,18 @@ class _LoginPageState extends State<LoginPage> {
               )),
         ),
         const SizedBox(height: QdSpace.x2),
-        QdButton(
-          key: const Key('login_submit'),
-          label: l10n.authSignIn,
-          loading: _submitting,
-          fullWidth: true,
-          onPressed: _submit,
+        KeyedSubtree(
+          key: _submitBox,
+          child: QdButton(
+            key: const Key('login_submit'),
+            label: l10n.authSignIn,
+            loading: _submitting,
+            fullWidth: true,
+            onPressed: _submit,
+          ),
         ),
         SocialButtons(enabled: !_submitting),
       ],
-    );
-  }
-}
-
-/// Navy 56 dp tile with the gold box mark (A-Login).
-class _BrandTile extends StatelessWidget {
-  const _BrandTile();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = QdColors.of(context);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: ExcludeSemantics(
-        child: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: QdColors.light.navy,
-            borderRadius: BorderRadius.circular(QdRadius.card),
-            border: Theme.of(context).brightness == Brightness.dark
-                ? Border.all(color: c.border)
-                : null,
-          ),
-          child: const Center(
-            child: QdBrandMark(
-              size: 32,
-              variant: QdBrandMarkVariant.onDark,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
