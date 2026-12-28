@@ -5,12 +5,16 @@
 #   ios setup_signing  create/refresh App Store certs + profiles in match (once)
 #   ios internal       build IPAs, upload to TestFlight (internal testers)
 #   ios promote        hand a TestFlight build to the external (closed) groups
+#   android patch      Shorebird patch for a released version (no store upload)
+#   ios patch          the same for iOS
 #
 # Every lane takes app:<all|customer|console|employees|a,b> (default all).
 # Runbook, secrets and first-time setup: frontend/docs/STORE_TESTING.md.
 # Nothing here ships to production: no lane touches the production track or
 # submits for App Store review.
 
+require "fileutils"
+require "plist"
 require "shellwords"
 
 ROOT = File.expand_path("..", __dir__)
@@ -70,19 +74,49 @@ def google_url_scheme(app)
   id.split(".").reverse.join(".")
 end
 
-def flutter_args(app)
+def flutter_args(app, name: build_name, number: build_number)
   api = ENV["API_BASE_URL"].to_s.empty? ? "https://api.logiclinkeg.tech/api/v1" : ENV["API_BASE_URL"]
   [
     "--flavor", app,
-    "--build-name=#{build_name}",
-    "--build-number=#{build_number}",
+    "--build-name=#{name}",
+    "--build-number=#{number}",
     "--dart-define=APP_CLIENT=#{app}",
     "--dart-define=API_BASE_URL=#{api}",
     "--dart-define=MAPS_API_KEY=#{maps_api_key}",
-    "--dart-define=APP_VERSION=#{build_name}+#{build_number}",
+    "--dart-define=APP_VERSION=#{name}+#{number}",
     "--dart-define=GOOGLE_SERVER_CLIENT_ID=#{ENV["GOOGLE_SERVER_CLIENT_ID"].to_s.strip}",
     "--dart-define=GOOGLE_IOS_CLIENT_ID=#{social_id(app, "GOOGLE_IOS_CLIENT_ID")}",
     "--dart-define=APPLE_SIGN_IN=#{apple_sign_in?(app)}",
+  ]
+end
+
+# SHOREBIRD-1 (frontend/docs/SHOREBIRD.md): on when tool/shorebird_mode.sh says
+# so. A Shorebird release is the same build plus an upload of its Dart code to
+# Shorebird, which later patches are made against.
+def shorebird?
+  ENV["WADDIFY_SHOREBIRD"] == "true"
+end
+
+def shorebird(*args)
+  Dir.chdir(ROOT) { sh("shorebird", *args) }
+end
+
+# A patch has to be built with the version and the defines of the release it
+# is for, so both come from release_version ("3.0.0+91"), not from pubspec.
+def patch_args(app, options)
+  release = options[:release_version].to_s
+  UI.user_error!("release_version must look like 3.0.0+91, got #{release.inspect}") unless release.match?(/\A\d+\.\d+\.\d+\+[1-9]\d*\z/)
+  track = (options[:track] || "staging").to_s
+  UI.user_error!("track must be staging or stable") unless %w[staging stable].include?(track)
+  percent = (options[:rollout] || "100").to_s
+  UI.user_error!("rollout must be 1 to 100") unless percent.match?(/\A([1-9]\d?|100)\z/)
+  name, number = release.split("+")
+  [
+    "--release-version=#{release}",
+    "--track=#{track}",
+    *(percent == "100" ? [] : ["--rollout=#{percent}"]),
+    *(options[:dry_run].to_s == "true" ? ["--dry-run"] : []),
+    *flutter_args(app, name: name, number: number),
   ]
 end
 
@@ -112,7 +146,11 @@ platform :android do
     selected_apps(options).each do |app|
       # build.gradle.kts fails the build instead of falling back to the debug key.
       ENV["WADDIFY_REQUIRE_UPLOAD_KEY"] = "true"
-      flutter("build", "appbundle", "--release", *flutter_args(app))
+      if shorebird?
+        shorebird("release", "android", *flutter_args(app))
+      else
+        flutter("build", "appbundle", "--release", *flutter_args(app))
+      end
       upload_to_play_store(
         package_name: APPS[app][:id],
         track: "internal",
@@ -152,6 +190,13 @@ platform :android do
       )
     end
   end
+
+  desc "Patch the Dart code of a released version (release_version:3.0.0+91 track:staging|stable rollout:1-100)"
+  lane :patch do |options|
+    selected_apps(options).each do |app|
+      shorebird("patch", "android", *patch_args(app, options))
+    end
+  end
 end
 
 platform :ios do
@@ -187,6 +232,59 @@ platform :ios do
     )
   end
 
+  def match_profile(app)
+    bundle_id = APPS[app][:id]
+    profile = ENV["sigh_#{bundle_id}_appstore_profile-name"]
+    UI.user_error!("match returned no App Store profile for #{bundle_id}") if profile.to_s.empty?
+    profile
+  end
+
+  def manual_signing(app, profile)
+    update_code_signing_settings(
+      path: File.join(ROOT, "ios/Runner.xcodeproj"),
+      use_automatic_signing: false,
+      targets: ["Runner"],
+      build_configurations: ["Release-#{app}"],
+      team_id: team_id,
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile,
+      bundle_identifier: APPS[app][:id],
+      # Relative to ios/. The App Store profile must carry the capability:
+      # run ios setup_signing after enabling it on the App ID.
+      **(apple_sign_in?(app) ? { entitlements_file_path: "Runner/Runner-customer.entitlements" } : {}),
+    )
+  end
+
+  # Everything `shorebird release ios` and `shorebird patch ios` must be given
+  # alike. shorebird runs xcodebuild itself; Flutter hands it each
+  # FLUTTER_XCODE_<NAME> variable as the build setting <NAME> (Info.plist reads
+  # these two). manageAppVersionAndBuildNumber: a build number rewritten on
+  # export would never match a patch.
+  def shorebird_ios_args(app, profile, maps_key)
+    manual_signing(app, profile)
+    ENV["FLUTTER_XCODE_MAPS_API_KEY"] = maps_key
+    ENV["FLUTTER_XCODE_GOOGLE_IOS_URL_SCHEME"] = google_url_scheme(app)
+    path = File.join(ROOT, "build/ios/ExportOptions-#{app}.plist")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, {
+      "method" => "app-store-connect",
+      "teamID" => team_id,
+      "signingStyle" => "manual",
+      "provisioningProfiles" => { APPS[app][:id] => profile },
+      "manageAppVersionAndBuildNumber" => false,
+    }.to_plist)
+    ["--export-options-plist=#{path}"]
+  end
+
+  def shorebird_ipa(app, profile, maps_key)
+    out = File.join(ROOT, "build/ios/ipa")
+    FileUtils.rm_rf(out)
+    shorebird("release", "ios", *shorebird_ios_args(app, profile, maps_key), *flutter_args(app))
+    ipas = Dir[File.join(out, "*.ipa")]
+    UI.user_error!("#{app}: expected one IPA in build/ios/ipa, found #{ipas.length}") unless ipas.length == 1
+    ipas.first
+  end
+
   desc "Create or refresh the App Store distribution cert and the three profiles in the match repo (run once)"
   lane :setup_signing do
     signing(APPS.keys, asc_key, readonly: false)
@@ -200,26 +298,18 @@ platform :ios do
     signing(apps, key, readonly: true)
     apps.each do |app|
       bundle_id = APPS[app][:id]
-      profile = ENV["sigh_#{bundle_id}_appstore_profile-name"]
-      UI.user_error!("match returned no App Store profile for #{bundle_id}") if profile.to_s.empty?
+      profile = match_profile(app)
+      if shorebird?
+        ipa = shorebird_ipa(app, profile, maps_key)
+        upload_to_testflight(api_key: key, app_identifier: bundle_id, ipa: ipa, skip_waiting_for_build_processing: true)
+        next
+      end
       # Writes Generated.xcconfig (flavor + dart defines); Xcode's Flutter
       # build phase then compiles Dart during the archive below. --no-codesign:
       # without it flutter looks for a development certificate, which CI does
       # not have; build_app signs with the match distribution profile instead.
       flutter("build", "ios", "--release", "--config-only", "--no-codesign", *flutter_args(app))
-      update_code_signing_settings(
-        path: File.join(ROOT, "ios/Runner.xcodeproj"),
-        use_automatic_signing: false,
-        targets: ["Runner"],
-        build_configurations: ["Release-#{app}"],
-        team_id: team_id,
-        code_sign_identity: "Apple Distribution",
-        profile_name: profile,
-        bundle_identifier: bundle_id,
-        # Relative to ios/. The App Store profile must carry the capability:
-        # run ios setup_signing after enabling it on the App ID.
-        **(apple_sign_in?(app) ? { entitlements_file_path: "Runner/Runner-customer.entitlements" } : {}),
-      )
+      manual_signing(app, profile)
       scheme = google_url_scheme(app)
       ipa = build_app(
         workspace: File.join(ROOT, "ios/Runner.xcworkspace"),
@@ -266,6 +356,18 @@ platform :ios do
         changelog: changelog,
         notify_external_testers: true,
       )
+    end
+  end
+
+  desc "Patch the Dart code of a released version (release_version:3.0.0+91 track:staging|stable rollout:1-100)"
+  lane :patch do |options|
+    # Signed like the release: Shorebird takes a difference in signing for a
+    # native change and refuses the patch.
+    maps_key = maps_api_key
+    apps = selected_apps(options)
+    signing(apps, asc_key, readonly: true)
+    apps.each do |app|
+      shorebird("patch", "ios", *shorebird_ios_args(app, match_profile(app), maps_key), *patch_args(app, options))
     end
   end
 end

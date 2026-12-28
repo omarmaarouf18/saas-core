@@ -114,4 +114,4 @@ Worklogs are indexed as a single row for `docs/worklog/`.
 | [history/reports/P1_DARK_THEME_UNIFICATION_REPORT.md](history/reports/P1_DARK_THEME_UNIFICATION_REPORT.md) | Phase 1 report: dark theme and AppColors tokens | Historical | 2026-08-19 | 0 | |
 | [history/reports/P2_SCREEN_MIGRATION_REPORT.md](history/reports/P2_SCREEN_MIGRATION_REPORT.md) | Phase 2 report: screens moved to AppShell and templates | Historical | 2026-08-20 | 1 | |
 
-Not under `docs/` but related: `frontend/README.md`, `frontend/CONNECTING_TO_BACKEND.md` and the files in `frontend/docs/` (CI/CD, push, maps, store testing), `AI_CONTEXT.md` and `CLAUDE.md` (root).
+Not under `docs/` but related: `frontend/README.md`, `frontend/CONNECTING_TO_BACKEND.md` and the files in `frontend/docs/` (CI/CD, push, maps, store testing, updates without a store release), `AI_CONTEXT.md` and `CLAUDE.md` (root).

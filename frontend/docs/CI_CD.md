@@ -25,7 +25,7 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
      │  1. `subosito/flutter-action` (Flutter 3.44.9, pinned)
      │  2. `flutter build apk --release` (universal) and
      │     `flutter build apk --release --split-per-abi`, both with
-     │     `--build-number=<run number>`, API_BASE_URL and APP_VERSION
+     │     `--build-number=<run number x 10>`, API_BASE_URL and APP_VERSION
      │  3. `actions/upload-artifact@v4` + GitHub release + app-release.json
      ▼
 [Artifact app-release-<sha>: app-armeabi-v7a-release.apk,
@@ -69,10 +69,11 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
    - **Maps key (`MAPS_API_KEY`, required)**: fails closed before building (`Require Maps API key`) if the repository secret `MAPS_API_KEY` is missing or empty (`build-apk.yml` exports `MAPS_API_KEY` in the build step `env:` for Gradle and passes `--dart-define=MAPS_API_KEY="${MAPS_API_KEY}"` across all three flavors). See [STORE_TESTING.md](STORE_TESTING.md#23-secrets-and-variables-repo-quick-delivery-mobile) for restrictions and wiring.
    - **Firebase config (push)**: decodes the repository secret `GOOGLE_SERVICES_JSON_B64` into `android/app/google-services.json` (never committed) and checks it matches the Waddify application IDs. Without the secret the build still succeeds with push disabled, and the run summary says "push disabled in this build". See [PUSH.md](PUSH.md).
 3. **Version** (ADR-0018):
-   - `version` = the semver part of `pubspec.yaml` `version:` (2.0.0); `build_number` = `github.run_number`; `full_version` = `<version>+<build_number>` (e.g. `2.0.0+57`).
+   - `version` = the semver part of `pubspec.yaml` `version:` (2.0.0); `build_number` = `github.run_number` × 10 (store builds use the numbers between, see [SHOREBIRD.md](SHOREBIRD.md#4-publishing)); `full_version` = `<version>+<build_number>` (e.g. `2.0.0+570`).
    - `full_version` is compiled in with `--dart-define=APP_VERSION=...` and sent by the app as `X-App-Version` (`lib/core/app_version.dart`). The api-gateway gate strips the `+build` part, so only the semver is compared with `minimum_supported_version`.
-4. **Release Compilation** (both with `--build-number=${{ github.run_number }}`, `--dart-define=API_BASE_URL=...` and `--dart-define=APP_VERSION=...`):
+4. **Release Compilation** (both with `--build-number=<build_number>`, `--dart-define=API_BASE_URL=...` and `--dart-define=APP_VERSION=...`):
    - `flutter build apk --release`: the **universal** APK (all three ABIs, ~60 MB), kept as `build/universal/app-release.apk`.
+   - With `shorebird.yaml` in the repo the universal APK is built by `shorebird release android` instead, so it can be patched without a new release; split APKs never can. See [SHOREBIRD.md](SHOREBIRD.md).
    - `flutter build apk --release --split-per-abi`: one APK per ABI, `app-armeabi-v7a-release.apk` (~19 MB), `app-arm64-v8a-release.apk` (~21 MB, most phones) and `app-x86_64-release.apk` (~23 MB, emulators / x86 Chromebooks).
    - `API_BASE_URL` defaults to `https://api.logiclinkeg.tech/api/v1` if the repository variable `vars.API_BASE_URL` is not set.
    - **Version-code rule**: the universal APK's Android version code is the build number `n`; Flutter gives each split APK an ABI offset (armeabi-v7a `1000 + n`, arm64-v8a `2000 + n`, x86_64 `4000 + n`). Android refuses to install a lower version code over a higher one ("App not installed"), so a phone that installed a split cannot take the universal APK of any earlier, current or (until `n` passes the offset) later run.
@@ -83,8 +84,8 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
    ```json
    {
      "version": "2.0.0",
-     "full_version": "2.0.0+57",
-     "build_number": "57",
+     "full_version": "2.0.0+570",
+     "build_number": "570",
      "build_sha": "<short_sha>",
      "apk_url": "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/app-release-<sha>/app-release.apk",
      "apk_urls": {
