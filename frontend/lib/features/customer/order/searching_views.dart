@@ -54,7 +54,7 @@ class OrderSearchingView extends StatelessWidget {
       children: [
         OrderStateHeader(
           icon: Icons.search,
-          illustration: const QdRings(),
+          illustration: const QdRings(pulsing: true),
           title: l10n.ordSearchingTitle,
           body: company == null
               ? l10n.ordSearchingBody
