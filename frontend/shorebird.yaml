@@ -1,0 +1,10 @@
+# Shorebird app of each flavor (docs/SHOREBIRD.md). Not secret.
+# Never change these IDs: installed apps would stop getting patches.
+app_id: 3ae173bb-2f12-49c7-b59a-b3978fa6db19
+flavors:
+  console: 3ae173bb-2f12-49c7-b59a-b3978fa6db19
+  customer: 36b9233a-c323-4e44-85cc-c988d6970b78
+  employees: 7cb207ad-bd74-4858-9986-630045220eec
+
+# The version CI tests with; 'shorebird init' drops this line.
+flutter_version: 3.44.9
