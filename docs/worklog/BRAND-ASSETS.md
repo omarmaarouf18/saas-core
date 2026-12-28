@@ -13,6 +13,7 @@
 - iOS console and employees used the customer icon; each has its own set, same artwork as Android.
 - Web, macOS and Windows still had the Flutter logo and the name "frontend". They are not released, but now carry the Waddify icon and name. The macOS `PRODUCT_NAME` stays `frontend` (it is also the binary name).
 - Chat photos hold a 160 dp space while loading.
+- Price offer page: Decline takes the width of its label (up to half the row). In Arabic at 360 dp it was cut ("مش موا..."). The two `ord_proposal` goldens changed for this.
 - All PNGs are rendered from `docs/design/waddify/app-icon.svg`.
 
 ## Verification
@@ -22,7 +23,7 @@
 - iOS build (needs macOS). Splash and push colour on a real phone.
 
 ## Follow-ups / out-of-lane findings
-- `ord_proposal` in Arabic at 360 dp: the second button's label is cut ("مش موا...").
+- none
 
 ## Open questions
 - none

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/api_client.dart';
 
@@ -47,6 +48,24 @@ void main() {
 
     await advance(tester, const Duration(seconds: 41));
     expect(find.text('02:00'), findsOneWidget);
+    await unmountOrder(tester, deps);
+  });
+
+  testWidgets('both answers are readable in Arabic on a small phone',
+      (tester) async {
+    await tester.runAsync(loadPlexFont);
+    final deps = CustomerTestDeps();
+    await pumpOrder(tester, deps, courierOffer, now: now, locale: ar);
+    for (final label in ['مش موافق', 'موافق على 50 ج.م']) {
+      final text = tester.renderObject<RenderParagraph>(find.descendant(
+          of: find.text(label), matching: find.byType(RichText)));
+      expect(text.didExceedMaxLines, isFalse, reason: label);
+      expect(
+          text.size.width,
+          greaterThanOrEqualTo(
+              text.getMaxIntrinsicWidth(double.infinity).floor()),
+          reason: label);
+    }
     await unmountOrder(tester, deps);
   });
 
