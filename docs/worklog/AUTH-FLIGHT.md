@@ -20,6 +20,7 @@
 - Arabic home title is now "هنبعت إيه النهارده؟" (it was "عايز تبعت إيه النهارده؟").
 - The customer app no longer shows a subtitle on sign-in; the two staff apps keep theirs.
 - With "remove animations" on, everything shows its end state and the welcome is left out.
+- The circle takes its size from the room that the form leaves on the screen, system bars included, on every signed-out page: as large as the width allows, never under 96 dp across. Only then does a page scroll. An error message or the keyboard does not resize it. (Owner request: the drawing did not follow the screen as everything else does.)
 - No new package, image or video file.
 
 ## Unrelated shared-widget fix
@@ -29,6 +30,8 @@
 1. `feat(AUTH-FLIGHT): sign-in journey with the pigeon`
 2. `merge: bring logic-exploitation into AUTH-FLIGHT` (one conflict in `social_signup_page.dart`; the owner approved it)
 3. `fix(AUTH-FLIGHT): name lands on staff home screens, no icon before the app`
+4. `fix(AUTH-FLIGHT): the circle fits the screen by itself`
+5. `fix(AUTH-FLIGHT): the keyboard does not resize the circle`
 
 ## Verification
 - `SCOPE_BASE=origin/logic-exploitation make check` — PASS before the commit
@@ -37,6 +40,8 @@
 
 - The Android launch resources were compiled and linked with aapt2 8.7.3: the Android 12+ theme, light and night, resolves to the plain Ink background and the transparent icon.
 - Golden images of the owner and courier home screens were regenerated on purpose (the name line).
+- Sign-in in the three apps, Arabic and English, 28 dp top bar: no scrolling at 360x720, 360x800 (48 dp bottom bar), 393x851, 412x915 and 800x1280. At 360x640 it still scrolls 52 dp in the customer app and 36 dp in the Console, both with the Google button; the Employees app does not scroll.
+- The five sign-in golden images were regenerated on purpose.
 
 ## Unverified
 - Nothing was run on a real phone: smoothness on a cheap phone, the on-screen keyboard, iOS, and the hand-over from the native launch screen.

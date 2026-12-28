@@ -16,7 +16,7 @@ class AuthDisc {
 
   /// Sign in: the circle sits to the right and the pigeon rests on the line
   /// that leaves it, as the launch intro ends.
-  static const login = AuthDisc(0.6615, 190, 1, 30, 352);
+  static const login = AuthDisc(0.6615, 162, 0.96, 29, 318);
   static const signup = AuthDisc(0.5, 98, 0.7, 23, 204);
   static const code = AuthDisc(0.5, 206, 1.15, 31, 392);
   static const email = AuthDisc(0.5, 200, 1.05, 26, 348);
@@ -187,17 +187,56 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
 
   // --- Geometry ---------------------------------------------------------
 
+  /// The circle is never smaller than this across; a page that needs more
+  /// room than that scrolls.
+  static const double _smallest = 96;
+
+  final GlobalKey _column = GlobalKey();
+
+  /// Height of the page's own content, without the drawing above it.
+  double? _content;
+  AuthDisc? _contentOf;
   double _width = 390;
   double _k = 1;
   double _top = 0;
 
-  void _measure(BuildContext context, double width) {
-    final media = MediaQuery.of(context);
+  void _measure(MediaQueryData media, double width) {
     _width = width;
-    _k = (width / 390).clamp(0.82, 1.15) *
-        (media.size.height / 760).clamp(0.78, 1.0);
     // The drawings leave 28 dp for the status bar.
     _top = math.max(0, media.viewPadding.top - 28);
+    // As large as the width allows, in the height that the form leaves.
+    final wide = (width / 390).clamp(0.82, 1.15);
+    final disc = widget.disc;
+    final content = identical(_contentOf, disc) ? _content : null;
+    if (content == null) {
+      _k = wide * (media.size.height / 760).clamp(0.78, 1.0);
+      return;
+    }
+    final left = media.size.height -
+        _top -
+        media.viewPadding.bottom -
+        QdSpace.x5 -
+        content;
+    final least = math.min(wide, _smallest / (2 * kDisc * disc.scale));
+    _k = (left / disc.form).clamp(least, wide);
+  }
+
+  /// Measures the content. True when it changed: the page builds again.
+  /// Not while something is wrong: a message must not resize the drawing.
+  bool _fit() {
+    if (_wrong && identical(_contentOf, widget.disc)) return false;
+    final column = _column.currentContext?.findRenderObject() as RenderBox?;
+    if (column == null || !column.hasSize) return false;
+    final content = column.getMinIntrinsicHeight(column.size.width);
+    if (identical(_contentOf, widget.disc) &&
+        (content - _content!).abs() < 0.5) {
+      return false;
+    }
+    setState(() {
+      _content = content;
+      _contentOf = widget.disc;
+    });
+    return true;
   }
 
   StageCam _own(AuthDisc d) =>
@@ -259,7 +298,7 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
   /// Sends the pigeon to its place after this frame.
   void _place() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _fit()) return;
       _react();
       final to = _target();
       if (to == null) return;
@@ -285,9 +324,12 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
     });
   }
 
+  bool get _wrong =>
+      widget.failed || _partFailed || _perches.any((p) => p.error);
+
   /// The circle says no when something new is wrong.
   void _react() {
-    final bad = widget.failed || _partFailed || _perches.any((p) => p.error);
+    final bad = _wrong;
     if (bad == _bad) return;
     setState(() => _bad = bad);
     if (bad && !QdMotion.off(context)) _shake.forward(from: 0);
@@ -368,11 +410,14 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
 
   Widget _page(BuildContext context) {
     final c = QdColors.of(context);
+    // From above the Scaffold: inside it the bottom bar's height goes away
+    // while the keyboard is open, and the drawing would grow.
+    final media = MediaQuery.of(context);
     return Scaffold(
       backgroundColor: c.surface,
       body: LayoutBuilder(builder: (context, box) {
         final width = math.min(box.maxWidth, 488.0);
-        _measure(context, width);
+        _measure(media, width);
         _place();
         final bottom = MediaQuery.paddingOf(context).bottom;
         return SingleChildScrollView(
@@ -440,6 +485,7 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
             padding: EdgeInsetsDirectional.fromSTEB(QdSpace.x6,
                 _top + widget.disc.form * _k, QdSpace.x6, bottom + QdSpace.x5),
             child: Column(
+              key: _column,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, child) in widget.children.indexed)

@@ -135,11 +135,8 @@ class _LoginPageState extends State<LoginPage> {
     final error = authErrorText(l10n, auth);
     final emailDone = validateEmail(l10n, _email.text) == null;
     final passwordDone = _password.text.isNotEmpty;
-    final subtitle = switch (AppClient.current) {
-      AppClient.customer => null,
-      AppClient.console => l10n.authLoginSubtitleConsole,
-      AppClient.employees => l10n.authLoginSubtitleEmployees,
-    };
+    final forgotGap =
+        AppClient.current == AppClient.customer ? QdSpace.x2 : 0.0;
 
     return AuthStage(
       disc: AuthDisc.login,
@@ -198,10 +195,6 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
       children: [
-        if (subtitle != null) ...[
-          AuthNote(subtitle),
-          const SizedBox(height: QdSpace.x4),
-        ],
         if (error != null) ...[
           AuthError(
             key: const Key('login_error'),
@@ -247,7 +240,9 @@ class _LoginPageState extends State<LoginPage> {
             if (_passwordError != null) setState(() => _passwordError = null);
           },
         ),
-        const SizedBox(height: QdSpace.x2),
+        // The link is 48 dp tall. In the staff apps its own room is the gap,
+        // so the page fits a 360x800 phone with Google and the footer.
+        SizedBox(height: forgotGap),
         AuthTextLink(
           key: const Key('login_forgot'),
           label: l10n.authForgotPassword,
@@ -256,7 +251,7 @@ class _LoginPageState extends State<LoginPage> {
                 email: _email.text.trim().isEmpty ? null : _email.text.trim(),
               )),
         ),
-        const SizedBox(height: QdSpace.x2),
+        SizedBox(height: forgotGap),
         KeyedSubtree(
           key: _submitBox,
           child: QdButton(

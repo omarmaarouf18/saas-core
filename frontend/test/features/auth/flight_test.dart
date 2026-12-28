@@ -114,6 +114,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(LoginPage), findsOneWidget);
+      // One more frame: the drawing takes its size from the laid-out form.
+      await tester.pump();
       expect(tester.hasRunningAnimations, isFalse);
     });
   });

@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/app_client.dart';
+import 'package:frontend/features/auth/flight/auth_stage.dart';
 import 'package:frontend/features/auth/login_page.dart';
 import 'package:frontend/features/auth/otp_page.dart';
 import 'package:frontend/features/auth/signup_page.dart';
+import 'package:frontend/services/social_sign_in.dart';
 
+import '../customer/customer_harness.dart' show loadPlexFont;
 import 'auth_harness.dart';
 
 Future<void> _pump(WidgetTester tester, AuthTestDeps deps, Widget page,
@@ -140,15 +143,14 @@ void main() {
       expect(find.text('new@example.com'), findsOneWidget);
     });
 
-    testWidgets('the staff apps say what signing in is for', (tester) async {
+    testWidgets('the staff apps start at the form, with no line above it',
+        (tester) async {
       addTearDown(() => AppClient.debugOverride = null);
-      for (final (client, text) in [
-        (AppClient.console, "Sign in to run your company's orders and team"),
-        (AppClient.employees, 'Sign in to receive orders and deliver them'),
-      ]) {
+      for (final client in [AppClient.console, AppClient.employees]) {
         AppClient.debugOverride = client;
         await _pump(tester, AuthTestDeps(), LoginPage(key: ValueKey(client)));
-        expect(find.text(text), findsOneWidget);
+        expect(find.byType(AuthNote), findsNothing);
+        expect(find.byKey(const Key('login_email')), findsOneWidget);
       }
     });
 
@@ -292,4 +294,71 @@ void main() {
       expect(deps.nav.homes, 1);
     });
   }
+
+  group('the drawing takes the room that the form leaves', () {
+    /// The sign-in page with a Google button, on a phone with the
+    /// three-button bar.
+    Future<void> open(WidgetTester tester, AppClient app, Size size) async {
+      AppClient.debugOverride = app;
+      addTearDown(() => AppClient.debugOverride = null);
+      FakeSocialSignIn.install([SocialProvider.google]);
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1
+        ..padding = const FakeViewPadding(top: 28, bottom: 48)
+        ..viewPadding = const FakeViewPadding(top: 28, bottom: 48);
+      addTearDown(tester.view.reset);
+      await loadPlexFont();
+      await tester.pumpWidget(
+          authApp(AuthTestDeps(), LoginPage(key: ValueKey(size)), locale: ar));
+      await tester.pumpAndSettle();
+    }
+
+    double scroll(WidgetTester tester) => tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .maxScrollExtent;
+    double scale(WidgetTester tester) => AuthStage.snapshotOf(
+            tester.element(find.byKey(const Key('login_email'))))!
+        .cam
+        .scale;
+
+    for (final app in AppClient.values) {
+      testWidgets('${app.displayName}: no scrolling from 360x720 up',
+          (tester) async {
+        for (final size in const [
+          Size(360, 720),
+          Size(360, 800),
+          Size(393, 851),
+        ]) {
+          await open(tester, app, size);
+          expect(scroll(tester), 0, reason: '$size');
+        }
+      });
+    }
+
+    testWidgets('smaller on a short phone, and a message does not resize it',
+        (tester) async {
+      await open(tester, AppClient.console, const Size(360, 800));
+      final tall = scale(tester);
+      await open(tester, AppClient.console, const Size(360, 720));
+      final short = scale(tester);
+      expect(short, lessThan(tall));
+
+      await tester.tap(find.byKey(const Key('login_submit')));
+      await tester.pumpAndSettle();
+      expect(scale(tester), short);
+    });
+
+    testWidgets('the keyboard does not resize it', (tester) async {
+      await open(tester, AppClient.console, const Size(360, 720));
+      final before = scale(tester);
+      // The keyboard covers the bar at the bottom.
+      tester.view
+        ..padding = const FakeViewPadding(top: 28)
+        ..viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      expect(scale(tester), before);
+    });
+  });
 }
