@@ -181,6 +181,11 @@ class PushNotificationService extends ChangeNotifier {
   /// Opens the phone's notification settings for this app.
   final Future<bool> Function() _openSettings;
 
+  /// Completes when Firebase started, or failed to (`initPushFirebase`,
+  /// which runs beside the app's start); null when there is nothing to wait
+  /// for.
+  final Future<void>? ready;
+
   /// Upper bound for each token fetch and each auth-service call.
   final Duration timeout;
   String? _currentToken;
@@ -195,6 +200,7 @@ class PushNotificationService extends ChangeNotifier {
     PushMessagingAdapter? adapter,
     PushPromptMemory? promptMemory,
     Future<bool> Function()? openSettings,
+    this.ready,
     this.timeout = const Duration(seconds: 15),
   })  : adapter = adapter ?? DefaultPushMessagingAdapter(),
         promptMemory = promptMemory ?? const SecureStoragePushPromptMemory(),
@@ -224,7 +230,10 @@ class PushNotificationService extends ChangeNotifier {
   Future<void> onSignedIn() async {
     _signedIn = true;
     try {
-      if (!available) return;
+      // Only on the way in from a cold start; later sign-ins keep their
+      // timing.
+      if (ready != null) await ready;
+      if (!_signedIn || !available) return;
       if (!_refreshListening) {
         _refreshListening = true;
         adapter.onTokenRefresh(_onTokenRefresh);
@@ -346,6 +355,9 @@ class PushNotificationService extends ChangeNotifier {
     _signedIn = false;
     _currentToken = null;
     try {
+      if (ready != null) await ready;
+      // Signed in again meanwhile: the token is that session's now.
+      if (_signedIn) return;
       await adapter.deleteToken();
     } catch (e) {
       debugPrint('[FCM] local token not deleted: $e');

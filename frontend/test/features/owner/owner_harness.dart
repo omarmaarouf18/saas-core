@@ -64,6 +64,9 @@ class FakeOwnerAuth extends ChangeNotifier implements AuthProvider {
   int profileCalls = 0;
 
   @override
+  Future<void> refreshProfileOnOpen() => fetchUserProfile();
+
+  @override
   Future<void> fetchUserProfile() async {
     profileCalls++;
   }

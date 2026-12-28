@@ -30,7 +30,7 @@ class _RoleHomeState extends State<RoleHome> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final auth = context.read<AuthProvider>();
-      if (auth.token != null) auth.fetchUserProfile();
+      if (auth.token != null) auth.refreshProfileOnOpen();
     });
   }
 
