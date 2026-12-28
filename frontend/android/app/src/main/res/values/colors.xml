@@ -2,6 +2,9 @@
 <resources>
     <!-- Launcher background color (REBRAND-ICON): Ink #10233F. -->
     <color name="ic_launcher_background">#10233F</color>
-    <!-- Notification accent (PUSH-FCM): the brand gold, QdColors.gold. -->
-    <color name="notification_accent">#FFFFC107</color>
+    <!-- Splash screen background, all three apps: Ink. -->
+    <color name="splash_background">#10233F</color>
+    <!-- Notification accent (PUSH-FCM): Nile, as QdColors.light.gold and
+         the foreground notification in local_notifications.dart. -->
+    <color name="notification_accent">#0E7C7B</color>
 </resources>

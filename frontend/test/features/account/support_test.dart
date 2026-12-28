@@ -302,6 +302,32 @@ void main() {
       expect(find.text('3 B'), findsOneWidget);
     });
 
+    testWidgets('a photo holds its space while loading, then falls back',
+        (tester) async {
+      final deps = CustomerTestDeps();
+      await openChat(tester, deps, ticket('t1', context: 'A: b'));
+      deps.chat.messages = [
+        ChatMessage(
+            channel: 'ticket:t1',
+            senderId: 'agent',
+            senderUsername: 'Sara',
+            content: '',
+            type: 'chat',
+            attachmentUrl: 'https://example.com/door.jpg',
+            attachmentName: 'door.jpg'),
+      ];
+      deps.chat.notifyListeners();
+      await tester.pump();
+      expect(tester.getSize(find.byKey(const Key('chat_image_loading'))),
+          const Size(160, 160));
+      // The test HTTP client answers 400: the file row replaces the photo.
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat_image_loading')), findsNothing);
+      expect(find.byKey(const Key('chat_attachment')), findsOneWidget);
+    });
+
     for (final (bytes, message) in [
       (<int>[], 'The file is empty.'),
       (List<int>.filled(10 * 1024 * 1024 + 1, 0), 'Files can be up to 10 MB.'),

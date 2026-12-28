@@ -690,6 +690,18 @@ class _BubbleContent extends StatelessWidget {
               url,
               height: 160,
               fit: BoxFit.cover,
+              // Holds the space while the photo loads, so the messages
+              // below do not jump when it arrives.
+              frameBuilder: (_, child, frame, sync) => sync || frame != null
+                  ? child
+                  : Container(
+                      key: const Key('chat_image_loading'),
+                      width: 160,
+                      height: 160,
+                      color: c.fillMuted,
+                      child: Icon(Icons.image_outlined,
+                          size: QdSize.icon, color: c.textSecondary),
+                    ),
               errorBuilder: (_, __, ___) => fileRow,
             ),
           )
