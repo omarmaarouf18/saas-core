@@ -4,27 +4,18 @@ This guide provides step-by-step instructions for deploying the Quick Delivery S
 
 ---
 
-## 1. Architecture Overview (Four-Repo Multi-Artifact Pipeline)
+## 1. Architecture Overview
 
-The SaaS platform uses a decoupled four-repository architecture to isolate source code development from production cloud deployment, mobile application distribution, and static marketing website publishing:
+Source code, deployment, mobile builds and the marketing site live in separate repositories. [REPOSITORY_MAP.md](REPOSITORY_MAP.md) describes every hand-off between them; this is the short version:
 
-1. **Monorepo / Source Repository (`omarmaarouf18/saas-core`)**:
-   - Primary monorepo containing all Go microservice source code, Flutter mobile app source code (`frontend/`), database migrations, test suites, and core CI/CD workflows.
-   - Merging changes into the `main` branch automatically triggers GitHub Actions to:
-     - Build production Docker images for all 5 microservices (`ghcr.io`) and update `saas-core-deploy`.
-     - Extract `frontend/` via `git subtree split` and force-push to `quick-delivery-mobile`.
+1. **`omarmaarouf18/saas-core`** (this repository): all Go microservices, the Flutter apps (`frontend/`), tests and the core CI/CD workflows. A push to `main` builds the service images, updates `saas-core-deploy`, and syncs `frontend/` to `quick-delivery-mobile`.
+2. **`omarmaarouf18/weft`**: source of the production chat service. Its image (`ghcr.io/omarmaarouf18/weft-saas-chat`) is pinned by tag and digest in `infrastructure/deploy/docker-compose.prod.yml`. `services/chat-service` is still built, but production does not run it; it backs staging and local development.
+3. **`omarmaarouf18/kyc-reviewer-console`**: the internal staff console. Its image tag is `KYC_CONSOLE_IMAGE_TAG` in the VM's `.env`.
+4. **`omarmaarouf18/saas-core-deploy`**: the production `docker-compose.yml`, `Caddyfile` and `deploy.yml`, all three written by saas-core's pipeline, plus `.env.example`. The production host pulls only from here: no source code, Go compiler or Flutter SDK is needed on it.
+5. **`omarmaarouf18/quick-delivery-mobile`**: mirror of `frontend/` that builds and publishes the release APKs.
+6. **`omarmaarouf18/logiclink`**: company website on Vercel (`logiclinkeg.tech`); gets `app-release.json` from the APK pipeline.
 
-2. **Backend VPS Deployment Repository (`omarmaarouf18/saas-core-deploy`)**:
-   - Deploy-only repository containing production `docker-compose.yml`, `.env.example`, `Caddyfile`, and certificate generation tooling.
-   - The production cloud host **only pulls from this repository**. No application source code, Go compilers, or Flutter SDKs are present or required on the production VPS host.
-
-3. **Mobile Application Repository (`omarmaarouf18/quick-delivery-mobile`)**:
-   - Standalone repository containing the extracted Flutter mobile codebase and APK release workflow (`build-apk.yml`).
-   - Receives automatic subtree sync pushes from `saas-core`. Pushing to `main` triggers automated Flutter release APK builds and GitHub Release creation.
-
-4. **Marketing Web Site Repository (`omarmaarouf18/logiclink`)**:
-   - Company website repository deployed on Vercel (`logiclinkeg.tech`).
-   - Automatically receives release metadata updates (`app-release.json`) from `quick-delivery-mobile`'s APK release pipeline to present live download links to end users.
+When GitHub is down, a GitLab copy of saas-core can build and deploy instead: [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md).
 
 ---
 
@@ -37,7 +28,7 @@ The SaaS platform uses a decoupled four-repository architecture to isolate sourc
 
 ### Minimum Hardware Specifications
 * **CPU**: 2 vCPUs minimum (4 vCPUs recommended for production traffic)
-* **RAM**: 4GB RAM minimum (8GB recommended to comfortably run MongoDB, Redis, and all 5 Go microservices under load)
+* **RAM**: 1 GB is what production runs on today, with every container memory-limited (`mem_limit` values in `docker-compose.prod.yml` add up to 728 MiB). It leaves little headroom; 4 GB or more is recommended for growing traffic
 * **Disk**: 20GB+ SSD storage for Docker images, service logs, and persistent database volumes
 
 ---
@@ -47,8 +38,8 @@ The SaaS platform uses a decoupled four-repository architecture to isolate sourc
 When deploying to Microsoft Azure Virtual Machines, specific SKU selections, Network Security Group (NSG) configurations, and subscription policy considerations apply.
 
 ### 3.1 Recommended Azure VM SKU & Hardware Requirements
-* **Production SKU**: `Standard_B2s_v2` (2 vCPU, 8 GB RAM) is the recommended VM size for production deployments.
-* **Free-Tier SKU Undersizing**: Azure free-tier or entry-level SKUs (such as `Standard_B2ats_v2` or `Standard_B2pts_v2` with 1 GiB RAM) are severely undersized for this architecture. The full production stack (MongoDB 7.0, Redis 7.2, and all 5 Go microservices) requires at least 4 GB of RAM. Attempting to deploy on 1 GiB RAM instances results in immediate Out-Of-Memory (OOM) process termination, MongoDB engine initialization failures, and container eviction during stack startup.
+* **Current production**: a VM with 891 MB of usable RAM. The stack fits because of the limits set by OPS-HARDEN: 728 MiB of `mem_limit` in total, a 0.25 GB WiredTiger cache for MongoDB, `maxmemory 32mb` for Redis and `GOMEMLIMIT` for the Go services. Do not remove those limits on a VM of this size: without them MongoDB is killed for lack of memory at startup.
+* **Recommended when traffic grows**: `Standard_B2s_v2` (2 vCPU, 8 GB RAM). Raise the limits in `docker-compose.prod.yml` together with the VM size.
 
 ### 3.2 Azure Network Security Group (NSG) Inbound Rules
 Configure inbound security rules on the VM's Network Security Group (NSG) to permit required public and administrative traffic:
@@ -84,10 +75,10 @@ By default, Docker images published to GitHub Container Registry (`ghcr.io`) fro
 Because compiled production binaries contain **zero baked-in secrets** (all database URIs, passwords, JWT secrets, and mTLS certificates are supplied dynamically at runtime via `.env` and volume mounts), changing package visibility to **Public** is the simplest and recommended approach for single-operator deployments:
 
 1. **Benefit**: Eliminates token rotation and host-side authentication on the production VPS.
-2. **Setup**: After the initial image publishing workflow runs on `main`, navigate to GitHub Package Settings for each package (`https://github.com/users/omarmaarouf18/packages?repo_name=saas-core`), click **Package Settings** -> **Change Visibility** -> set to **Public**.
+2. **Setup**: After the initial image publishing workflow runs on `main`, navigate to GitHub Package Settings for each package (`https://github.com/omarmaarouf18?tab=packages`; the chat image belongs to `weft` and the console image to `kyc-reviewer-console`), click **Package Settings** -> **Change Visibility** -> set to **Public**.
 3. **CLI Alternative**:
    ```bash
-   for pkg in saas-core-api-gateway saas-core-auth-service saas-core-chat-service saas-core-notification-service saas-core-user-service; do
+   for pkg in saas-core-api-gateway saas-core-auth-service saas-core-notification-service saas-core-user-service weft-saas-chat kyc-reviewer-console; do
      gh api -X PATCH /user/packages/container/$pkg/visibility -f visibility=public
    done
    ```
@@ -112,7 +103,18 @@ On the production VPS host, clone the dedicated deployment repository:
 ```bash
 git clone https://github.com/omarmaarouf18/saas-core-deploy.git /opt/saas-platform
 cd /opt/saas-platform
+export COMPOSE_PROJECT_NAME=saas-core-deploy
+docker volume create caddy_data   # compose declares it external and never creates it
 ```
+
+> [!IMPORTANT]
+> **This directory is for the first start only.** From the first automated deploy on, the live stack belongs to the runner's checkout, compose project `saas-core-deploy`:
+>
+> ```bash
+> DEPLOY=/home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy
+> ```
+>
+> Run every later `docker compose` command from `$DEPLOY`. The same command from another directory uses another project name and fails with `container name "/saas-..." is already in use`; that is why the first start sets `COMPOSE_PROJECT_NAME`. The canonical secrets file is `/home/deploybot/.env` (mode 600, owner `deploybot`), which the deploy workflow links into its checkout, and the canonical certificates are in `/home/deploybot/certs`. Copy both there before the first automated deploy.
 
 ### Step 5.2: Configure Environment Variables & Secrets
 Copy the template environment file:
@@ -130,17 +132,14 @@ MONGO_INITDB_DATABASE=saas_platform
 MONGO_INITDB_ROOT_USERNAME=root
 MONGO_INITDB_ROOT_PASSWORD=<GENERATE_STRONG_SECRET> # e.g. `openssl rand -hex 24`
 
-# Service-Specific Database Isolation
+# Chat keeps its data in MONGO_INITDB_DATABASE. The other services have their own
+# databases; these are the defaults (the gateway always uses gateway_db).
 AUTH_MONGO_DATABASE=auth_db
 USER_MONGO_DATABASE=user_db
-CHAT_MONGO_DATABASE=chat_db
+NOTIFICATION_MONGO_DATABASE=notification_db
 
 # MongoDB URI used by microservices over internal Docker network (saas-net)
 MONGO_URI=mongodb://root:<MONGO_INITDB_ROOT_PASSWORD>@mongo:27017/?authSource=admin
-
-> [!IMPORTANT]
-> **Database-per-Service Isolation & Fresh Deployment Reset**:
-> `auth-service` (`auth_db`), `user-service` (`user_db`), and `chat-service` (`chat_db`) use distinct logical databases to enforce microservice data isolation. Any existing deployment running against the old unified `saas_platform` database must be reset (drop `saas_platform` or allow services to boot against fresh empty `auth_db` and `user_db` databases). This destructive reset is safe only because current environment data is test/throwaway data. Any FUTURE database-naming change once real production data exists would require a proper `mongodump`/`mongorestore` data migration script.
 
 REDIS_PASSWORD=<GENERATE_STRONG_SECRET> # e.g. `openssl rand -hex 24`
 REDIS_URI=redis://:<REDIS_PASSWORD>@redis:6379
@@ -186,9 +185,11 @@ JWT_SECRET=<GENERATE_STRONG_SECRET>
 DOCUMENT_SIGNING_SECRET=<GENERATE_STRONG_SECRET>
 GATEWAY_SECRET=<GENERATE_STRONG_SECRET>
 INTERNAL_SERVICE_TOKEN=<GENERATE_STRONG_SECRET>
+# Gateway admin API (X-Admin-Token, section 11.3). Compose refuses to start without it.
+ADMIN_API_TOKEN=<GENERATE_STRONG_SECRET>
 
-# Ed25519 user tokens (CHAT-WEFT). Empty keeps HS256 with JWT_SECRET. The weft chat
-# port accepts Ed25519 only, so set these before switching chat to it.
+# Ed25519 user tokens (CHAT-WEFT). Required: the production chat accepts Ed25519 only
+# and compose refuses to start without JWT_PUBLIC_KEYS.
 #   JWT_SIGNING_KEYS  auth-service only: kid:base64(32-byte seed); the first item signs
 #   JWT_PUBLIC_KEYS   every service: kid:base64(32-byte public key)
 #   JWT_ACCEPT_HS256  true keeps tokens issued before the switch valid (24 h); then false
@@ -231,6 +232,9 @@ FCM_PROJECT_ID=<firebase project id>
 GOOGLE_MAPS_SERVER_KEY=
 ```
 
+> [!CAUTION]
+> **Never drop the `saas_platform` database.** In production it holds all chat data (messages, tickets and conversations): the chat service reads the database named by `MONGO_INITDB_DATABASE`, not a `chat_db`. Older versions of this guide said to drop it after the split into one database per service; that advice was wrong for chat. Renaming any of these databases needs a `mongodump`/`mongorestore` migration, never a reset.
+
 ### Step 5.3: Generate Internal mTLS Certificates
 Inter-service communications inside `saas-net` are secured via mutual TLS (mTLS). Generate fresh production certificates on the target host prior to startup:
 
@@ -255,22 +259,18 @@ EOF
 done
 
 openssl req -x509 -newkey rsa:2048 -nodes -keyout api-gateway-external.key -out api-gateway-external.crt -days 3650 -subj "/CN=localhost" -addext "subjectAltName = DNS:localhost, IP:127.0.0.1"
-chmod 600 *.key
-chmod 644 *.crt
+chmod 644 *.key *.crt   # see the note below
 cd ..
 ```
 
 > [!IMPORTANT]
 > **Key file permissions must match the containers' runtime UID (deployed reality)**
-> All production containers run as non-root users (`appuser` UID 100, console user UID 1000), while files in
+> All production containers run as non-root users (`appuser` UID 100, chat UID 65532, console user UID 1000), while files in
 > `certs/` are owned by the host service account (e.g. `deploybot`, UID 1001). A `600` key is therefore
 > unreadable inside the container and the service crash-loops with
 > `failed to load TLS keypair: ... permission denied` (observed live with `reviewer-console.key`). The
 > deployed stack runs all private keys at mode `644` (world-readable but only reachable on the VM's local
-> disk). When generating certs per this section on `quickdelivery-vm`, use:
-> ```bash
-> chmod 644 *.key *.crt
-> ```
+> disk).
 > Tightening this (e.g. group-based access mapped into the containers via `group_add`) is tracked as hardening follow-up work; until then `644` is required for services to boot.
 
 ---
@@ -307,15 +307,15 @@ curl http://127.0.0.1:8090/healthz
 Output: `ok`. The console fails fast at startup if `INTERNAL_SERVICE_TOKEN` is unset, and its document/review proxies require a valid reviewer token — an unauthenticated `curl /api/queue` must return 401.
 
 ### Step 6.4: Non-Root Container Execution & Docker Native HEALTHCHECK Directives
-All 5 production microservice Dockerfiles (`api-gateway`, `auth-service`, `chat-service`, `notification-service`, `user-service`) enforce non-root runtime execution and container-level liveness monitoring:
+The four saas-core production Dockerfiles (`api-gateway`, `auth-service`, `notification-service`, `user-service`) enforce non-root runtime execution and container-level liveness monitoring:
 * **Non-Root Execution (`USER appuser`)**: Production container stages create a dedicated `appgroup` (GID 101) and `appuser` (UID 100). All binary execution runs as `appuser`. Write directories (such as `auth-service`'s `/app/data`) are explicitly created and assigned `appuser:appgroup` ownership during image build.
 * **Native Docker HEALTHCHECK Directives**: Each production image incorporates a native `HEALTHCHECK` directive (running every 10s with 5s timeout, 5s start-period, and 3 retries) using `curl -f -s -k` pointing to its respective `/health` endpoint over HTTPS/mTLS with fallback options:
   - `api-gateway`: `HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 CMD curl -f -s -k https://localhost:8080/health ...`
   - `auth-service`: `HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 CMD curl -f -s -k --cert /app/certs/auth-service.crt --key /app/certs/auth-service.key https://localhost:3002/health ...`
-  - `chat-service`: `HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 CMD curl -f -s -k --cert /app/certs/chat-service.crt --key /app/certs/chat-service.key https://localhost:3001/health ...`
   - `notification-service`: `HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 CMD curl -f -s -k --cert /app/certs/notification-service.crt --key /app/certs/notification-service.key https://localhost:3004/health ...`
   - `user-service`: `HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 CMD curl -f -s -k --cert /app/certs/user-service.crt --key /app/certs/user-service.key https://localhost:3003/health ...`
-* **Unprivileged Port Verification**: All 5 services bind to unprivileged ports above 1024 (`8080`, `3002`, `3001`, `3004`, `3003`), allowing non-root `appuser` to bind network sockets without requiring `CAP_NET_BIND_SERVICE` or root privileges.
+* **Chat (weft image)**: distroless, runs as UID 65532 and has no shell or `curl`. Its own binary answers the probe: `docker exec saas-chat-service /app -healthcheck`.
+* **Unprivileged Port Verification**: All 5 services bind to unprivileged ports above 1024 (`8080`, `3002`, `3001`, `3004`, `3003`), allowing non-root users to bind network sockets without requiring `CAP_NET_BIND_SERVICE` or root privileges.
 
 ---
 
@@ -324,9 +324,12 @@ All 5 production microservice Dockerfiles (`api-gateway`, `auth-service`, `chat-
 Production deployments on `omarmaarouf18/saas-core-deploy` are automatically executed via a repository-scoped GitHub Actions self-hosted runner (`[self-hosted, saas-vm]`) running on the production VM under the low-privilege `deploybot` system user.
 
 ### 7.1 Automated Deployment Flow
-1. When developer changes are pushed to `main` in `saas-core`, `build-and-publish.yml` builds microservice images, pushes them to GHCR, and updates image tag SHAs in `saas-core-deploy`'s `docker-compose.yml`.
+1. When developer changes are pushed to `main` in `saas-core`, `build-and-publish.yml` builds the service images, pushes them to GHCR, and copies `docker-compose.prod.yml` (with the new image tags), `Caddyfile` and `deploy.yml` from `infrastructure/deploy/` to `saas-core-deploy`. The chat image is whatever tag `docker-compose.prod.yml` pins.
 2. The push to `saas-core-deploy`'s `main` branch automatically triggers `.github/workflows/deploy.yml` on the self-hosted runner.
-3. The runner executes `docker compose config --quiet` to validate syntax, `docker compose pull` to download new images, `docker compose up -d --remove-orphans` to apply updates, and performs a 12-attempt health check against `http://localhost:8080/health`.
+3. The runner links `/home/deploybot/.env` into its checkout, makes sure the mTLS certificates are in place, and validates the compose file.
+4. **Pre-flight**: every service's new image runs once with `--check-env`. If one rejects its configuration the deploy stops here and the running containers are not touched.
+5. `docker compose pull`, then `docker compose up -d --remove-orphans`. Only services whose image or configuration changed are recreated; everything is force-recreated only when the certificates were restored or regenerated. Caddy alone is recreated when the `Caddyfile` changed.
+6. **Health check**: each of the 5 services is probed from inside its own container, up to 12 times, 5 seconds apart. A failure triggers the rollback in 7.4.
 
 ### 7.2 Security Boundary & Privilege Model
 > [!NOTE]
@@ -336,7 +339,7 @@ Production deployments on `omarmaarouf18/saas-core-deploy` are automatically exe
 ### 7.3 Manual Deployment & Emergency Fallback
 If the self-hosted runner is offline or undergoing maintenance, operator deployment can be executed manually on the VM host:
 ```bash
-cd /opt/saas-platform
+cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
 git pull origin main
 docker compose pull
 docker compose up -d --remove-orphans
@@ -350,29 +353,30 @@ docker exec saas-api-gateway curl -sk https://localhost:8080/health
 When `.github/workflows/deploy.yml` detects a health check failure across any of the 5 microservices during deployment, it triggers the automated `Rollback on Health Failure` step:
 1. **Strict Shell Failure Mode (`set -euo pipefail`)**: Halts execution on any sub-command error, preventing silent masking of failed restore steps.
 2. **Compose Manifest Checkout**: Restores the previous working `docker-compose.yml` directly from Git history (`git checkout HEAD~1 -- docker-compose.yml`).
-3. **Container Recreation**: Forces recreation of running containers with the previous image tags (`docker compose up -d --force-recreate --remove-orphans`).
+3. **Container Recreation**: Runs `docker compose up -d --remove-orphans`; the restored image tags make compose recreate the affected services only.
 4. **Post-Rollback Health Verification (`verify_service_health`)**: Re-runs the full 5-service health retry loop against restored containers to verify recovery before exiting. If rollback containers also fail health checks, exits with code 1 and outputs `::error::CRITICAL: ROLLBACK FAILED HEALTH CHECK TOO`.
 
 #### Emergency Manual Rollback Procedure
 If automated deployment is interrupted, or if an issue requires manual operator intervention:
-1. SSH into the production VM:
+1. Revert the last commit in any clone of `saas-core-deploy`; the push redeploys the previous version through the normal pipeline:
    ```bash
-   cd /opt/saas-platform
-   git revert HEAD -m "revert: rollback failed deployment"
+   git revert --no-edit HEAD
    git push origin main
    ```
-2. Or manually checkout the previous working image tags and redeploy:
+2. Or restore the previous image tags by hand on the production VM:
    ```bash
+   cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
+   git fetch --deepen=1
    git checkout HEAD~1 -- docker-compose.yml
-   docker compose up -d --force-recreate --remove-orphans
+   docker compose up -d --remove-orphans
    docker compose ps
    docker exec saas-api-gateway curl -sk https://localhost:8080/health
    ```
 
-### 7.5 Graceful Shutdown & Signal Handling Across All 5 Microservices
-All 5 microservices (`api-gateway`, `auth-service`, `chat-service`, `notification-service`, and `user-service`) implement a standardized, non-disruptive graceful shutdown protocol on receiving `SIGINT` or `SIGTERM` signals (such as during `docker compose stop`, `docker compose down`, or rolling deployments):
+### 7.5 Graceful Shutdown & Signal Handling
+The saas-core microservices (`api-gateway`, `auth-service`, `notification-service`, `user-service`, and the `services/chat-service` used outside production) implement a standardized, non-disruptive graceful shutdown protocol on receiving `SIGINT` or `SIGTERM` signals (such as during `docker compose stop`, `docker compose down`, or rolling deployments):
 - **Signal Handling & Timeout**: Each service intercepts `SIGINT`/`SIGTERM` via `signal.Notify` and logs `[<SERVICE_TAG>] Shutting down...` before executing `http.Server.Shutdown()` with a 10-second context timeout (`context.WithTimeout(10*time.Second)`), allowing in-flight HTTP requests to complete.
-- **WebSocket Connection Teardown (`chat-service`)**: `chat-service`'s `Hub.Close()` iterates over all connected WebSocket clients, closing their outbound `Send` channels. This causes each client's `writePump` loop to transmit a clean WebSocket close frame (`1000 CloseNormalClosure`) to active clients before closing socket descriptors, avoiding abrupt TCP resets.
+- **WebSocket Connection Teardown (`services/chat-service`, staging and local only)**: its `Hub.Close()` iterates over all connected WebSocket clients, closing their outbound `Send` channels. This causes each client's `writePump` loop to transmit a clean WebSocket close frame (`1000 CloseNormalClosure`) to active clients before closing socket descriptors, avoiding abrupt TCP resets.
 - **SSE Stream Cleanup (`notification-service`)**: `notification-service` cancels `r.Context()` on `http.Server.Shutdown()` and `SSEHub.Close()` closes active `Send` channels across `SSEHub.clients`, prompting active `/notifications/stream` loops to exit cleanly.
 
 ---
@@ -388,40 +392,24 @@ Caddy is integrated directly into `docker-compose.yml` as a first-class service 
 #### 1. Deployment `Caddyfile` Configuration
 The source of truth for the production reverse proxy is `infrastructure/deploy/Caddyfile` (mirrored to `saas-core-deploy/Caddyfile`), mounted read-only into `saas-caddy` at `/etc/caddy/Caddyfile`:
 
-```caddy
-api.logiclinkeg.tech {
-    # The admin API (/api/v1/admin/*, today only version-config) is used from
-    # the VM only, by exec-ing into the gateway container (see
-    # docs/runbooks/OPS-HARDEN-cutover.md). It is not served publicly: the
-    # token check stays in the gateway, this is defence in depth.
-    @admin path /api/v1/admin /api/v1/admin/*
-    respond @admin 404
+- `api.logiclinkeg.tech`: answers `404` for `/api/v1/admin`, `/api/v1/admin/*`, `/admin` and `/admin/*`, and proxies everything else to `https://api-gateway:8080`.
+- `kyc.logiclinkeg.tech`: security headers and HTTP basic auth in front of `kyc-reviewer-console:8090`, and `503` while the basic auth variables are not set (part 3 below).
 
-    reverse_proxy https://api-gateway:8080 {
-        transport http {
-            tls_insecure_skip_verify
-        }
-    }
-}
-
-kyc.logiclinkeg.tech {
-    reverse_proxy kyc-reviewer-console:8090
-}
-```
+Read the file itself for the exact directives. To change it, edit it in saas-core and release; an edit in `saas-core-deploy` is overwritten by the next release.
 
 > [!IMPORTANT]
 > **Internal Service Name Resolution & Port Isolation**:
 > - The `reverse_proxy` target is `https://api-gateway:8080` over the internal `saas-net` bridge network. `api-gateway` does NOT publish port 8080 on the host interface.
-> - The admin API path (`/api/v1/admin/*`) returns `404` at Caddy for `api.logiclinkeg.tech`. It can only be called locally from the VM via `docker exec saas-api-gateway` using the `X-Admin-Token` header.
+> - The admin paths (`/api/v1/admin/*` and `/admin/*`) return `404` at Caddy for `api.logiclinkeg.tech`. The version API can be called from the staff console, or locally from the VM via `docker exec saas-api-gateway` using the `X-Admin-Token` header.
 
 > [!NOTE]
 > **Trusted Proxy IP Configuration (`TRUSTED_PROXY_IPS`)**:
-> The `api-gateway` service uses `TRUSTED_PROXY_IPS` (comma-separated IP addresses or CIDR subnets, defaulting to `127.0.0.1,::1`) to determine which upstream connections are authorized reverse proxies. `api-gateway` only trusts incoming `X-Forwarded-For` headers when the immediate connection IP (`r.RemoteAddr`) matches an entry in `TRUSTED_PROXY_IPS`. For trusted proxies, the original client IP in the `X-Forwarded-For` chain is preserved and forwarded downstream to `auth-service` and other services. Direct untrusted connections have their `X-Forwarded-For` header overwritten with `r.RemoteAddr` to prevent IP spoofing attacks. Ensure `TRUSTED_PROXY_IPS` includes whatever IP or CIDR range the reverse proxy connects from in your deployment topology (e.g. `127.0.0.1,::1,172.16.0.0/12` for Docker bridge or host mode).
+> The `api-gateway` service uses `TRUSTED_PROXY_IPS` (comma-separated IP addresses or CIDR subnets; the production compose file defaults it to `127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8`) to determine which upstream connections are authorized reverse proxies. `api-gateway` only trusts incoming `X-Forwarded-For` headers when the immediate connection IP (`r.RemoteAddr`) matches an entry in `TRUSTED_PROXY_IPS`. For trusted proxies, the original client IP in the `X-Forwarded-For` chain is preserved and forwarded downstream to `auth-service` and other services. Direct untrusted connections have their `X-Forwarded-For` header overwritten with `r.RemoteAddr` to prevent IP spoofing attacks. Ensure `TRUSTED_PROXY_IPS` includes whatever IP or CIDR range the reverse proxy connects from in your deployment topology (e.g. `127.0.0.1,::1,172.16.0.0/12` for Docker bridge or host mode).
 
 #### 2. Automatic Lifecycle Management & Certificate Persistence
 Caddy is fully managed by Docker Compose under the `saas-core-deploy` project. Running `docker compose up -d` handles container creation, networking, port binding, and automatic restart (`restart: unless-stopped`). Caddy must not be started manually outside compose.
 
-ACME TLS certificates issued by Let's Encrypt are persisted across container recreations and deployments using the pre-existing external volume:
+ACME TLS certificates issued by Let's Encrypt are persisted across container recreations and deployments using an external volume, which must exist before the first `up` (step 5.1):
 ```yaml
 volumes:
   caddy_data:
@@ -459,7 +447,7 @@ Follow these steps on the production VM to configure or rotate the console edge 
 
 3. **Apply Changes and Redeploy**:
    ```bash
-   cd /opt/saas-platform
+   cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
    docker compose --env-file /home/deploybot/.env up -d caddy kyc-reviewer-console
    ```
 
@@ -470,7 +458,7 @@ Follow these steps on the production VM to configure or rotate the console edge 
    - If `KYC_CONSOLE_BASIC_AUTH_HASH` is blanked or unset: Caddy answers `503 Service Unavailable` immediately (fail-closed).
 
 ##### Console staff levels (ADR-0033)
-Every reviewer is `support`, `manager` or `admin`; one without a level counts as `support`. The auth-service image ships the command that sets them:
+Every reviewer is `support`, `manager` or `admin`, or has a custom role an admin made on the console's team page; one without a level counts as `support`. The auth-service image ships the command that sets them:
 
 ```bash
 docker exec saas-auth-service /bin/onboard-reviewer --list
@@ -575,15 +563,13 @@ docker compose logs -f
 docker compose logs -f auth-service
 ```
 
-### Step 9.2: Manual MongoDB Backup (`mongodump`)
+### Step 9.2: Back up now
 ```bash
-docker compose exec mongo mongodump \
-  -u root -p "<MONGO_INITDB_ROOT_PASSWORD>" \
-  --authenticationDatabase admin \
-  --archive=/data/db/backup_$(date +%F).archive --gzip
-
-docker cp saas-mongo:/data/db/backup_$(date +%F).archive /opt/backups/
+sudo systemctl start quickdelivery-backup.service
+journalctl -u quickdelivery-backup.service -n 20 -o cat   # ends with BACKUP OK
 ```
+
+The daily job does the same at 03:30 Cairo time and also covers the file volumes and the off-host copy. Setup, restore and what is not covered: [runbooks/BACKUP-RESTORE.md](runbooks/BACKUP-RESTORE.md).
 
 ### Step 9.3: Service photos (PROD-PHOTO-STORAGE)
 
@@ -629,7 +615,7 @@ docker exec saas-user-service sh -c 'id; ls -ldn /app/data/service_photos'   # u
    and open it (the service card shows it).
 2. List the stored objects (encrypted bytes, nothing readable):
    `docker run --rm --network none -v saas_platform_service_photos_data:/p:ro --entrypoint find mongo:7 /p -type f`
-3. Recreate the container: `cd /opt/saas-platform && docker compose up -d --force-recreate user-service`.
+3. Recreate the container: `cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy && docker compose up -d --force-recreate user-service`.
 4. Open the service again: the photo is still there, and step 2 lists the same file.
 5. Remove the test photo in the app (its object is deleted from the volume).
 
@@ -716,7 +702,7 @@ notification channel `qd_default`, which the app creates.
    command line):
 
    ```bash
-   cd /opt/saas-platform
+   cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
    NOTIF_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' saas-notification-service)
    NOTIF_PORT=$(sudo awk -F= '$1=="NOTIFICATION_SERVICE_PORT" { print $2 }' /home/deploybot/.env)
    curl -sS --cacert certs/ca.crt --cert certs/user-service.crt --key certs/user-service.key \
@@ -834,13 +820,13 @@ protects the Apple tokens that are revoked when an account is erased.
   ```
 
 ### 10.3 Transient Connection Resets or Startup Delays During Service Initialization
-* **Symptom**: Executing `curl -k https://localhost:8080/health` immediately after `docker compose up -d` returns `curl: (35) OpenSSL SSL_connect: Connection reset by peer` or `Connection refused`.
+* **Symptom**: Executing `docker exec saas-api-gateway curl -sk https://localhost:8080/health` immediately after `docker compose up -d` returns `curl: (35) OpenSSL SSL_connect: Connection reset by peer` or `Connection refused`.
 * **Cause**: Production containers run static precompiled Go binaries (`/bin/service` compiled during multi-stage Docker builds from `golang:1.26-alpine`). Initial connection resets or startup delays occur because microservices wait for database container healthchecks (`saas-mongo` and `saas-redis`) or internal mTLS certificate initialization and TCP listener setup, not runtime binary compilation (which is used only in local development mode via `air`).
 * **Resolution**: Inspect container startup logs to confirm database connection establishment and TLS listener readiness:
   ```bash
   docker compose logs -f api-gateway
   ```
-  Look for log lines indicating successful MongoDB/Redis initialization and server startup (`Server listening on port 8080`).
+  Look for log lines indicating successful MongoDB/Redis initialization and server startup (`API Gateway listening on HTTPS :8080`).
 
 ### 10.4 MongoDB Authentication Failure (`storedKey mismatch`) After Password Change
 * **Symptom**: Executing `docker compose up -d` fails with `dependency failed to start: container saas-mongo is unhealthy`, and container logs (`docker compose logs mongo`) display error `AuthenticationFailed: SCRAM authentication failed, storedKey mismatch`.
@@ -873,7 +859,7 @@ protects the Apple tokens that are revoked when an account is erased.
 * **Cause**: Caddy was historically executed outside Docker Compose via an un-orchestrated `docker run` command (see ADR-0011). Manual containers are orphaned by `docker compose down` and are not automatically managed or recreated by Docker Compose commands if removed or stopped.
 * **Resolution**: Caddy is now fully integrated as a first-class service (`caddy`) in `docker-compose.yml` (per ADR-0011). Re-align the stack by executing:
   ```bash
-  cd /opt/saas-platform
+  cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
   docker compose ps caddy
   docker compose up -d --remove-orphans
   ```
@@ -881,7 +867,7 @@ protects the Apple tokens that are revoked when an account is erased.
 
 ### 10.6 Legacy Common Name mTLS Certificate Error (`x509: certificate relies on legacy Common Name field`)
 * **Symptom**: `[PROXY ERROR] POST /auth/signup → https://auth-service:3002: tls: failed to verify certificate: x509: certificate relies on legacy Common Name field, use SANs instead` followed by `502 Bad Gateway` on any api-gateway route that proxies to an internal service (auth-service, user-service, chat-service, notification-service).
-* **Cause**: The mTLS certificate generation commands in Section 4.3 ("Generate Internal mTLS Certificates") sign each service's CSR using `openssl x509 -req ... -extfile "${service}.ext"` without the `-copy_extensions copy` flag. Depending on the OpenSSL version on the host, this can silently produce a signed certificate whose `subjectAltName` (SAN) extension does not make it into the final `.crt`, even though the CSR and `.ext` file both correctly specify it. Go's TLS client (used by all 5 microservices) has rejected certificates lacking a SAN — falling back to the legacy Common Name field — since Go 1.15, so any internal service-to-service call fails at the TLS handshake stage while simple health-check endpoints (`GET /`, `GET /health`) that don't proxy to another service continue to return 200, making the certificate defect easy to miss during initial smoke testing.
+* **Cause**: The certificates were signed without the `-copy_extensions copy` flag that step 5.3 uses. Depending on the OpenSSL version on the host, this can silently produce a signed certificate whose `subjectAltName` (SAN) extension does not make it into the final `.crt`, even though the CSR and `.ext` file both correctly specify it. Go's TLS client (used by all 5 microservices) has rejected certificates lacking a SAN — falling back to the legacy Common Name field — since Go 1.15, so any internal service-to-service call fails at the TLS handshake stage while simple health-check endpoints (`GET /`, `GET /health`) that don't proxy to another service continue to return 200, making the certificate defect easy to miss during initial smoke testing.
 * **Resolution**: Regenerate all internal certificates with `-copy_extensions copy` added to the signing command:
   ```bash
   openssl x509 -req -in "${service}.csr" -CA ca.crt -CAkey ca.key -CAcreateserial -out "${service}.crt" -days 3650 -sha256 -extfile "${service}.ext" -copy_extensions copy
@@ -902,7 +888,7 @@ protects the Apple tokens that are revoked when an account is erased.
 
 ### 10.7 OTP Dispatcher Silently Reverts to MockSMS or MongoDB SCRAM Auth Fails After CD Run
 * **Symptom**: The `auth-service` OTP delivery mechanism silently reverts from `Resend` (`[AUTH] OTP dispatcher: Resend`) back to `MockSMS` (or MongoDB reports `AuthenticationFailed: SCRAM authentication failed, storedKey mismatch`) whenever the automated CD pipeline runs on a push to `main`, even though an operator manually updated `.env` and restarted services via SSH earlier.
-* **Cause**: Dual `.env` files on the VM host. An operator manually updated `.env` in `~/azureuser/saas-core-deploy/.env` or `/opt/saas-platform/.env`, but the self-hosted GitHub Actions runner (`saas-vm-runner`) executes under system user `deploybot` at `/home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy/` and restores its environment from `/home/deploybot/.env` (a cross-run persistent backup). Every automated CD execution restores `/home/deploybot/.env` into the runner workspace and runs `docker compose up -d --force-recreate`, silently overwriting any manual container overrides with `/home/deploybot/.env`'s contents (see ADR-0012).
+* **Cause**: Dual `.env` files on the VM host. An operator manually updated `.env` in `~/azureuser/saas-core-deploy/.env` or `/opt/saas-platform/.env`, but the self-hosted GitHub Actions runner (`saas-vm-runner`) executes under system user `deploybot` at `/home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy/` and restores its environment from `/home/deploybot/.env` (a cross-run persistent backup). Every automated deploy uses `/home/deploybot/.env` (since ADR-0015 the workspace `.env` is a symlink to it), so values changed anywhere else are lost at the next deploy (see ADR-0012).
 * **Resolution**: Update `/home/deploybot/.env` directly (the canonical source of truth for production environment variables), add the missing keys (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `ALLOWED_ORIGIN`), delete any stale `.env` file in the runner workspace directory, and re-trigger the CD pipeline via `workflow_dispatch` or `git push`.
 * **Verification**: Inspect container logs post-deployment to verify Resend activation:
   ```bash
@@ -930,13 +916,12 @@ Encrypted files start with a header that names the format version and the key (`
 
 To change `DOCUMENT_ENCRYPTION_KEY`, follow "Changing `DOCUMENT_ENCRYPTION_KEY`" in [runbooks/BACKUP-RESTORE.md](runbooks/BACKUP-RESTORE.md).
 
-### 11.3 App Version Management & Minimum Version Enforcement (In-Memory Version Store)
+### 11.3 App Version Management & Minimum Version Enforcement
 
-To manage supported mobile client versions and enforce minimum required version gating at the API Gateway (ADR-0018), query or update version enforcement configuration via the admin endpoint.
+The gateway can refuse mobile clients below a minimum version (ADR-0018). The policy is stored in MongoDB (`gateway_db.platform_versions`), so it survives restarts and deploys. The normal way to change it is the app versions page of the staff console, which records who changed it and asks a second admin before enforcement gets stricter ([api/ADMIN_API.md](api/ADMIN_API.md)).
 
 > [!NOTE]
-> Per OPS-13 / cutover configuration, the version configuration store in `api-gateway` is currently in-memory (`version.NewStore(nil, "")`).
-> Public edge requests to `/api/v1/admin/*` return HTTP 404 at Caddy. The admin API is accessible only from the VM by exec-ing into `saas-api-gateway` using the dedicated `ADMIN_API_TOKEN` (`X-Admin-Token`).
+> The endpoint below is the fallback from the VM. Caddy answers 404 for `/api/v1/admin/*` on the public domain, so it is reachable only by exec-ing into `saas-api-gateway`, with `ADMIN_API_TOKEN` as `X-Admin-Token`.
 
 ```bash
 # Fetch current app version configuration (from the VM host)

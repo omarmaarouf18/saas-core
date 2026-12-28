@@ -71,8 +71,8 @@ We chose to explicitly prioritize legitimate user experience over a uniform, max
 
 ## Implementation Reference & Verification
 
-- **Backend Rate Limit Separation**: Implemented in commit [`131a8a8133b8a4b7f58ada9a92cb0ed0cc0e6e96`](file:///mnt/windows_data/CS%20tools/Antigravity/SaaS%20prototype/services/chat-service/internal/handlers/chat.go). Verified via unit tests (`TestHandleWebSocket_RateLimiting`, `TestGetJobsByOwner`, `TestGetJobsByCustomer`, `TestRateJob_RateLimiting`, `TestGetLedger_RateLimiting`, `TestGetReconciliationQueue`), `gofmt`, `go build`, and `go vet`.
-- **Frontend Button Tap Debounce**: Implemented in commit [`901eefab742e44f443e54231fe8867e194e2ef2f`](file:///mnt/windows_data/CS%20tools/Antigravity/SaaS%20prototype/frontend/lib/widgets/primary_button.dart). Verified via `dart format`, `flutter analyze` (0 issues), and `flutter test` (159/159 full suite pass).
+- **Backend Rate Limit Separation**: Implemented in commit [`131a8a8133b8a4b7f58ada9a92cb0ed0cc0e6e96`](../../services/chat-service/internal/handlers/chat.go). Verified via unit tests (`TestHandleWebSocket_RateLimiting`, `TestGetJobsByOwner`, `TestGetJobsByCustomer`, `TestRateJob_RateLimiting`, `TestGetLedger_RateLimiting`, `TestGetReconciliationQueue`), `gofmt`, `go build`, and `go vet`.
+- **Frontend Button Tap Debounce**: Implemented in commit `901eefab742e44f443e54231fe8867e194e2ef2f` (`primary_button.dart`, since replaced). Verified via `dart format`, `flutter analyze` (0 issues), and `flutter test` (159/159 full suite pass).
 
 ---
 

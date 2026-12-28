@@ -444,7 +444,8 @@ The backups contain the whole `.env`, so treat every production secret as
 leaked, not just the data:
 
 1. **Rotate every secret in `/home/deploybot/.env`**: `JWT_SECRET`,
-   `OTP_AES_KEY`, `INTERNAL_SERVICE_TOKEN`, `ADMIN_API_TOKEN`, the Mongo root
+   `JWT_SIGNING_KEYS` (with `JWT_PUBLIC_KEYS`), `DOCUMENT_SIGNING_SECRET`,
+   `RESEND_API_KEY`, `FCM_SERVICE_ACCOUNT_JSON_B64`, `GOOGLE_MAPS_SERVER_KEY`, `OTP_AES_KEY`, `INTERNAL_SERVICE_TOKEN`, `ADMIN_API_TOKEN`, the Mongo root
    password and the Redis password, plus any other credential in the file.
    Then redeploy.
 2. **Re-encrypt the documents and photos with a new

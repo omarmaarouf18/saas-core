@@ -34,7 +34,7 @@ Inspects the release readiness of `logic-exploitation` without modifying anythin
 - Lists all commits ahead of `origin/main` (one line per commit).
 - Queries GitHub Actions for the exact SHA (`gh run list --commit <sha>`) to check status and conclusion of the two required release gates:
   - **CI Gate** (`ci.yml`)
-  - **Release Gate E2E** (`release-gate.yml`)
+  - **Release Gate E2E** (`release-gate-e2e.yml`)
 - Reports whether each gate is `completed/success`, `in_progress`, or failed.
 - Exits 0 in all cases (unless `gh` CLI is missing), functioning as a non-blocking diagnostic tool.
 
@@ -232,7 +232,7 @@ After `make release` succeeds and `build-and-publish.yml` triggers deployment on
        ```
      - Recreate the container to verify persistence:
        ```bash
-       cd /opt/saas-platform && docker compose up -d --force-recreate user-service
+       cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy && docker compose up -d --force-recreate user-service
        ```
      - Re-open the service card in the app to confirm the photo remains accessible.
      - Delete the test photo via the application.

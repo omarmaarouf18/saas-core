@@ -3,8 +3,11 @@
 This document outlines the architectural and user interface design for the Flutter frontend client of the Quick Delivery marketplace services platform. The frontend coordinates with the Go microservices backend exposed via the API Gateway.
 
 > [!NOTE]
-> **Planned vs. Current Architecture**: The directory structure and provider file tree detailed in Section 1 (such as `screens/shared/`, `screens/owner/`, `screens/employee/`, `screens/user/`, and `chat_provider.dart` / `sse_provider.dart`) represent the **target/planned modular packaging architecture** for the production launch.
-> The actual production-ready frontend implementation consists of 28 active screens in `frontend/lib/screens/`, 11 providers in `frontend/lib/providers/`, and 33 reusable widgets in `frontend/lib/widgets/` following the complete Stitch Unified UI redesign (Batches 1–5), fully documented in [docs/frontend/STATUS.md](docs/frontend/STATUS.md) and [docs/frontend/ARCHITECTURE.md](docs/frontend/ARCHITECTURE.md). Please consult those documents for the canonical live state.
+> **Not the current structure**: this is the design from before app 2.0.0. The directory tree in Section 1 was a plan and
+> was never built that way. The code is described in [docs/frontend/ARCHITECTURE.md](docs/frontend/ARCHITECTURE.md), the
+> list of files in [docs/frontend/STATUS.md](docs/frontend/STATUS.md), and the design system in
+> [docs/design/DESIGN_SYSTEM.md](docs/design/DESIGN_SYSTEM.md). A docs check keeps the dependency versions here in step
+> with `pubspec.yaml`.
 
 ---
 

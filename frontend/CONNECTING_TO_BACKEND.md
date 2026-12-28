@@ -10,14 +10,14 @@ Before debugging Flutter client connectivity, verify that the Go backend microse
 
 ```bash
 cd infrastructure
-docker-compose up -d
+docker compose up -d
 curl -k https://localhost:8080/health
 ```
 
 **Expected Response**: `{"status":"ok"}`
 
 > [!IMPORTANT]
-> If `curl -k https://localhost:8080/health` fails or returns a connection error, the problem is in the backend stack, not the Flutter client. Resolve backend startup or Docker container issues first before testing the Flutter app (refer to `docs/DEPLOYMENT.md` and `AI_CONTEXT.md`).
+> If `curl -k https://localhost:8080/health` fails or returns a connection error, the problem is in the backend stack, not the Flutter client. Resolve backend startup or Docker container issues first before testing the Flutter app (see the [saas-core README](https://github.com/omarmaarouf18/saas-core/blob/main/README.md)).
 
 ---
 
@@ -36,11 +36,11 @@ ApiClient({
 });
 ```
 
-`API_BASE_URL` is set at run or build time using the `--dart-define` command-line flag. Do **not** hardcode different URL values directly into source code files.
+`API_BASE_URL` is set at run or build time using the `--dart-define` command-line flag. On Android and iOS also name the app: `--flavor X --dart-define=APP_CLIENT=X` with `customer`, `console` or `employees` ([README](README.md)). Do **not** hardcode different URL values directly into source code files.
 
 Example invocation:
 ```bash
-flutter run --dart-define=API_BASE_URL=https://10.0.2.2:8080/api/v1
+flutter run --flavor customer --dart-define=APP_CLIENT=customer --dart-define=API_BASE_URL=https://10.0.2.2:8080/api/v1
 ```
 
 ---
@@ -88,7 +88,7 @@ In profile or release builds (`kDebugMode == false`), `HttpOverrides.global` is 
 > **Findings — do not auto-fix**:
 > `bypassBadCertificate` in `frontend/lib/core/api_client.dart` checks a strict host string whitelist: `localhost`, `127.0.0.1`, `10.0.2.2`, and `10.0.3.2`.
 > When connecting a physical device using a LAN IP (e.g. `--dart-define=API_BASE_URL=https://192.168.1.50:8080/api/v1`), `bypassBadCertificate` evaluates to `false` even in `kDebugMode` because `192.168.1.50` is not in the hardcoded list.
-> - **On Physical Android**: Use `adb reverse tcp:8080 tcp:8080` and `--dart-define=API_BASE_URL=https://localhost:8080/api/v1`. Thisroutes connections over loopback (`localhost`), matching the whitelisted host string.
+> - **On Physical Android**: Use `adb reverse tcp:8080 tcp:8080` and `--dart-define=API_BASE_URL=https://localhost:8080/api/v1`. This routes connections over loopback (`localhost`), matching the whitelisted host string.
 > - **On Physical iOS**: Connection via LAN IP will fail with `HandshakeException` / `CERTIFICATE_VERIFY_FAILED` unless the LAN IP string is added to `bypassBadCertificate` or a trusted certificate is installed.
 
 ---
@@ -101,9 +101,9 @@ When changing `--dart-define=API_BASE_URL=...` parameters, stale build artifacts
 > Stale `--dart-define` values represent a runtime configuration caching issue, whereas Gradle `compileSdk` mismatches (`checkDebugAarMetadata... requires... compile against version 36`) are build-time compilation failures resolved by pinning `compileSdk = 36` in `frontend/android/app/build.gradle.kts`.
 
 ```bash
-# 1. Uninstall stale app from target device or emulator (Application ID / Bundle ID: com.saascore.frontend):
-adb uninstall com.saascore.frontend                # Android (Device or Emulator)
-xcrun simctl uninstall booted com.saascore.frontend # iOS Simulator
+# 1. Uninstall stale app from target device or emulator (app.waddify, app.waddify.console or app.waddify.employees):
+adb uninstall app.waddify                # Android (Device or Emulator)
+xcrun simctl uninstall booted app.waddify # iOS Simulator
 
 # 2. Clean Flutter build cache:
 cd frontend
@@ -113,7 +113,7 @@ flutter clean
 flutter pub get
 
 # 4. Rebuild and launch with explicit API_BASE_URL:
-flutter run --dart-define=API_BASE_URL=<target_url_for_platform>
+flutter run --flavor customer --dart-define=APP_CLIENT=customer --dart-define=API_BASE_URL=<target_url_for_platform>
 ```
 
 ---
@@ -124,11 +124,11 @@ Monitor real-time logs from both the backend services and the Flutter applicatio
 
 ```bash
 # Backend (all services):
-cd infrastructure && docker-compose logs -f
+cd infrastructure && docker compose logs -f
 
 # Backend (single service, e.g. api-gateway or auth-service):
-cd infrastructure && docker-compose logs -f api-gateway
-cd infrastructure && docker-compose logs -f auth-service
+cd infrastructure && docker compose logs -f api-gateway
+cd infrastructure && docker compose logs -f auth-service
 
 # Frontend (Flutter device logs):
 cd frontend && flutter logs
@@ -160,7 +160,7 @@ The live employee location update subsystem connects assigned workers on active 
 * **Non-Fatal Rate Limit & Speed Handling**:
   * `429` (Rate limit or update in progress) and `400` (`implausible_speed`) responses are logged quietly for diagnostic purposes without setting error states or displaying intrusive UI banners.
 * **Lifecycle & Lifecycle Safety**:
-  * Tracking starts automatically when an active job assigned to the current employee is loaded in `EmployeeJobsScreen`.
+  * Tracking starts when the courier has an active job (`CourierController.syncTracking`, `lib/features/courier/courier_controller.dart`).
   * Tracking stops automatically when the job transitions out of `active` status (e.g. `completeJob`), when the employee navigates away from the dashboard (`deactivate()`), or when `EmployeeLocationProvider` is disposed.
 
 ---

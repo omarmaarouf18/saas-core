@@ -3,16 +3,16 @@
 ## Developer Setup (Required After Cloning)
 
 After cloning this repository, run the following command once to activate the
-pre-push git hook that enforces formatting, changelog SHA validity, and
-build/vet/test checks before every push:
+git hooks. They run the checks your change needs before every commit and push:
 
 ```bash
 make setup
 ```
 
 This sets `core.hooksPath` to `.githooks/` in your local git config. The hook
-lives at `.githooks/pre-push` and is tracked in the repo so it stays up to date
-with pulls. You can also run the same checks manually at any time via `make ci`.
+files are tracked in the repo, so they stay up to date with pulls. Commit with
+`make check && make commit FILES="..." MSG="..."`; raw `git commit` is blocked
+([docs/WORKFLOW.md](docs/WORKFLOW.md)).
 
 For instructions on connecting Flutter apps running on physical devices, Android emulators, or iOS simulators to the local Docker Compose backend, consult [frontend/CONNECTING_TO_BACKEND.md](frontend/CONNECTING_TO_BACKEND.md).
 
@@ -136,31 +136,32 @@ One Flutter codebase (`frontend/`) builds three apps ([ADR-0030](docs/adr/0030-t
 
 ## Documentation Index
 
-The following documentation resources map the Quick Delivery platform architecture and guidelines:
+The full index, with what is current and what is historical, is [docs/README.md](docs/README.md). The main documents:
 
 ### Core & Backend
 *   **[AI_CONTEXT.md](AI_CONTEXT.md)** — The primary source of truth detailing the current project state, implementation roadmap, and immediate next steps.
-*   **[CLAUDE.md](CLAUDE.md)** — Core development policies and guides, including this project's auto-commit policy.
-*   **[DESIGN.md](DESIGN.md)** — High-level system design, data schema models, and microservice communication patterns.
-*   **[docs/history/IMPLEMENTATION.md](docs/history/IMPLEMENTATION.md)** — Tech stack specifications, checklists, and manual verification procedures.
+*   **[CLAUDE.md](CLAUDE.md)** — Rules for contributors and agents: branches, commits, pushes, lanes.
+*   **[docs/WORKFLOW.md](docs/WORKFLOW.md)** — How a change goes from a task branch to `logic-exploitation`.
+*   **[docs/RELEASE.md](docs/RELEASE.md)** — Releasing to production, hotfixes, and checks after a deploy.
 *   [docs/APPLICATION_MAP.md](docs/APPLICATION_MAP.md) — Detailed API endpoints, inter-service HTTP routes, and user/system interaction flowcharts.
-*   [docs/REPOSITORY_MAP.md](docs/REPOSITORY_MAP.md) — Dedicated onboarding map of the 4-repository ecosystem, pipeline triggers, PAT secret scopes, and operational runbooks.
-*   [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Production deployment guide, VPS requirements, reverse proxy setup, and two-repo architecture.
+*   [docs/REPOSITORY_MAP.md](docs/REPOSITORY_MAP.md) — The repositories, what triggers what between them, and operator commands.
+*   [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Production deployment guide, VPS requirements, environment variables, reverse proxy, and troubleshooting.
 *   **[docs/CI_CD_AND_HOOKS.md](docs/CI_CD_AND_HOOKS.md)** — Comprehensive breakdown of local Git hooks, GitHub Actions CI, and GHCR build/publish workflows.
-*   **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — Release and server deployment runbook for merging, CI/CD triggering, VPS setup, and rollback procedures.
+*   **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — The release steps in order on one page, and where to go when something breaks.
+*   **[docs/runbooks/](docs/runbooks/)** — [Backup and restore](docs/runbooks/BACKUP-RESTORE.md), [monitoring and alerts](docs/runbooks/MONITORING.md), [working without GitHub](docs/runbooks/GITHUB-DOWN.md).
+*   **[docs/STAGING.md](docs/STAGING.md)** — The staging stack and the live end-to-end tests.
+*   **[docs/api/ADMIN_API.md](docs/api/ADMIN_API.md)** — The API behind the staff console.
 *   **[docs/adr/README.md](docs/adr/README.md)** — Architectural Decision Records (ADRs) index capturing system decisions, escrow boundaries, mTLS, and multi-repo architectures.
-*   **[docs/history/BUSINESS_LOGIC_AUDIT.md](docs/history/BUSINESS_LOGIC_AUDIT.md)** — Formal audit report documenting confirmed business-logic findings (COD race condition & escrow calculations), verified-sound mechanisms, and audit scope limits.
 *   **[docs/changelog/README.md](docs/changelog/README.md)** — Index of categorized changelogs (Security Fixes, New Features, Infrastructure, Bug Fixes, and Documentation updates).
 
 ### Frontend (Flutter Client)
 *   **[frontend/README.md](frontend/README.md)** — Practical developer-facing setup, run instructions, and target platform build scripts.
 *   **[frontend/CONNECTING_TO_BACKEND.md](frontend/CONNECTING_TO_BACKEND.md)** — Per-platform network setup guide for connecting emulators and physical devices to the local backend.
 *   **[docs/frontend/STATUS.md](docs/frontend/STATUS.md)** — Current frontend phase completion progress and verified client capabilities.
-*   **[docs/frontend/BRAND_IDENTITY.md](docs/frontend/BRAND_IDENTITY.md)** — Brand identity guidelines, color personality rationale, QD logo specs, voice & tone, and competitor benchmarks.
-*   **[docs/frontend/DESIGN_SYSTEM.md](docs/frontend/DESIGN_SYSTEM.md)** — Comprehensive frontend design system specification, design token reference, component catalog, composition patterns, and tracked design debt backlog.
-*   **[docs/history/frontend/UI_UX_ENTERPRISE_ROADMAP.md](docs/history/frontend/UI_UX_ENTERPRISE_ROADMAP.md)** — Phased roadmap for enterprise UI/UX polish, motion standardization, state polish, and multi-device QA.
+*   **[docs/design/WADDIFY_BRAND.md](docs/design/WADDIFY_BRAND.md)** — The Waddify brand: assets, tokens, copy.
+*   **[docs/design/DESIGN_SYSTEM.md](docs/design/DESIGN_SYSTEM.md)** — The current design system: tokens, components, theme.
 *   **[docs/frontend/ARCHITECTURE.md](docs/frontend/ARCHITECTURE.md)** — Technical design specifications of the client, state managers, directory layouts, and socket subscribers.
-*   **[frontend/docs/CI_CD.md](frontend/docs/CI_CD.md)** — Hot-swap sync pipeline mirroring `frontend/` to the standalone `quick-delivery-mobile` repo and its automated APK build/artifact workflow, including troubleshooting for common sync/build failures.
+*   **[frontend/docs/CI_CD.md](frontend/docs/CI_CD.md)** — How `frontend/` is mirrored to `quick-delivery-mobile` and built into the release APKs, with troubleshooting.
 
 
 

@@ -64,7 +64,7 @@ This section inventories what test coverage existed in the repository prior to c
 
 ### Category 1: API Endpoint Unit & Handler Test Coverage
 
-The platform registers **98 total HTTP route entries**, representing **82 canonical endpoints** and **16 companion route aliases** (backward-compatible aliases matching mobile app or reviewer console call patterns).
+At the baseline audit (September 2026) the platform registered **98 total HTTP route entries**, representing **82 canonical endpoints** and **16 companion route aliases** (backward-compatible aliases matching mobile app or reviewer console call patterns).
 
 Every endpoint was audited against pre-existing test suites (excluding `tests/e2e`). **80 of the 82 canonical endpoints (97.6%)** possessed dedicated unit/handler tests at baseline. Exactly **2 endpoints** lacked pre-existing tests (`GET`/`PUT /api/v1/admin/version-config`), which was catalogued as **QA-GAP-01** and subsequently **RESOLVED** in Phase 4 via `services/api-gateway/cmd/main_test.go:13` and `tests/e2e/contract_gateway_test.go`, achieving **82 of 82 (100%)** unit and contract coverage.
 
@@ -358,7 +358,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 
 #### CUJ-D: Driver Workflow Full Cycle, IDOR Defense & Escrow Settlement
 * **Test Implementation**: `tests/e2e/cuj_d_test.go` (`TestCUJ_D_DriverWorkflowFullCycle`)
-* **Infrastructure Path**: Customer/Courier -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `user-service` (`:3003`) -> MongoDB (`users_db`).
+* **Infrastructure Path**: Customer/Courier -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `user-service` (`:3003`) -> MongoDB (`staging_user_db`).
 * **Verified Invariants**:
   1. Booking creation and courier acceptance via mobile endpoints.
   2. Courier updates GPS coordinates with speed validation.
@@ -367,7 +367,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 
 #### CUJ-E: Owner Workflow, Paid-Tier Gating, Service Management & IDOR Defense
 * **Test Implementation**: `tests/e2e/cuj_e_test.go` (`TestCUJ_E_OwnerWorkflow`)
-* **Infrastructure Path**: Tenant Owner -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `user-service` (`:3003`) -> MongoDB (`users_db`).
+* **Infrastructure Path**: Tenant Owner -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `user-service` (`:3003`) -> MongoDB (`staging_user_db`).
 * **Verified Invariants**:
   1. Owner dashboard telemetry aggregates wallet, ledger, jobs, and employee roster.
   2. Free-tier owner rejected with HTTP 402 Payment Required; subscribed paid-tier owner creates and updates services.
@@ -376,7 +376,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 
 #### CUJ-F: Active Job Real-Time Chat, WebSocket Ordering & Cross-Tenant IDOR Isolation
 * **Test Implementation**: `tests/e2e/cuj_f_test.go` (`TestCUJ_F_Chat`)
-* **Infrastructure Path**: Customer/Courier -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `chat-service` (`:3001`) -> MongoDB (`chat_db`) & Redis.
+* **Infrastructure Path**: Customer/Courier -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `chat-service` (`:3001`) -> MongoDB (`saas_staging`) & Redis.
 * **Verified Invariants**:
   1. Customer and assigned courier connect via WebSocket upgrade and subscribe to `job:<id>`.
   2. Real-time message delivery between customer and assigned courier.
@@ -385,7 +385,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 
 #### CUJ-G: Double-Blind Rating, Validations & Aggregate Metrics
 * **Test Implementation**: `tests/e2e/cuj_g_test.go` (`TestCUJ_G_Rating`)
-* **Infrastructure Path**: Customer/Owner -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `user-service` (`:3003`) -> MongoDB (`users_db`).
+* **Infrastructure Path**: Customer/Owner -> Caddy (`:8088`) -> API Gateway (`:8080`) -> `user-service` (`:3003`) -> MongoDB (`staging_user_db`).
 * **Verified Invariants**:
   1. Rating uncompleted job rejected with HTTP 400.
   2. Out-of-bounds star ratings (< 1 or > 5) rejected with HTTP 400.
@@ -431,7 +431,7 @@ The following coverage was introduced net-new during Phase 0 and Phase 2 of this
 * **Tool Implementation**: `tools/paritycheck/main.go` (`make backend-frontend-parity-check`)
 * **CI Integration**: Active in `.github/workflows/ci.yml`.
 * **Inventory Classification**:
-  - Total Registered Backend Endpoints: **98** (82 canonical + 16 companion aliases)
+  - Total Registered Backend Endpoints at the baseline audit: **98** (82 canonical + 16 companion aliases). The current list is in [APPLICATION_MAP.md](../APPLICATION_MAP.md).
   - Mobile App Routes (Flutter): **64**
   - Ops Console Routes (KYC/KYE): **23**
   - Internal Service-to-Service: **7**

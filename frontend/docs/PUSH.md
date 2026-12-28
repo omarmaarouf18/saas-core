@@ -1,6 +1,6 @@
 # Push notifications
 
-Android push for the Quick Delivery app (PUSH-FCM), on top of the backend
+Android push for the three Waddify apps (PUSH-FCM), on top of the backend
 work in PUSH-BE / BE-GAPS-FIX. iOS is prepared but not enabled (see
 [iOS later](#ios-later)).
 
@@ -129,12 +129,13 @@ To strictly respect Firebase Cloud Messaging's **4096-byte limit** for data payl
 
 ## 2. Owner setup
 
-Firebase project `qd-app-9687c`, Android app `com.saascore.frontend`.
+Firebase project `qd-app-9687c`, Android apps
+`app.waddify`, `app.waddify.console` and `app.waddify.employees`.
 
 1. **Firebase app.** Firebase console → Project settings → General → Your
-   apps → the Android app `com.saascore.frontend` → download
-   `google-services.json`. (A new project: Add app → Android, package name
-   `com.saascore.frontend`, then download.)
+   apps → any of the three Android apps → download `google-services.json`
+   (one file lists all three). (A new project: Add app → Android once per
+   application ID, then download.)
 2. **Local builds.** Put the file at `frontend/android/app/google-services.json`.
    It is in `frontend/.gitignore`; `git status` must never list it. Never
    commit it: this folder is mirrored to the public mobile repository. Without
@@ -149,12 +150,12 @@ Firebase project `qd-app-9687c`, Android app `com.saascore.frontend`.
    ```
 
    (macOS: `base64 -i frontend/android/app/google-services.json | gh secret set …`.)
-   `build-apk.yml` decodes it before the builds and fails if it is not the
-   config for `com.saascore.frontend`. Without the secret the build succeeds
+   `build-apk.yml` decodes it before the builds. Without the secret, or when the
+   file does not list all three application IDs, the build succeeds without push
    and the run summary says **push disabled in this build**; every run's
    summary has a "Push" line.
 4. **Server key.** notification-service needs the Firebase service-account
-   key of the **same** project: [docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md)
+   key of the **same** project: [docs/DEPLOYMENT.md](https://github.com/omarmaarouf18/saas-core/blob/main/docs/DEPLOYMENT.md)
    §9.4 (already installed in production; its log says
    `[FCM] push enabled (project qd-app-9687c, token ok)`).
 
@@ -165,7 +166,7 @@ Firebase project `qd-app-9687c`, Android app `com.saascore.frontend`.
 ### 3.1 One device, Firebase console
 
 1. Build and install a **debug** build with the config file
-   (`flutter run`), sign in. The log prints
+   (`flutter run --flavor customer --dart-define=APP_CLIENT=customer`), sign in. The log prints
    `[FCM] token (debug build only): <token>` (release builds never log it).
    For a release build, read the token from the database instead:
 
@@ -213,8 +214,8 @@ repeat a step: no push arrives.
 | No token, log `[PUSH] push disabled: Firebase not configured in this build` | The build has no `google-services.json`. CI: the run summary's Push line; set the secret (§2.3). |
 | `FCM getToken error: … SERVICE_NOT_AVAILABLE` / `MISSING_INSTANCEID_SERVICE` | No Google Play services (emulator without a "Google APIs"/"Google Play" image, de-Googled phone) or no network. Push cannot work there; the app works without it. |
 | Token registered, nothing arrives | notification-service log (`docker logs saas-notification-service \| grep FCM`): `no registered device tokens` (other account / token not registered), `SENDER_ID_MISMATCH` / `PERMISSION_DENIED` (server key from another Firebase project than the app's `qd-app-9687c`), `push disabled` (key, §9.4). |
-| Permission denied | Account page shows "Phone notifications: Off" and the hint. Android shows its dialog at most twice; after that only Settings → Apps → Quick Delivery → Notifications (the hint's "Open settings") can turn it on. |
-| Arrives silently / no heads-up | Settings → Apps → Quick Delivery → Notifications → "Order updates": allowed, "Alert"/"Pop on screen". Android fixes a channel's importance when it is created; if a user lowered it, only they (or a reinstall) can raise it. |
+| Permission denied | Account page shows "Phone notifications: Off" and the hint. Android shows its dialog at most twice; after that only Settings → Apps → Waddify → Notifications (the hint's "Open settings") can turn it on. |
+| Arrives silently / no heads-up | Settings → Apps → Waddify → Notifications → "Order updates": allowed, "Alert"/"Pop on screen". Android fixes a channel's importance when it is created; if a user lowered it, only they (or a reinstall) can raise it. |
 | Nothing while the app is closed on some phones (Xiaomi, Huawei, Oppo, Vivo, Samsung "sleeping apps") | Battery optimisation: set the app's battery use to "Unrestricted" / "No restrictions", allow Autostart (MIUI), remove it from "Sleeping apps". An app that was **force-stopped** (Settings → Force stop, or some OEM "clean" buttons) gets no push until it is opened again. |
 | Pushes keep coming after sign-out | Sign-out unregisters and deletes the token; an expired session deletes it on the phone and the server drops it on the next send (one more push may arrive). |
 | Background push text is English | The token was registered without a language (a build without PUSH-L10N, or the registration failed): open the app once while signed in. Types without a template (§1.1) are always English. |
@@ -229,13 +230,8 @@ From the contract check (PUSH-FCM item 5, read-only) and FE-NOTIF-RENDER finding
   body names a fare with a `$` sign~~: fixed by PUSH-L10N (§1.1).
 - Notifications without a `user_id` (role / tenant broadcasts) are never
   pushed, only streamed to open apps.
-- **Tenant filtering in history & SSE (NOTIF-CUSTOMER):** Notification history and SSE filter by
-  `tenant_id`, so customers (empty tenant) may not see job notifications in the in-app list, and
-  announcements may be missing from some users' lists. Push is not affected. (Scheduled for a backend task).
-- **Push data lacks `params`:** FCM push data does not include template parameters (e.g. `variant`
-  or `ticket_id`). As a result, push taps on `cancellation_resolved` fall back to opening My jobs
-  (which displays both outcomes) rather than directly opening the task. Adding `params` (or `variant`
-  and `ticket_id`) to FCM push data will allow exact routing.
+- FCM `data` carries only the allow-listed parameters (§1.3); the rest is in the
+  notification history.
 
 ---
 
@@ -254,20 +250,18 @@ yet. To turn it on:
    `.p8` (once only), note its Key ID and the Team ID. Firebase console →
    Project settings → Cloud Messaging → Apple app configuration → upload
    the APNs authentication key with those IDs.
-3. **Firebase iOS app.** Add app → iOS, bundle ID `com.saascore.frontend`
-   (Runner's `PRODUCT_BUNDLE_IDENTIFIER`) → download
+3. **Firebase iOS apps.** Add app → iOS once per bundle ID (`app.waddify`,
+   `app.waddify.console`, `app.waddify.employees`) → download
    `GoogleService-Info.plist` → `frontend/ios/Runner/GoogleService-Info.plist`
    (already in `frontend/.gitignore`) and add it to the Runner target in Xcode
    (Copy Bundle Resources). CI would write it from a secret, like Android.
 4. **Xcode capabilities** (Runner target → Signing & Capabilities): **Push
    Notifications**, and **Background Modes → Remote notifications**.
-5. **Deployment target.** firebase_messaging 16.7 needs iOS 15; the project
-   is at 13.0 (`IPHONEOS_DEPLOYMENT_TARGET`, and `platform :ios` in the
-   Podfile once one exists).
+5. **Deployment target.** firebase_messaging 16.7 needs iOS 15, which the
+   project already targets (`IPHONEOS_DEPLOYMENT_TARGET`).
 6. **Foreground display.** The local notifier is Android-only, so an iOS
    push that arrives while the app is open shows the in-app notice with
    "View". Optional: `FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true)`
    to show the system banner instead.
-7. **Mac CI.** iOS builds need macOS with Xcode (a `macos-*` GitHub runner),
-   signing certificate and provisioning profile as secrets, then
-   `flutter build ipa`. The Linux runners used today cannot build iOS.
+7. **CI.** `store-testing.yml` already builds the iOS apps on a macOS runner
+   ([STORE_TESTING.md](STORE_TESTING.md)); it has to write the plist from a secret.
