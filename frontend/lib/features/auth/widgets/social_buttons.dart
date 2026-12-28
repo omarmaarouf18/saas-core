@@ -101,7 +101,7 @@ class _SocialButtonsState extends State<SocialButtons> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: QdSpace.x5),
+        const SizedBox(height: QdSpace.x3),
         Row(children: [
           Expanded(child: Divider(color: c.border, height: 1)),
           Padding(
@@ -111,7 +111,7 @@ class _SocialButtonsState extends State<SocialButtons> {
           ),
           Expanded(child: Divider(color: c.border, height: 1)),
         ]),
-        const SizedBox(height: QdSpace.x5),
+        const SizedBox(height: QdSpace.x3),
         if (error != null) ...[
           QdBanner(
             key: const Key('social_error'),

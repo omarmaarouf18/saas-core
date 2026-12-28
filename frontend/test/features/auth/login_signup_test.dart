@@ -7,7 +7,9 @@ import 'package:frontend/features/auth/flight/auth_stage.dart';
 import 'package:frontend/features/auth/login_page.dart';
 import 'package:frontend/features/auth/otp_page.dart';
 import 'package:frontend/features/auth/signup_page.dart';
+import 'package:frontend/services/social_sign_in.dart';
 
+import '../customer/customer_harness.dart' show loadPlexFont;
 import 'auth_harness.dart';
 
 Future<void> _pump(WidgetTester tester, AuthTestDeps deps, Widget page,
@@ -292,4 +294,60 @@ void main() {
       expect(deps.nav.homes, 1);
     });
   }
+
+  group('the drawing takes the room that the form leaves', () {
+    /// The sign-in page with a Google button, on a phone with the
+    /// three-button bar.
+    Future<void> open(WidgetTester tester, AppClient app, Size size) async {
+      AppClient.debugOverride = app;
+      addTearDown(() => AppClient.debugOverride = null);
+      FakeSocialSignIn.install([SocialProvider.google]);
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1
+        ..padding = const FakeViewPadding(top: 28, bottom: 48)
+        ..viewPadding = const FakeViewPadding(top: 28, bottom: 48);
+      addTearDown(tester.view.reset);
+      await loadPlexFont();
+      await tester.pumpWidget(
+          authApp(AuthTestDeps(), LoginPage(key: ValueKey(size)), locale: ar));
+      await tester.pumpAndSettle();
+    }
+
+    double scroll(WidgetTester tester) => tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .maxScrollExtent;
+    double scale(WidgetTester tester) => AuthStage.snapshotOf(
+            tester.element(find.byKey(const Key('login_email'))))!
+        .cam
+        .scale;
+
+    for (final app in AppClient.values) {
+      testWidgets('${app.displayName}: no scrolling from 360x720 up',
+          (tester) async {
+        for (final size in const [
+          Size(360, 720),
+          Size(360, 800),
+          Size(393, 851),
+        ]) {
+          await open(tester, app, size);
+          expect(scroll(tester), 0, reason: '$size');
+        }
+      });
+    }
+
+    testWidgets('smaller on a short phone, and a message does not resize it',
+        (tester) async {
+      await open(tester, AppClient.console, const Size(360, 800));
+      final tall = scale(tester);
+      await open(tester, AppClient.console, const Size(360, 720));
+      final short = scale(tester);
+      expect(short, lessThan(tall));
+
+      await tester.tap(find.byKey(const Key('login_submit')));
+      await tester.pumpAndSettle();
+      expect(scale(tester), short);
+    });
+  });
 }
