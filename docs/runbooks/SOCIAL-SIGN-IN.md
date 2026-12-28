@@ -9,12 +9,13 @@ are not repeated below:
 This file contains IDs and fingerprints, which are public by design. Secrets
 are only named, with the place they live in.
 
-## 1. State (2026-12-26)
+## 1. State (2026-12-28)
 
 | | Server | App | Tried on a phone |
 |---|---|---|---|
 | Google, Android, customer app | on in production | on since 3.0.0+85 | yes, by the owner: account made, customer home opened |
-| Google, Android, Console and Employees | in code | in code, Google Cloud is ready | no |
+| Google, Android, Console | in code | in code, Google Cloud is ready | no |
+| Employees | in code, unused | no button, by the owner's decision of 2026-12-28 | no |
 | Google, iPhone | on in production | off (shown only together with Apple) | no |
 | Apple, iPhone | off, `503 social_disabled` | off | no |
 
@@ -24,6 +25,12 @@ has the steps.
 
 On an iPhone both providers are in the customer app only, and Apple is not
 offered on Android.
+
+The Employees app has no such button: only an owner can add staff, so it looked
+like a sign-up that nobody may use. Staff sign in with their email address and
+password. The server rules for it below stay, for the one build that still had
+the button. To bring it back, change `SocialSignIn.offered` in the app; its Google
+Cloud clients are kept.
 
 ### Which account an app makes
 
@@ -166,7 +173,7 @@ The design decisions are in the worklog [SOCIAL-SIGN-IN](../worklog/SOCIAL-SIGN-
 
 | What you see | Cause |
 |---|---|
-| No button | The build has no client ID, or it is an iPhone build of another app than the customer one or without `APPLE_SIGN_IN` |
+| No button | It is the Employees app, the build has no client ID, or it is an iPhone build of another app than the customer one or without `APPLE_SIGN_IN` |
 | The Google sheet closes as if cancelled | The key that signed this build has no Android client. `adb logcat` shows it. Compare `apksigner verify --print-certs <apk>` with the table above |
 | `503 social_disabled` | The provider's variables did not reach `auth-service` |
 | `401 social_token_invalid` | Wrong audience (the app and the server must use the same web client ID), a token older than 10 minutes or used twice, or a wrong clock. The service log has the reason |
