@@ -81,6 +81,7 @@ CERT_MIN_DAYS="${CERT_MIN_DAYS:-10}"
 PING_FILE="${PING_FILE:-/etc/quickdelivery-monitor/ping}"
 WARN_PING_FILE="${WARN_PING_FILE:-/etc/quickdelivery-monitor/ping-warning}"
 STATE_DIR="${STATE_DIR:-/var/lib/quickdelivery-monitor}"
+STATUS_DIR="${STATUS_DIR:-/var/lib/quickdelivery-monitor-status}"
 BACKUP_STATE_DIR="${BACKUP_STATE_DIR:-/var/lib/quickdelivery-backup}"
 UPDATER_STATE_DIR="${UPDATER_STATE_DIR:-/var/lib/quickdelivery-updater}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-5}"
@@ -268,6 +269,24 @@ if [ -z "$CRIT$WARN" ]; then
 else
 	log "FAIL: ${CRIT:+CRITICAL: $CRIT}${CRIT:+${WARN:+; }}${WARN:+WARNING: $WARN}"
 fi
+
+# The Telegram bot (bot.py) reads this file as an unprivileged user, and it is
+# all the bot knows. Written before the pings, so an alert's button finds it.
+write_status() {
+	mkdir -p "$STATUS_DIR"
+	{
+		printf 'time=%s\ndisk=%s\nmem=%s\ncrit=%s\nwarn=%s\n' "$(date +%s)" "${diskpct:-?}" "${mem_mb:-?}" "$CRIT" "$WARN"
+		printf 'backup=%s\n' "$(head -n 1 "$BACKUP_STATE_DIR/last-success" 2>/dev/null || true)"
+		for row in "${inspect_rows[@]}"; do
+			read -r name _ health _ state_status <<<"$row"
+			printf 'container=%s %s %s\n' "$name" "$state_status" "$health"
+		done
+	} >"$STATUS_DIR/status.new"
+	chmod 755 "$STATUS_DIR"
+	chmod 644 "$STATUS_DIR/status.new"
+	mv "$STATUS_DIR/status.new" "$STATUS_DIR/status"
+}
+write_status || log "WARN: status file for the bot not written"
 
 ping_level() { # ping_level <reasons>, to the PING_URL just read
 	if [ -z "$1" ]; then

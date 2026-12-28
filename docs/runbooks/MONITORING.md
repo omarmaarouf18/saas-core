@@ -70,12 +70,8 @@ line, no suffix and no trailing slash — the scripts append `/start` and
 `/fail` themselves). Note the URLs in the password manager as "backup ping",
 "critical ping" and "warning ping".
 
-Alert delivery (owner decision: Telegram). healthchecks.io has a ready bot,
-so there is no bot or token of our own. Make two Telegram groups, a loud one
-for critical alerts and a muted one for the rest. In healthchecks.io add the
-**Telegram** integration once per group, then on each check's page switch on
-only its group: the loud one for `qd-critical`, the muted one for
-`qd-warning` and `qd-backup`. Email is configured on signup.
+Alert delivery (owner decision): a private Telegram bot, set up in
+*The Telegram bot* below. Email is configured on signup.
 There is no SMTP on the VM, which is exactly why the delivery is external.
 
 ### UptimeRobot or Better Stack (free tier)
@@ -88,6 +84,43 @@ Two HTTPS monitors, each with a 5-minute interval:
 | `qd-kyc` | `https://kyc.logiclinkeg.tech/` | HTTP 200 |
 
 UptimeRobot's free tier has no Telegram: alerts come by email and its phone app.
+
+## The Telegram bot
+
+One private bot, only for this. It answers one Telegram account and ignores
+everyone else, and it has no command that changes anything on the server.
+
+- **First alert**: healthchecks.io sends it through the bot, by a webhook to
+  the Telegram API. It arrives even when the VM is dead. Critical alerts make
+  a sound, the others are silent.
+- **Repeats**: `bot.py` on the VM repeats a critical alert on every host check
+  (5 min) until the owner presses *استلمت*. A dead VM cannot repeat, so then
+  there is only the first alert.
+- **`/status`**: services, disk, memory and last backup, as of the last host
+  check.
+
+The token is stored on the VM (`/etc/quickdelivery-monitor/bot`, root, mode
+600) and in the healthchecks.io webhooks, nowhere else. Whoever has it can
+write to the owner as the bot and read what is sent to it, but cannot reach
+the server. If it leaks: `/revoke` in @BotFather, `install.sh --set-bot`, and
+replace it in both webhooks.
+
+Setup, once:
+
+1. In Telegram, `/newbot` at @BotFather. Keep the token in the password manager.
+2. On the VM: `sudo ~/quickdelivery-monitor/install.sh --set-bot`. Paste the
+   token, then send the code it shows to the bot. This pairs the bot with
+   that account. The code works once, for 10 minutes, and is void after 5
+   wrong codes. Pressing Start alone registers nobody.
+3. The command then prints two webhooks. Add both in healthchecks.io
+   (*Integrations → Webhook*) with the token in the URL. On each check's page
+   switch on only the right one: *Critical* for `qd-critical`, *Normal* for
+   `qd-warning` and `qd-backup`.
+4. `sudo ~/quickdelivery-monitor/install.sh` starts the bot. Send it `/status`.
+
+The bot does not answer: `systemctl status quickdelivery-monitor-bot.service`
+and `journalctl -u quickdelivery-monitor-bot.service`. `HTTP 401` there means
+the token was revoked, `HTTP 409` that something else reads the same bot.
 
 ## Install on the VM
 
@@ -110,6 +143,7 @@ sudo ~/quickdelivery-backup/install.sh --set-ping    # paste the backup ping URL
 sudo ~/quickdelivery-backup/install.sh              # installs/updates and runs one backup now
 sudo ~/quickdelivery-monitor/install.sh --set-ping          # paste the critical ping URL
 sudo ~/quickdelivery-monitor/install.sh --set-ping-warning  # paste the warning ping URL
+sudo ~/quickdelivery-monitor/install.sh --set-bot           # the Telegram bot, see above
 sudo ~/quickdelivery-monitor/install.sh             # installs/updates, enables the timer, runs one check
 ```
 

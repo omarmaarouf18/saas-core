@@ -14,6 +14,10 @@
 #   sudo ./install.sh --set-ping-warning
 #                                 the same for the WARNING check. Without it
 #                                 the warnings go to the first check too
+#   sudo ./install.sh --set-bot   paste the token of the owner's Telegram bot
+#                                 (not echoed) and pair it with the owner's
+#                                 account, then print the healthchecks.io
+#                                 webhook settings and exit
 #
 # Idempotent: re-running it updates the script and the units and keeps the
 # ping file, the restart-count state and the local state.
@@ -23,6 +27,7 @@
 #   /etc/quickdelivery-monitor/                              0700
 #   /etc/quickdelivery-monitor/ping                          0600, optional (dead-man ping URL)
 #   /etc/quickdelivery-monitor/ping-warning                  0600, optional (same, for warnings)
+#   /etc/quickdelivery-monitor/bot                           0600, optional (bot token, owner id)
 #   /etc/quickdelivery-monitor/hostcheck.env                 optional overrides
 #   /var/lib/quickdelivery-monitor/                          0700 (restart-count state)
 #   /etc/systemd/system/quickdelivery-monitor.{service,timer} 0644
@@ -34,6 +39,7 @@ LIB=/usr/local/lib/quickdelivery-monitor
 CONF=/etc/quickdelivery-monitor
 STATE=/var/lib/quickdelivery-monitor
 PING_FILE="$CONF/ping"
+BOT_FILE="$CONF/bot"
 UNIT_DIR=/etc/systemd/system
 
 say() { printf '== %s\n' "$*"; }
@@ -67,10 +73,31 @@ if [ "${1:-}" = "--set-ping" ] || [ "${1:-}" = "--set-ping-warning" ]; then
 	say "ping URL written to $PING_FILE (mode 600). Now run: sudo $0"
 	exit 0
 fi
-[ $# -eq 0 ] || die "usage: $0 [--set-ping | --set-ping-warning]"
+if [ "${1:-}" = "--set-bot" ]; then
+	command -v python3 >/dev/null || die "python3 not found"
+	[ -f "$SRC/bot.py" ] || die "missing $SRC/bot.py"
+	# Telegram gives the messages to one reader only.
+	systemctl stop quickdelivery-monitor-bot.service 2>/dev/null || true
+	printf 'Paste the bot token from @BotFather, then Enter.\nInput is not shown.\n> '
+	IFS= read -r -s token
+	printf '\n'
+	token="$(printf '%s' "$token" | tr -d '\r\n\t ')"
+	owner="$(printf '%s\n' "$token" | python3 -I "$SRC/bot.py" --pair)" || die "bot not set up"
+	printf '%s\n%s\n' "$token" "$owner" >"$BOT_FILE.new"
+	unset token
+	chown root:root "$BOT_FILE.new"
+	chmod 600 "$BOT_FILE.new"
+	mv "$BOT_FILE.new" "$BOT_FILE"
+	say "paired; token written to $BOT_FILE (mode 600)"
+	say "in healthchecks.io > Integrations add these two webhooks, with your token in place of <TOKEN>"
+	python3 -I "$SRC/bot.py" --webhooks "$owner"
+	say "now run: sudo $0"
+	exit 0
+fi
+[ $# -eq 0 ] || die "usage: $0 [--set-ping | --set-ping-warning | --set-bot]"
 
 say "1/5 checks"
-for f in hostcheck.sh quickdelivery-monitor.service quickdelivery-monitor.timer; do
+for f in hostcheck.sh bot.py quickdelivery-monitor.service quickdelivery-monitor.timer quickdelivery-monitor-bot.service; do
 	[ -f "$SRC/$f" ] || die "missing $SRC/$f: copy the whole infrastructure/deploy/monitor directory"
 done
 command -v docker >/dev/null || die "docker not found"
@@ -82,6 +109,7 @@ systemd-analyze calendar '*-*-* *:0/5' >/dev/null 2>&1 ||
 say "2/5 files under $LIB"
 install -d -m 0755 -o root -g root "$LIB"
 install -m 0755 -o root -g root "$SRC/hostcheck.sh" "$LIB/hostcheck.sh"
+install -m 0755 -o root -g root "$SRC/bot.py" "$LIB/bot.py"
 
 say "3/5 directories"
 install -d -m 0700 -o root -g root "$STATE"
@@ -91,6 +119,7 @@ install -d -m 0700 -o root -g root "$STATE"
 say "4/5 systemd units"
 install -m 0644 -o root -g root "$SRC/quickdelivery-monitor.service" "$UNIT_DIR/quickdelivery-monitor.service"
 install -m 0644 -o root -g root "$SRC/quickdelivery-monitor.timer" "$UNIT_DIR/quickdelivery-monitor.timer"
+install -m 0644 -o root -g root "$SRC/quickdelivery-monitor-bot.service" "$UNIT_DIR/quickdelivery-monitor-bot.service"
 systemctl daemon-reload
 systemctl enable --now quickdelivery-monitor.timer
 systemctl list-timers --no-pager quickdelivery-monitor.timer
@@ -105,4 +134,15 @@ else
 	systemctl --no-pager status quickdelivery-monitor.service || true
 	journalctl --no-pager -u quickdelivery-monitor.service -n 30 || true
 	die "first health check FAILED to start: see the log above and docs/runbooks/MONITORING.md"
+fi
+
+if [ -f "$BOT_FILE" ]; then
+	systemctl enable quickdelivery-monitor-bot.service
+	systemctl restart quickdelivery-monitor-bot.service
+	sleep 3
+	systemctl is-active --quiet quickdelivery-monitor-bot.service ||
+		die "the Telegram bot did not start: journalctl -u quickdelivery-monitor-bot.service"
+	say "Telegram bot running: send it /status"
+else
+	say "no Telegram bot yet: sudo $0 --set-bot"
 fi

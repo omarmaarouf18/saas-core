@@ -87,7 +87,7 @@ printf '%s\n' "http://127.0.0.1:$PPORT/$PING_SECRET" >"$WORK/ping"
 chmod 600 "$WORK/ping"
 echo "fake ping endpoint on 127.0.0.1:$PPORT (path kept in $WORK/ping, never echoed here)"
 
-export COMPOSE_PROJECT="$PROJ" STATE_DIR="$WORK/state" BACKUP_STATE_DIR="$WORK/backupstate" \
+export COMPOSE_PROJECT="$PROJ" STATUS_DIR="$WORK/status" STATE_DIR="$WORK/state" BACKUP_STATE_DIR="$WORK/backupstate" \
 	UPDATER_STATE_DIR="$WORK/updaterstate" \
 	PING_FILE="$WORK/ping" WARN_PING_FILE="$WORK/ping-warning" DISK_MAX_PCT=101 DISK_CRIT_PCT=101 MEM_MIN_MB=80 \
 	RECHECK_DELAY=0 CERT_HOSTS="" AUTH_CONTAINER="$HC_L" GATEWAY_CONTAINER="$HC_L"
@@ -275,6 +275,11 @@ expect_pings "disk / usage" ok
 docker stop -t 0 "$HC_A" >/dev/null
 MEM_MIN_MB=100000 run_hc 10-both
 expect_pings "$HC_A is exited" "MemAvailable"
+# the bot's status file carries the same findings and is world-readable
+grep -qxF "crit=container $HC_A is exited" "$WORK/status/status" || fail "status file lacks the critical finding"
+grep -q '^warn=MemAvailable' "$WORK/status/status" || fail "status file lacks the warning"
+grep -q "^container=$HC_A exited " "$WORK/status/status" || fail "status file lacks the container"
+[ "$(stat -c '%a' "$WORK/status/status")" = 644 ] || fail "status file is not readable for the bot"
 grep -qE 'FAIL: CRITICAL: .*; WARNING: MemAvailable' "$WORK/log-10-both" || fail "log line does not show both levels"
 pass "each level pings its own URL"
 
