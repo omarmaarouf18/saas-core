@@ -14,17 +14,18 @@ import (
 )
 
 // AdminOverviewResponse is the aggregated JSON response for GET /admin/overview.
+// A number that the reviewer has no permission for is left out.
 type AdminOverviewResponse struct {
-	PendingKYBKYE               any            `json:"pending_kyb_kye"`
-	PendingPaymentSubscriptions int64          `json:"pending_payment_subscriptions"`
-	OpenTickets                 any            `json:"open_tickets"`
-	AssignedTickets             any            `json:"assigned_tickets"`
-	GPSDisputes                 int64          `json:"gps_disputes"`
-	StuckCODJobs                int64          `json:"stuck_cod_jobs"`
-	JobsToday                   map[string]int `json:"jobs_today"`
-	NewAccountsToday            any            `json:"new_accounts_today"`
-	NewAccounts7d               any            `json:"new_accounts_7d"`
-	SuspendedAccounts           any            `json:"suspended_accounts"`
+	PendingKYBKYE               any            `json:"pending_kyb_kye,omitempty"`
+	PendingPaymentSubscriptions *int64         `json:"pending_payment_subscriptions,omitempty"`
+	OpenTickets                 any            `json:"open_tickets,omitempty"`
+	AssignedTickets             any            `json:"assigned_tickets,omitempty"`
+	GPSDisputes                 *int64         `json:"gps_disputes,omitempty"`
+	StuckCODJobs                *int64         `json:"stuck_cod_jobs,omitempty"`
+	JobsToday                   map[string]int `json:"jobs_today,omitzero"`
+	NewAccountsToday            any            `json:"new_accounts_today,omitempty"`
+	NewAccounts7d               any            `json:"new_accounts_7d,omitempty"`
+	SuspendedAccounts           any            `json:"suspended_accounts,omitempty"`
 }
 
 // AdminOverview handles GET /admin/overview & GET /users/admin/overview.
@@ -36,7 +37,7 @@ func (u *UserService) AdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.SignedIn)
 	if !ok {
 		return
 	}
@@ -157,16 +158,24 @@ func (u *UserService) AdminOverview(w http.ResponseWriter, r *http.Request) {
 
 	handlerutil.ShipSecurityEvent(ctx, "ADMIN_OVERVIEW_VIEWED", "user-service", reviewer.ID, "", "viewed admin overview statistics", handlerutil.GetClientIP(r))
 
-	writeJSON(w, http.StatusOK, AdminOverviewResponse{
-		PendingKYBKYE:               pendingKYC,
-		PendingPaymentSubscriptions: pendingSubs,
-		OpenTickets:                 openTickets,
-		AssignedTickets:             assignedTickets,
-		GPSDisputes:                 gpsDisputes,
-		StuckCODJobs:                stuckCODJobs,
-		JobsToday:                   jobsToday,
-		NewAccountsToday:            newAccountsToday,
-		NewAccounts7d:               newAccounts7d,
-		SuspendedAccounts:           suspendedAccounts,
-	})
+	var overview AdminOverviewResponse
+	if reviewer.Can(reviewerauth.AccountsView) || reviewer.Can(reviewerauth.DocumentsView) {
+		overview.PendingKYBKYE = pendingKYC
+	}
+	if reviewer.Can(reviewerauth.AccountsView) {
+		overview.NewAccountsToday, overview.NewAccounts7d, overview.SuspendedAccounts = newAccountsToday, newAccounts7d, suspendedAccounts
+	}
+	if reviewer.Can(reviewerauth.SubscriptionsView) {
+		overview.PendingPaymentSubscriptions = &pendingSubs
+	}
+	if reviewer.Can(reviewerauth.TicketsView) {
+		overview.OpenTickets, overview.AssignedTickets = openTickets, assignedTickets
+	}
+	if reviewer.Can(reviewerauth.DisputesView) {
+		overview.GPSDisputes, overview.StuckCODJobs = &gpsDisputes, &stuckCODJobs
+	}
+	if reviewer.Can(reviewerauth.JobsView) {
+		overview.JobsToday = jobsToday
+	}
+	writeJSON(w, http.StatusOK, overview)
 }

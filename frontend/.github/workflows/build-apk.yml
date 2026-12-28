@@ -130,7 +130,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
-          # Google sign-in in the customer app; off while empty (docs/SOCIAL_SIGN_IN.md).
+          # Google sign-in; off while empty (docs/SOCIAL_SIGN_IN.md).
           GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
         run: |
           set -euo pipefail

@@ -32,6 +32,33 @@ jobs:
           clean: false
           fetch-depth: 2
 
+      # A job that GitHub delayed can start after the same or a newer release was
+      # deployed without GitHub (docs/runbooks/GITHUB-DOWN.md in saas-core). Wait
+      # for such a deploy to finish, and never replace it with an older commit.
+      # Only the automatic sync commits are checked: a revert is deliberate.
+      - name: Refuse to Replace a Newer Release
+        run: |
+          STATE=/home/deploybot/.continuity
+          if [ "${CONTINUITY_DEPLOY:-0}" = "1" ]; then exit 0; fi
+          if [ -e /home/deploybot/.continuity-deploy.lock ]; then
+            flock -w 2700 /home/deploybot/.continuity-deploy.lock true || {
+              echo "::error::a deploy without GitHub is still running"
+              exit 1
+            }
+          fi
+          case "$(git log -1 --format=%s)" in
+            "deploy: sync full structure"*) ;;
+            *) exit 0 ;;
+          esac
+          LIVE=$(docker inspect --format '{{.Config.Image}}' saas-api-gateway 2>/dev/null | sed 's/.*://') || true
+          NEW=$(sed -n 's|.*/saas-core-api-gateway:\([0-9a-f]*\)$|\1|p' docker-compose.yml)
+          if [ -n "$NEW" ] && [ "$NEW" != "$LIVE" ] && [ "$LIVE" = "$(cat "$STATE/sha" 2>/dev/null)" ] &&
+            grep -qx "$NEW" "$STATE/ancestors"; then
+            cp "$STATE/tree/docker-compose.yml" "$STATE/tree/Caddyfile" .
+            echo "::error::$NEW is older than the running $LIVE; nothing was changed. The next release deploys normally."
+            exit 1
+          fi
+
       - name: Unify Production Environment File (Symlink)
         run: |
           # ADR-0015 / ADR-0012: /home/deploybot/.env is the SOLE canonical

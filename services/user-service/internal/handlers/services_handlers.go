@@ -876,6 +876,16 @@ func (u *UserService) GetServicePhoto(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	u.writeServicePhoto(w, r, key)
+}
+
+// writeServicePhoto sends the photo at a storage key. The caller has checked
+// who asks.
+func (u *UserService) writeServicePhoto(w http.ResponseWriter, r *http.Request, key string) {
+	if u.storage == nil {
+		writePhotoStorageUnavailable(w, r, nil)
+		return
+	}
 	if key == "" || isLocalPath(key) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "service photo not found"})
 		return

@@ -31,6 +31,9 @@ func (c *Chat) reviewerVerifier() reviewerauth.Verifier {
 
 // verifyReviewerToken validates a reviewer token with auth-service (ADR-0021/ADR-0023).
 //
+// The reviewer must be able to answer tickets: they are in the chat as the
+// ticket's staff side.
+//
 // Its callers try it on every token a chat user presents. Reviewer tokens are
 // opaque, so a JWT is refused here without asking: auth-service would count it
 // as a failed reviewer login from this service's address, and three of those
@@ -39,7 +42,14 @@ func (c *Chat) verifyReviewerToken(ctx context.Context, reviewerToken string) (*
 	if strings.Count(reviewerToken, ".") == 2 {
 		return nil, fmt.Errorf("%w: a user JWT is not a reviewer token", reviewerauth.ErrUnauthorized)
 	}
-	return c.reviewerVerifier().VerifyToken(ctx, reviewerToken)
+	reviewer, err := c.reviewerVerifier().VerifyToken(ctx, reviewerToken)
+	if err != nil {
+		return nil, err
+	}
+	if !reviewer.Can(reviewerauth.TicketsReply) {
+		return nil, fmt.Errorf("%w: this role does not answer tickets", reviewerauth.ErrUnauthorized)
+	}
+	return reviewer, nil
 }
 
 // authenticateReviewer validates that the inbound request contains valid X-Internal-Token
@@ -48,16 +58,16 @@ func (c *Chat) authenticateReviewer(r *http.Request) (*reviewerauth.Identity, er
 	return c.reviewerVerifier().Authenticate(r)
 }
 
-// requireReviewer authenticates the reviewer and checks that they hold
-// minimum or a higher level (ADR-0033). When it returns false it has already
-// answered the request.
-func (c *Chat) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*reviewerauth.Identity, bool) {
+// requireReviewer authenticates the reviewer and checks that they may do what
+// p covers (ADR-0033). When it returns false it has already answered the
+// request.
+func (c *Chat) requireReviewer(w http.ResponseWriter, r *http.Request, p reviewerauth.Permission) (*reviewerauth.Identity, bool) {
 	reviewer, err := c.authenticateReviewer(r)
 	if err != nil {
 		writeReviewerAuthError(w, r, err)
 		return nil, false
 	}
-	return reviewer, reviewerauth.Allow(w, r, "chat-service", *reviewer, minimum)
+	return reviewer, reviewerauth.Allow(w, r, "chat-service", *reviewer, p)
 }
 
 func writeReviewerAuthError(w http.ResponseWriter, r *http.Request, err error) {
@@ -90,7 +100,7 @@ func (c *Chat) AdminListTickets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := c.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := c.requireReviewer(w, r, reviewerauth.TicketsView)
 	if !ok {
 		return
 	}
@@ -193,7 +203,7 @@ func sanitizeNotifyError(notifyErr string) string {
 var upstreamStatusPattern = regexp.MustCompile(`HTTP status (\d{3})`)
 
 // AdminResolveTicket marks a ticket as resolved with mandatory notes (ADR-0023),
-// Support can resolve only a ticket assigned to them. It
+// Without TicketsManage only a ticket assigned to them can be resolved. It
 // persists a system resolution chat message to the ticket channel, and dispatches a customer notification.
 // POST /chat/admin/tickets/resolve & POST /admin/tickets/resolve
 func (c *Chat) AdminResolveTicket(w http.ResponseWriter, r *http.Request) {
@@ -202,7 +212,7 @@ func (c *Chat) AdminResolveTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := c.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := c.requireReviewer(w, r, reviewerauth.TicketsReply)
 	if !ok {
 		return
 	}
@@ -227,13 +237,13 @@ func (c *Chat) AdminResolveTicket(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	resolve := c.store.AdminResolveTicket
-	if !reviewer.Role.AtLeast(reviewerauth.RoleManager) {
+	if !reviewer.Can(reviewerauth.TicketsManage) {
 		resolve = c.store.AdminResolveOwnTicket
 	}
 	ticket, err := resolve(ctx, ticketID, note, reviewer.ID)
 	if err != nil {
 		if errors.Is(err, store.ErrTicketNotOwn) {
-			reviewerauth.Allow(w, r, "chat-service", *reviewer, reviewerauth.RoleManager)
+			reviewerauth.Allow(w, r, "chat-service", *reviewer, reviewerauth.TicketsManage)
 			return
 		}
 		if strings.Contains(err.Error(), "already resolved") || strings.Contains(err.Error(), "concurrently modified") {
@@ -362,7 +372,7 @@ func (c *Chat) AdminAcceptTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := c.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := c.requireReviewer(w, r, reviewerauth.TicketsReply)
 	if !ok {
 		return
 	}

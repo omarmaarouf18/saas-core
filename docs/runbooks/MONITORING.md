@@ -250,6 +250,7 @@ is one line, `host not healthy: <reasons joined with "; ">`), then:
 | `gateway answered N requests with 5xx …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '→ 5[0-9][0-9]'` shows the routes; then the log of the service behind them |
 | `certificate of <host> expires in less than 10 days` / `could not be read` | Caddy renews by itself well before that, so renewal is failing: `docker logs --since 24h saas-caddy 2>&1 \| grep -i -E 'renew\|obtain\|error'`. Usual causes: DNS no longer points to the VM, or port 80/443 is closed |
 | `backup FAILED marker present: …` | The last backup run failed: see *When a backup fails* in BACKUP-RESTORE.md; the marker disappears on the next success |
+| `updater FAILED marker present: …` | A release that GitHub did not deploy also failed from GitLab: see *Automatic takeover* in [GITHUB-DOWN.md](GITHUB-DOWN.md) |
 
 The threshold names and defaults (`DISK_MAX_PCT`, `MEM_MIN_MB`, `OTP_FAIL_MIN`, `HTTP_5XX_MIN`, …) are
 documented at the top of

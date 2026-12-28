@@ -5339,8 +5339,8 @@
   "@socialEmailMissing": {
     "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
   },
-  "socialCustomersOnly": "This account signs in with its email and password.",
-  "@socialCustomersOnly": {
+  "socialNoAccount": "No staff account uses this email. Ask your company to add you.",
+  "@socialNoAccount": {
     "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
   },
   "socialTicketInvalid": "That took too long. Go back and sign in again.",
@@ -5357,6 +5357,10 @@
   },
   "socialSignupBody": "Enter your name and phone so the courier can reach you.",
   "@socialSignupBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupBodyConsole": "Enter your name and phone to finish your business account.",
+  "@socialSignupBodyConsole": {
     "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
   },
   "socialSignupPrivateEmail": "Your email stays hidden. Apple forwards our messages to you.",

@@ -314,16 +314,16 @@ func (u *UserService) authenticateReviewer(r *http.Request) (*reviewerauth.Ident
 	}.Authenticate(r)
 }
 
-// requireReviewer authenticates the reviewer and checks that they hold
-// minimum or a higher level (ADR-0033). When it returns false it has already
-// answered the request.
-func (u *UserService) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*reviewerauth.Identity, bool) {
+// requireReviewer authenticates the reviewer and checks that they may do what
+// p covers (ADR-0033). When it returns false it has already answered the
+// request.
+func (u *UserService) requireReviewer(w http.ResponseWriter, r *http.Request, p reviewerauth.Permission) (*reviewerauth.Identity, bool) {
 	reviewer, err := u.authenticateReviewer(r)
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
 		return nil, false
 	}
-	return reviewer, reviewerauth.Allow(w, r, "user-service", *reviewer, minimum)
+	return reviewer, reviewerauth.Allow(w, r, "user-service", *reviewer, p)
 }
 
 // AdminGetReconciliationQueue returns all jobs in status escrow_reconciliation_required globally across all tenants.
@@ -334,7 +334,7 @@ func (u *UserService) AdminGetReconciliationQueue(w http.ResponseWriter, r *http
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.DisputesView)
 	if !ok {
 		return
 	}
@@ -430,7 +430,7 @@ func (u *UserService) AdminResolveReconciliation(w http.ResponseWriter, r *http.
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.DisputesDecide)
 	if !ok {
 		return
 	}

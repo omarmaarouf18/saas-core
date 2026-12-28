@@ -24,7 +24,7 @@ func (u *UserService) AdminListPayouts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.MoneyView)
 	if !ok {
 		return
 	}
@@ -75,7 +75,7 @@ func (u *UserService) AdminRejectPayoutRequest(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.PayoutsDecide)
 	if !ok {
 		return
 	}
@@ -128,7 +128,7 @@ func (u *UserService) AdminRevealPayoutAccount(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleAdmin)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.PayoutsReveal)
 	if !ok {
 		return
 	}

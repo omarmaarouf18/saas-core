@@ -42,6 +42,7 @@ Worklogs are indexed as a single row for `docs/worklog/`.
 | [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md) | Deploying production without GitHub: GitLab copy and pipeline, direct SSH deploy, encrypted snapshot | Current | 2026-12-25 | 5 | |
 | [runbooks/MONITORING.md](runbooks/MONITORING.md) | Production monitoring, host health snitch, disk space alert, and notification runbook | Current | 2026-10-19 | 4 | |
 | [runbooks/OPS-HARDEN-cutover.md](runbooks/OPS-HARDEN-cutover.md) | Production cutover runbook for OPS-HARDEN compose changes | Current | 2026-10-16 | 1 | |
+| [runbooks/SOCIAL-SIGN-IN.md](runbooks/SOCIAL-SIGN-IN.md) | Sign in with Google and Apple (OAuth): flow, scopes and data, configured clients, troubleshooting, turning Apple on, adding a provider | Current | 2026-12-26 | 3 | |
 | [security/VULN-TRIAGE-2026-10.md](security/VULN-TRIAGE-2026-10.md) | Vulnerability triage report for dependencies and static analysis | Historical | 2026-10-21 | 1 | |
 | [worklog/](worklog/README.md) | Agent task worklogs recording execution and verification | Historical | 2026-10-15 | n/a | |
 | [adr/README.md](adr/README.md) | ADR index and status | Reference | 2026-11-23 | 3 | |

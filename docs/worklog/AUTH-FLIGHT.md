@@ -25,6 +25,7 @@
 
 ## Changes per commit (message only — NO SHAs)
 1. `feat(AUTH-FLIGHT): sign-in journey with the pigeon`
+2. `merge: bring logic-exploitation into AUTH-FLIGHT` (one conflict in `social_signup_page.dart`; the owner approved it)
 
 ## Verification
 - `SCOPE_BASE=origin/logic-exploitation make check` — PASS before the commit

@@ -18,6 +18,7 @@ func TestRole_AtLeast(t *testing.T) {
 		{"", true, false, false},
 		{"Admin", true, false, false},
 		{"owner", true, false, false},
+		{RoleCustom, false, false, false},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.role), func(t *testing.T) {
@@ -43,7 +44,7 @@ func TestParseRole(t *testing.T) {
 			t.Errorf("ParseRole(%q) = %q, %v", ok, r, err)
 		}
 	}
-	for _, bad := range []string{"", "Admin", "root"} {
+	for _, bad := range []string{"", "Admin", "root", "custom"} {
 		if _, err := ParseRole(bad); err == nil {
 			t.Errorf("ParseRole(%q) accepted", bad)
 		}
@@ -54,19 +55,19 @@ func TestAllow(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/admin/things", nil)
 
 	rec := httptest.NewRecorder()
-	if !Allow(rec, r, "svc", Identity{ID: "m", Role: RoleManager}, RoleManager) || rec.Body.Len() != 0 {
+	if !Allow(rec, r, "svc", Identity{ID: "m", Role: RoleManager}, DisputesDecide) || rec.Body.Len() != 0 {
 		t.Errorf("a manager was refused a manager action: %d %s", rec.Code, rec.Body)
 	}
 
 	rec = httptest.NewRecorder()
-	if Allow(rec, r, "svc", Identity{ID: "s"}, RoleManager) {
+	if Allow(rec, r, "svc", Identity{ID: "s"}, DisputesDecide) {
 		t.Fatal("a reviewer without a level passed a manager action")
 	}
 	var body map[string]string
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Code != http.StatusForbidden || body["code"] != ErrCodeInsufficientRole || body["required_role"] != "manager" {
+	if rec.Code != http.StatusForbidden || body["code"] != ErrCodeInsufficientRole || body["required_role"] != "manager" || body["required_permission"] != "disputes.decide" {
 		t.Errorf("got %d %v", rec.Code, body)
 	}
 }
@@ -76,6 +77,7 @@ func TestAuthenticate_Role(t *testing.T) {
 		`{"id":"r","role":"admin"}`:   RoleAdmin,
 		`{"id":"r","role":"manager"}`: RoleManager,
 		`{"id":"r","role":"support"}`: RoleSupport,
+		`{"id":"r","role":"custom"}`:  RoleCustom,
 		`{"id":"r"}`:                  RoleSupport,
 		`{"id":"r","role":"root"}`:    RoleSupport,
 	} {

@@ -89,7 +89,7 @@ func (u *UserService) AdminListServices(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.ServicesView)
 	if !ok {
 		return
 	}
@@ -141,7 +141,7 @@ func (u *UserService) AdminHideService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.ServicesModerate)
 	if !ok {
 		return
 	}
@@ -212,7 +212,7 @@ func (u *UserService) AdminUnhideService(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.ServicesModerate)
 	if !ok {
 		return
 	}
@@ -281,7 +281,7 @@ func (u *UserService) AdminRemoveServicePhoto(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.ServicesModerate)
 	if !ok {
 		return
 	}
