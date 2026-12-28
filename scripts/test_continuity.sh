@@ -187,10 +187,14 @@ docker() { echo "ghcr.io/o/saas-core-api-gateway:\$(cat "$tmp/live")"; }
 run_step() { [ "\$1" != "Refuse to Replace a Newer Release" ] || (eval "\$4"); }
 source "$tmp/guard-steps.sh"
 EOF
-guard() { # guard <commit subject> <sha in the job's docker-compose.yml>
+guard() { # guard <commit subject> <sha in the job's docker-compose.yml> [sha before the commit]
 	job="$(mktemp -d "${tmp:?}/job.XXXX")"
 	git init -q "$job"
+	echo "    image: ghcr.io/o/saas-core-api-gateway:${3:-before}" >"$job/docker-compose.yml"
+	git -C "$job" add -A
+	git -C "$job" commit -q -m "before"
 	echo "    image: ghcr.io/o/saas-core-api-gateway:$2" >"$job/docker-compose.yml"
+	echo "$1" >"$job/other"
 	git -C "$job" add -A
 	git -C "$job" commit -q -m "$1"
 	(cd "$job" && bash -e "$tmp/guard.sh") >"$tmp/out" 2>&1
@@ -205,6 +209,8 @@ echo running >"$tmp/ghome/.continuity/tree/docker-compose.yml"
 sync="deploy: sync full structure and update image tags to commit"
 ! guard "$sync $a" "$a" && grep -q 'is older than the running' "$tmp/out" && [ "$(cat "$job/docker-compose.yml")" = running ]
 check "deploy.yml refuses a delayed older release" $?
+! guard "docs: edit" "$a" "$a" && grep -q 'is older than the running' "$tmp/out"
+check "deploy.yml refuses an unrelated commit that keeps older tags" $?
 guard "$sync $c" "$c"
 check "deploy.yml deploys a newer release" $?
 guard "revert: rollback" "$a"

@@ -1111,9 +1111,15 @@
   "@authLoginTitle": {
     "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
   },
-  "authLoginSubtitle": "Sign in to order and follow your orders",
-  "@authLoginSubtitle": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
+  "authWelcomeName": "Hello, {name}",
+  "@authWelcomeName": {
+    "description": "Said once, right after signing in, before the home screen opens.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Mona"
+      }
+    }
   },
   "authEmailLabel": "Email",
   "@authEmailLabel": {

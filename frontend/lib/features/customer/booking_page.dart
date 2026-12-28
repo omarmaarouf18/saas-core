@@ -52,11 +52,14 @@ class CustomerBookingPage extends StatefulWidget {
   final TripQuoteService? quoteService;
   final Duration quoteDebounce;
 
+  /// [from] is the card that was tapped, when the page grows out of it.
   static Future<void> open(BuildContext context,
           {required MarketplaceService service,
           required PickedPlace pickup,
-          BookingDraft? draft}) =>
-      Navigator.of(context).push<void>(MaterialPageRoute(
+          BookingDraft? draft,
+          Rect? from}) =>
+      Navigator.of(context).push<void>(QdExpandRoute(
+        from: from,
         builder: (_) =>
             CustomerBookingPage(service: service, pickup: pickup, draft: draft),
       ));

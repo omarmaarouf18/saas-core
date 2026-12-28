@@ -34,6 +34,9 @@ class QdTextField extends StatefulWidget {
     this.maxLines = 1,
     this.suffixText,
     this.maxRunes,
+    this.onInk = false,
+    this.done = false,
+    this.boxKey,
   });
 
   final String label;
@@ -59,6 +62,15 @@ class QdTextField extends StatefulWidget {
   /// Character limit with a live counter; null = none.
   final int? maxRunes;
 
+  /// White box on the Ink sign-in pages (AUTH-FLIGHT), whatever the theme.
+  final bool onInk;
+
+  /// With [onInk]: a Sun edge once the field is filled in.
+  final bool done;
+
+  /// Key of the input box, without the label and the lines below it.
+  final Key? boxKey;
+
   @override
   State<QdTextField> createState() => _QdTextFieldState();
 }
@@ -72,6 +84,8 @@ class _QdTextFieldState extends State<QdTextField> {
   @override
   Widget build(BuildContext context) {
     final c = QdColors.of(context);
+    // Inside the box.
+    final ic = widget.onInk ? QdColors.light : c;
     final l10n = context.l10n;
     final ambient = Directionality.of(context);
     final fieldDirection = widget.ltr ? TextDirection.ltr : ambient;
@@ -96,7 +110,7 @@ class _QdTextFieldState extends State<QdTextField> {
               _hidden
                   ? Icons.visibility_outlined
                   : Icons.visibility_off_outlined,
-              color: c.textSecondary,
+              color: ic.textSecondary,
               size: QdSize.icon,
             ),
           )
@@ -120,6 +134,7 @@ class _QdTextFieldState extends State<QdTextField> {
         Semantics(
           label: widget.label,
           child: TextField(
+            key: widget.boxKey,
             controller: widget.controller,
             focusNode: widget.focusNode,
             enabled: widget.enabled,
@@ -144,17 +159,17 @@ class _QdTextFieldState extends State<QdTextField> {
             maxLines: widget.obscure ? 1 : widget.maxLines,
             textDirection: fieldDirection,
             textAlign: align,
-            cursorColor: c.textPrimary,
-            style: QdText.body.copyWith(fontSize: 15, color: c.textPrimary),
+            cursorColor: ic.textPrimary,
+            style: QdText.body.copyWith(fontSize: 15, color: ic.textPrimary),
             decoration: InputDecoration(
               hintText: widget.hint,
               hintTextDirection: fieldDirection,
               hintStyle: QdText.body.copyWith(
                 fontSize: 15,
-                color: c.textSecondary,
+                color: ic.textSecondary,
               ),
               filled: true,
-              fillColor: widget.enabled ? c.surface : c.fillSubtle,
+              fillColor: widget.enabled ? ic.surface : ic.fillSubtle,
               isDense: true,
               constraints: const BoxConstraints(minHeight: QdSize.fieldHeight),
               contentPadding: const EdgeInsetsDirectional.symmetric(
@@ -166,9 +181,19 @@ class _QdTextFieldState extends State<QdTextField> {
               suffixStyle:
                   QdText.body.copyWith(fontSize: 15, color: c.textSecondary),
               border: border(c.borderInput),
-              enabledBorder: border(hasError ? c.danger : c.borderInput),
+              enabledBorder: hasError
+                  ? border(c.danger, widget.onInk ? 2 : 1)
+                  : widget.onInk
+                      ? border(widget.done ? c.sun : ic.surface, 2)
+                      : border(c.borderInput),
               disabledBorder: border(c.border),
-              focusedBorder: border(hasError ? c.danger : c.textPrimary, 2),
+              focusedBorder: border(
+                  hasError
+                      ? c.danger
+                      : widget.onInk
+                          ? c.gold
+                          : c.textPrimary,
+                  widget.onInk ? 3 : 2),
             ),
           ),
         ),

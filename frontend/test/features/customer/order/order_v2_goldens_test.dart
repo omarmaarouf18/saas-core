@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/job.dart';
 
+import '../../../helpers/still_motion.dart';
 import '../customer_harness.dart';
 import 'order_harness.dart';
 import 'order_v2_fixtures.dart';
@@ -35,6 +36,7 @@ Job _job(Locale l, {String status = 'active', String? sub = 'picked_up'}) =>
     );
 
 void main() {
+  useStillMotion();
   setUpAll(loadPlexFont);
 
   final cases = <String, (Job Function(Locale), bool)>{

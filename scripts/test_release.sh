@@ -10,6 +10,10 @@ ROOT="$(git rev-parse --show-toplevel)"
 SCRIPT="${RELEASE_SCRIPT:-$ROOT/scripts/release.sh}"
 fails=0
 
+# `RELEASE_GITLAB=1 make release` runs this file through the pre-push gate, so the
+# options of the real release must not reach the cases below.
+unset RELEASE_GITLAB RELEASE_CONFIRM RELEASE_DRY_RUN RELEASE_WAIT RELEASE_POLL_INTERVAL RELEASE_POLL_LIMIT
+
 check() { # check <name> <condition result 0|1> <detail>
 	if [ "$2" -eq 0 ]; then
 		printf 'ok   %s\n' "$1"

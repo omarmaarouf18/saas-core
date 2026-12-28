@@ -129,28 +129,31 @@ class _OrderProposalViewState extends State<OrderProposalView> {
     };
 
     final Widget? footer = switch (party) {
-      ProposalParty.courier => Row(
-          children: [
-            Expanded(
-              child: QdButton.secondary(
-                key: const Key('ord_decline'),
-                label: l10n.ordDecline,
-                fullWidth: true,
-                onPressed: _busy ? null : () => _respond('decline'),
+      // Decline takes the width its label needs (up to half the row), so it
+      // is never cut on a small screen; Accept fills the rest.
+      ProposalParty.courier => LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: (box.maxWidth - 10) / 2),
+                child: QdButton.secondary(
+                  key: const Key('ord_decline'),
+                  label: l10n.ordDecline,
+                  onPressed: _busy ? null : () => _respond('decline'),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: QdButton(
-                key: const Key('ord_accept'),
-                label: l10n.ordAcceptPrice(formatMoney(l10n, proposed!)),
-                fullWidth: true,
-                loading: _busy,
-                onPressed: () => _respond('accept'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: QdButton(
+                  key: const Key('ord_accept'),
+                  label: l10n.ordAcceptPrice(formatMoney(l10n, proposed!)),
+                  fullWidth: true,
+                  loading: _busy,
+                  onPressed: () => _respond('accept'),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ProposalParty.none => QdButton(
           key: const Key('ord_send_offer'),

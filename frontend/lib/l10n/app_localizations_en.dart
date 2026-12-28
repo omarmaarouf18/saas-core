@@ -1007,7 +1007,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authLoginTitle => 'Welcome';
 
   @override
-  String get authLoginSubtitle => 'Sign in to order and follow your orders';
+  String authWelcomeName(String name) {
+    return 'Hello, $name';
+  }
 
   @override
   String get authEmailLabel => 'Email';

@@ -150,6 +150,24 @@ banner), `card = 16` (card, list group), `sheet = 24` (sheet top corners),
 
 Line height 1.4 for Arabic legibility (mockups use 1.35–1.6).
 
+### Motion (`QdMotion`, `frontend/lib/ui/motion.dart`)
+
+| Token | Duration | Use |
+|---|---|---|
+| `fast` | 120 ms | press feedback |
+| `short` | 220 ms | one element moves (nav indicator, card entrance) |
+| `medium` | 420 ms | a page moves (company card to booking, courier offer) |
+| `long` | 950 ms | a one-time moment (delivered) and one beat of a waiting pulse |
+
+- Motion never holds up a tap and never carries information alone.
+- Every motion is off when the phone removes animations (`QdMotion.off`); the
+  screen then shows the end state at once.
+- Waiting pulses use `QdBeat`: it rests between beats without drawing frames and
+  stops with its page. Do not call `AnimationController.repeat()` for them.
+- The brand mark may move or fade, never turn or flip. One exception: in the
+  sign-in journey (`frontend/lib/features/auth/flight/`) the pigeon turns while
+  it flies. It always rests at 55°.
+
 ## Components
 
 All under `frontend/lib/ui/components/`. Each has a widget test in
@@ -174,6 +192,7 @@ All under `frontend/lib/ui/components/`. Each has a widget test in
 | `QdCountdown` | mm:ss + shrinking bar or ring from an expiry, fires on expiry | C-Offer (ring), A-Negotiate (bar) |
 | `QdBottomSheet` | handle, title, content, one primary action | A-Track, O-Fleet; add-courier sheet (O-Team) |
 | `QdMoney` | EGP formatter, AR / EN | every price |
+| `QdCardListSkeleton` | placeholder cards while a list loads | company list |
 | `QdBrandMark` | Waddify 55° diving pigeon mark; full / onDark / mono variants | Splash, Login, debug gallery |
 
 ## Job status chips
