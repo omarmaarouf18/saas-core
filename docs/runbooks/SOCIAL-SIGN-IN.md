@@ -13,7 +13,8 @@ are only named, with the place they live in.
 
 | | Server | App | Tried on a phone |
 |---|---|---|---|
-| Google, Android | on in production | on since 3.0.0+85 | yes, by the owner |
+| Google, Android, customer app | on in production | on since 3.0.0+85 | yes, by the owner: account made, customer home opened |
+| Google, Android, Console and Employees | in code | in code, Google Cloud is ready | no |
 | Google, iPhone | on in production | off (shown only together with Apple) | no |
 | Apple, iPhone | off, `503 social_disabled` | off | no |
 
@@ -21,8 +22,25 @@ Apple is built and its Apple Developer setup is done, but it has never been
 enabled and no real Apple account has signed in. [Section 7](#7-turning-apple-on)
 has the steps.
 
-Customers only. Couriers, owners and staff sign in with email and password, and
-Apple is not offered on Android.
+On an iPhone both providers are in the customer app only, and Apple is not
+offered on Android.
+
+### Which account an app makes
+
+Each app makes its own kind of account (ADR-0030). One email address is one
+account with one role.
+
+| App (`X-App-Client`) | New Google or Apple user | Existing account of that app | Existing account of another app |
+|---|---|---|---|
+| Waddify (`customer`, or no header) | customer | signs in | "This account is for another app", names the right one |
+| Console (`console`) | owner, KYC pending | signs in | same |
+| Employees (`employees`) | refused, `403 social_no_account`: owners add their staff (ADR-0001) | signs in | same |
+
+The header is only what the app claims, so it can never give more than the
+ordinary sign-up does: a customer, or an owner who still has to be approved. The
+role is fixed in the first step and kept in the ticket. It never changes an
+existing account. Console staff and admins are not in `users` and cannot be made
+or signed in this way.
 
 ## 2. The flow
 
@@ -41,7 +59,7 @@ sequenceDiagram
         Auth-->>App: code_required + ticket (a code is mailed)
         App->>Auth: POST /auth/social/complete {ticket, otp}
         Auth-->>App: session token
-    else new customer
+    else new customer or owner
         Auth-->>App: signup_required + ticket
         App->>Auth: POST /auth/social/complete {ticket, username, phone}
         Auth-->>App: session token
@@ -78,7 +96,7 @@ What we keep, in `users` (MongoDB):
 | Field | Content |
 |---|---|
 | `email` | the address from the provider (for Hide My Email, Apple's relay address) |
-| `username`, `phone` | what the customer confirms or types; the provider's name is only a suggestion |
+| `username`, `phone` | what the user confirms or types; the provider's name is only a suggestion |
 | `social_identities[]` | `key` (`google:<sub>` or `apple:<sub>`, unique over all users), `provider`, `linked_at` |
 | `social_identities[].refresh_token` | Apple only, encrypted with `OTP_AES_KEY`. Its one use is revoking the link when the account is erased |
 
@@ -99,9 +117,15 @@ External, status Testing.
 |---|---|---|
 | Web, `Waddify server` | the audience of every token; server and app use this ID | `172254376657-mn2sr6hr3n6taagip4fg0mvi1bvui53s.apps.googleusercontent.com` |
 | iOS | `app.waddify` | `172254376657-ofm5604m2g32o3ia5th2a2i1fs4ng463.apps.googleusercontent.com` |
-| `Waddify Android (Play)` | Play's app-signing key | `D4:5B:CB:D1:10:65:88:6E:52:E0:C9:1F:FB:87:97:93:42:76:2F:9A` |
-| `Waddify Android (Play, first key)` | Play's previous key | `D2:47:80:D9:87:23:45:20:97:E6:27:AD:16:DE:2A:44:EF:41:52:8E` |
-| `Waddify Android (APK, upload key)` | the APKs of `build-apk.yml` | `0A:DB:B6:E8:F3:CD:F3:EA:50:D8:FF:C4:A1:12:D7:59:AF:AE:10:0C` |
+| `Waddify Android (Play)` | `app.waddify`, Play's app-signing key | `D4:5B:CB:D1:10:65:88:6E:52:E0:C9:1F:FB:87:97:93:42:76:2F:9A` |
+| `Waddify Android (Play, first key)` | same, Play's previous key | `D2:47:80:D9:87:23:45:20:97:E6:27:AD:16:DE:2A:44:EF:41:52:8E` |
+| `Waddify Android (APK, upload key)` | same, the APKs of `build-apk.yml` | `0A:DB:B6:E8:F3:CD:F3:EA:50:D8:FF:C4:A1:12:D7:59:AF:AE:10:0C` |
+| `Waddify Console Android (Play)` | `app.waddify.console`, Play's key | `5D:EA:74:7C:72:C4:69:DE:15:9B:BE:5C:96:03:AD:FD:18:2A:0E:A5` |
+| `Waddify Console Android (Play, first key)` | same, Play's previous key | `44:A4:4F:00:EC:94:91:B0:15:27:52:CA:40:59:6C:F4:AA:B4:28:2F` |
+| `Waddify Console Android (APK, upload key)` | same, `build-apk.yml` | the upload key above |
+| `Waddify Employees Android (Play)` | `app.waddify.employees`, Play's key | `7F:90:0A:43:34:D3:1E:0D:8E:13:E6:AB:41:E3:56:35:A5:A0:00:4D` |
+| `Waddify Employees Android (Play, first key)` | same, Play's previous key | `23:BC:6A:FC:D8:0D:09:A8:9F:64:E2:09:73:B4:8E:BA:43:2D:97:36` |
+| `Waddify Employees Android (APK, upload key)` | same, `build-apk.yml` | the upload key above |
 | Android, trial | `app.waddify.trial`, builds for the laptop server | in the console |
 
 An Android client only has to exist: its ID is used nowhere. The web client has a
@@ -142,12 +166,13 @@ The design decisions are in the worklog [SOCIAL-SIGN-IN](../worklog/SOCIAL-SIGN-
 
 | What you see | Cause |
 |---|---|
-| No button | The build has no client ID, it is not the customer app, or it is an iPhone build without `APPLE_SIGN_IN` |
+| No button | The build has no client ID, or it is an iPhone build of another app than the customer one or without `APPLE_SIGN_IN` |
 | The Google sheet closes as if cancelled | The key that signed this build has no Android client. `adb logcat` shows it. Compare `apksigner verify --print-certs <apk>` with the table above |
 | `503 social_disabled` | The provider's variables did not reach `auth-service` |
 | `401 social_token_invalid` | Wrong audience (the app and the server must use the same web client ID), a token older than 10 minutes or used twice, or a wrong clock. The service log has the reason |
 | `403 social_email_missing` | The provider gave no verified address |
-| `403 social_customers_only` | The address belongs to an owner, courier or staff account |
+| `403 social_no_account` | The Employees app, and no staff account has this address |
+| `400 unknown X-App-Client` | The header names no app |
 | `auth-service` stops at startup with `config: ..._SIGN_IN_...` | A malformed value, or only some of the four Apple ones |
 | `APPLE_REVOKE_FAILED` security event | An account was erased while Apple refused or could not be reached |
 

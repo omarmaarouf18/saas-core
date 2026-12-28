@@ -1,6 +1,6 @@
 # Sign in with Google and Apple
 
-Customer app only (issue #12). The flow, the data, the current IDs and what is
+Issue #12. On Android in all three apps, on iPhone in the customer app. The flow, the data, the current IDs and what is
 left are in [docs/runbooks/SOCIAL-SIGN-IN.md](../../docs/runbooks/SOCIAL-SIGN-IN.md)
 (repository `saas-core`), the server side in
 [docs/DEPLOYMENT.md, Step 9.5](../../docs/DEPLOYMENT.md). Turn the server on
@@ -21,10 +21,10 @@ secrets). While they are empty the buttons do not exist.
 On an iPhone Google shows only together with Apple (App Review 4.8). Android
 offers Google only.
 
-**Android.** Google recognises the app by package name and signing key, so
-every key that signs a build needs its own Android client in the Google Cloud
+**Android.** Google recognises the app by package name and signing key, so for each
+of the three apps every key that signs a build needs its own Android client in the Google Cloud
 project: the upload key (the APKs of `build-apk.yml`), Play's app-signing keys
-(Play Console → App signing, the current and the previous one), and the debug
+(Play Console → App signing, different for each app, the current and the previous one), and the debug
 key of a local build. The client ID itself is not used anywhere. If a key is missing, Google
 closes its sheet as if the user had cancelled; `adb logcat` shows why.
 
@@ -64,3 +64,6 @@ Widget tests replace the Google and Apple sheets, so try these by hand:
 5. An account made with Google: turn 2-step verification off, change the email,
    delete the account. Each asks for Google again.
 6. Close the Google or Apple sheet: nothing happens, no error.
+7. Console with a new Google account: an owner whose business waits for approval.
+8. Console with the Google account of a customer: "This account is for another app".
+9. Employees: a courier's address signs in, an unknown one is told to ask the company.

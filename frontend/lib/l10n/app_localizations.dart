@@ -7193,8 +7193,8 @@ abstract class AppLocalizations {
   /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
   ///
   /// In en, this message translates to:
-  /// **'This account signs in with its email and password.'**
-  String get socialCustomersOnly;
+  /// **'No staff account uses this email. Ask your company to add you.'**
+  String get socialNoAccount;
 
   /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
   ///
@@ -7219,6 +7219,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter your name and phone so the courier can reach you.'**
   String get socialSignupBody;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your name and phone to finish your business account.'**
+  String get socialSignupBodyConsole;
 
   /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
   ///

@@ -753,7 +753,7 @@ notification channel `qd_default`, which the app creates.
 How the sign-in works, the data it gets and what is set today:
 [runbooks/SOCIAL-SIGN-IN.md](runbooks/SOCIAL-SIGN-IN.md).
 
-`auth-service` lets customers sign in with Google and Apple once these are in
+`auth-service` lets users sign in with Google and Apple once these are in
 `/home/deploybot/.env`. Each provider is off, and its endpoint answers `503
 social_disabled`, while its variables are empty. A malformed value stops the
 service at startup, so the CD pre-flight catches it before the switch.

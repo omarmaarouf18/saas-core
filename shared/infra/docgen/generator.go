@@ -145,12 +145,12 @@ var KnownEndpoints = map[string]struct {
 	},
 	"POST /auth/social/login": {
 		Permissions: "Public (via Gateway), ID token of Google or Apple",
-		Function:    "Signs a customer in with Google or Apple, without password or 2FA code, and issues JWT. Otherwise answers with a ticket: `signup_required` for a new customer, `code_required` when an existing account needs a mailed code before it is linked. 503 `social_disabled` while not configured.",
+		Function:    "Signs in with Google or Apple, without password or 2FA code, and issues JWT. Otherwise answers with a ticket: `signup_required` for a new user, who becomes a customer or (`X-App-Client: console`) an owner, `code_required` when an existing account needs a mailed code before it is linked. 403 `social_no_account` for a stranger in the staff app. 503 `social_disabled` while not configured.",
 		Targets:     "Reads `users`, may add to `users.social_identities`. Writes the used token and the ticket to Redis (15 minutes). Downstream: Google/Apple public keys, Apple `/auth/token`.",
 	},
 	"POST /auth/social/complete": {
 		Permissions: "Public (via Gateway), ticket of `POST /auth/social/login`",
-		Function:    "Finishes a first sign-in with Google or Apple: a new customer sends a name and a phone number, an existing one the mailed code. Issues JWT.",
+		Function:    "Finishes a first sign-in with Google or Apple: a new user sends a name and a phone number, an existing one the mailed code. Issues JWT.",
 		Targets:     "Writes `users` collection. Reads and deletes the ticket in Redis.",
 	},
 	"POST /auth/employee/toggle": {
