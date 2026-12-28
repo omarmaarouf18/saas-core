@@ -62,12 +62,16 @@ void main() {
       expect(offered(TargetPlatform.linux), isEmpty);
     });
 
-    test('all apps on Android, only in builds with the IDs', () {
-      for (final client in [AppClient.console, AppClient.employees]) {
-        expect(offered(TargetPlatform.android, client: client),
-            [SocialProvider.google]);
-        expect(offered(TargetPlatform.iOS, client: client), isEmpty);
+    test('Console on Android only, never in Employees', () {
+      expect(offered(TargetPlatform.android, client: AppClient.console),
+          [SocialProvider.google]);
+      expect(offered(TargetPlatform.iOS, client: AppClient.console), isEmpty);
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        expect(offered(platform, client: AppClient.employees), isEmpty);
       }
+    });
+
+    test('only in builds with the IDs', () {
       expect(
           SocialSignIn.offered(
               client: AppClient.customer, platform: TargetPlatform.android),
