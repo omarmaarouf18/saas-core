@@ -65,8 +65,9 @@ The account and its terms belong to the owner. Nobody else can do steps 1 and 3.
    flutter_version: 3.44.9
    ```
    `init` needs `android/gradlew`, which is not in git: build the Android app once first.
-   It also edits the main `AndroidManifest.xml` (the INTERNET permission, which our plugins
-   already add) and the macOS entitlements. Neither edit was kept: we ship no macOS app.
+   It also adds the INTERNET permission to the main `AndroidManifest.xml`. Keep it: without
+   it `shorebird release android` refuses to build. Its edit of the macOS entitlements is not
+   needed, we ship no macOS app.
 3. Create the key for GitHub: Shorebird console → organization **Settings** →
    **Service accounts** → **Create service account**, name `GitHub Actions`, role
    **Developer** → **Create key** (it expires after a year unless you choose otherwise).
@@ -150,6 +151,11 @@ A build that stops with *native changes* or *asset changes* is right: that chang
 needs a store release. Do not work around it.
 
 ---
+
+**When a release build fails part way,** do not use *Re-run jobs* on `build-apk.yml`: it keeps
+the build number, and Shorebird refuses a version it already has. Start a new run with
+*Run workflow*. For `store-testing.yml`, *Re-run all jobs* makes a new number; *Re-run failed
+jobs* does not.
 
 ## 5. Going back
 
