@@ -23,7 +23,8 @@ class CustomerHomePage extends StatefulWidget {
   State<CustomerHomePage> createState() => _CustomerHomePageState();
 }
 
-class _CustomerHomePageState extends State<CustomerHomePage> {
+class _CustomerHomePageState extends State<CustomerHomePage>
+    with SingleTickerProviderStateMixin, QdEntrance {
   PickedPlace? _pickup;
   bool _locating = false;
   bool _navigating = false;
@@ -90,30 +91,39 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               label: l10n.custServicesSection,
               child: Column(
                 children: [
-                  _CategoryCard(
-                    key: const Key('cust_home_cat_delivery'),
-                    icon: categoryIcon('delivery'),
-                    primary: true,
-                    title: l10n.custCatDelivery,
-                    subtitle: l10n.custCatDeliverySub,
-                    onTap: () => _openMarket('delivery'),
-                  ),
+                  QdAppear(
+                      animation: entrance,
+                      order: 0,
+                      child: _CategoryCard(
+                        key: const Key('cust_home_cat_delivery'),
+                        icon: categoryIcon('delivery'),
+                        primary: true,
+                        title: l10n.custCatDelivery,
+                        subtitle: l10n.custCatDeliverySub,
+                        onTap: () => _openMarket('delivery'),
+                      )),
                   const SizedBox(height: QdSpace.x3),
-                  _CategoryCard(
-                    key: const Key('cust_home_cat_shipping'),
-                    icon: categoryIcon('shipping'),
-                    title: l10n.custCatShipping,
-                    subtitle: l10n.custCatShippingSub,
-                    onTap: () => _openMarket('shipping'),
-                  ),
+                  QdAppear(
+                      animation: entrance,
+                      order: 1,
+                      child: _CategoryCard(
+                        key: const Key('cust_home_cat_shipping'),
+                        icon: categoryIcon('shipping'),
+                        title: l10n.custCatShipping,
+                        subtitle: l10n.custCatShippingSub,
+                        onTap: () => _openMarket('shipping'),
+                      )),
                   const SizedBox(height: QdSpace.x3),
-                  _CategoryCard(
-                    key: const Key('cust_home_cat_transport'),
-                    icon: categoryIcon('transport'),
-                    title: l10n.custCatRide,
-                    subtitle: l10n.custCatRideSub,
-                    onTap: () => _openMarket('transport'),
-                  ),
+                  QdAppear(
+                      animation: entrance,
+                      order: 2,
+                      child: _CategoryCard(
+                        key: const Key('cust_home_cat_transport'),
+                        icon: categoryIcon('transport'),
+                        title: l10n.custCatRide,
+                        subtitle: l10n.custCatRideSub,
+                        onTap: () => _openMarket('transport'),
+                      )),
                 ],
               ),
             ),

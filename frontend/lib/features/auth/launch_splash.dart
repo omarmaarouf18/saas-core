@@ -8,9 +8,19 @@ import '../../ui/qd_ui.dart';
 /// the stored session, so the sign-in page never flashes before the
 /// session verdict exists. The A-Login brand tile (navy, gold box mark),
 /// the wordmark and a spinner, centred on the page colour; no other text.
-class LaunchSplash extends StatelessWidget {
+///
+/// The pigeon lands in the tile along its own 55° dive line and the wordmark
+/// follows. It runs while the session is restored and never holds the app
+/// back. The mark only moves, it is never turned (WADDIFY_BRAND.md).
+class LaunchSplash extends StatefulWidget {
   const LaunchSplash({super.key});
 
+  @override
+  State<LaunchSplash> createState() => _LaunchSplashState();
+}
+
+class _LaunchSplashState extends State<LaunchSplash>
+    with SingleTickerProviderStateMixin, QdEntrance {
   @override
   Widget build(BuildContext context) {
     final c = QdColors.of(context);
@@ -31,18 +41,35 @@ class LaunchSplash extends StatelessWidget {
                   borderRadius: BorderRadius.circular(QdRadius.card),
                   border: dark ? Border.all(color: c.border) : null,
                 ),
-                child: const Center(
-                  child: QdBrandMark(
-                    size: 48,
-                    variant: QdBrandMarkVariant.onDark,
+                clipBehavior: Clip.antiAlias,
+                child: AnimatedBuilder(
+                  animation: entrance,
+                  builder: (_, mark) {
+                    final t = const Interval(0, 0.6, curve: Curves.easeOutBack)
+                        .transform(entrance.value);
+                    // Up and to the right, against the dive.
+                    return Transform.translate(
+                      offset: const Offset(0.819, -0.574) * (64 * (1 - t)),
+                      child: mark,
+                    );
+                  },
+                  child: const Center(
+                    child: QdBrandMark(
+                      size: 48,
+                      variant: QdBrandMarkVariant.onDark,
+                    ),
                   ),
                 ),
               ),
             ),
             const SizedBox(height: QdSpace.x4),
-            Text(
-              context.l10n.otpFooterBrand,
-              style: QdText.header.copyWith(color: c.textPrimary),
+            QdAppear(
+              animation: entrance,
+              order: 4,
+              child: Text(
+                context.l10n.otpFooterBrand,
+                style: QdText.header.copyWith(color: c.textPrimary),
+              ),
             ),
             const SizedBox(height: QdSpace.x6),
             SizedBox(

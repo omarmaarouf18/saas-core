@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +9,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/marketplace_provider.dart';
 import '../../../ui/qd_ui.dart';
 import '../customer_format.dart';
+import 'delivered_moment.dart';
 import 'order_controller.dart';
 import 'order_sections.dart';
 
@@ -191,9 +194,12 @@ class _CustomerRatingPageState extends State<CustomerRatingPage> {
 /// the completed view and the rating page. The API has no delivery time,
 /// so no date is shown.
 class OrderDeliveredHeader extends StatelessWidget {
-  const OrderDeliveredHeader({super.key, required this.job});
+  const OrderDeliveredHeader({super.key, required this.job, this.now});
 
   final Job job;
+
+  /// The time now, where the delivered moment may play ([DeliveredMoment]).
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -203,6 +209,7 @@ class OrderDeliveredHeader extends StatelessWidget {
     return OrderStateHeader(
       icon: Icons.check,
       tone: QdTone.success,
+      illustration: DeliveredMoment(job: job, now: now),
       title: l10n.ordDeliveredTitle,
       body: price == null
           ? null
@@ -213,17 +220,47 @@ class OrderDeliveredHeader extends StatelessWidget {
   }
 }
 
-/// Five stars as a radio group, always left to right (1 → 5).
-class _Stars extends StatelessWidget {
+/// Five stars as a radio group, always left to right (1 → 5). Picking one
+/// lights the stars up to it one after the other.
+class _Stars extends StatefulWidget {
   const _Stars({required this.value, required this.onChanged});
 
   final int value;
   final ValueChanged<int> onChanged;
 
   @override
+  State<_Stars> createState() => _StarsState();
+}
+
+class _StarsState extends State<_Stars> with SingleTickerProviderStateMixin {
+  static const _hop = 260;
+  static const _step = 60;
+  late final AnimationController _c = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: _hop + 4 * _step),
+      value: 1);
+
+  void _pick(int i) {
+    if (!QdMotion.off(context)) _c.forward(from: 0);
+    widget.onChanged(i);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  /// How far star [i] is in its hop (0 to 1).
+  double _at(int i) =>
+      ((_c.value * (_hop + 4 * _step) - (i - 1) * _step) / _hop)
+          .clamp(0.0, 1.0);
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final c = QdColors.of(context);
+    final value = widget.value;
     return Semantics(
       label: l10n.rateStars,
       container: true,
@@ -241,14 +278,23 @@ class _Stars extends StatelessWidget {
                 label: l10n.rateStar(i),
                 excludeSemantics: true,
                 child: InkResponse(
-                  onTap: () => onChanged(i),
+                  onTap: () => _pick(i),
                   radius: 24,
                   child: SizedBox.square(
                     dimension: QdSize.minTouch,
-                    child: Icon(
-                      i <= value ? Icons.star : Icons.star_border,
-                      size: 34,
-                      color: i <= value ? c.rating : c.decorative,
+                    child: AnimatedBuilder(
+                      animation: _c,
+                      builder: (_, child) => Transform.scale(
+                        scale: i <= value
+                            ? 1 + 0.25 * math.sin(math.pi * _at(i))
+                            : 1,
+                        child: child,
+                      ),
+                      child: Icon(
+                        i <= value ? Icons.star : Icons.star_border,
+                        size: 34,
+                        color: i <= value ? c.rating : c.decorative,
+                      ),
                     ),
                   ),
                 ),

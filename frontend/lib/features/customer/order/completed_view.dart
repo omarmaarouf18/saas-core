@@ -71,7 +71,7 @@ class OrderCompletedView extends StatelessWidget {
             ),
       children: [
         OrderRefRow(job: job),
-        OrderDeliveredHeader(job: job),
+        OrderDeliveredHeader(job: job, now: ctl.now()),
         if (ctl.rated) ...[
           const SizedBox(height: QdSpace.x3),
           Row(

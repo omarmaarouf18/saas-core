@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
+import '../motion.dart';
 import '../tokens.dart';
 
 /// Segmented progress bar: [total] equal segments, segments up to and
@@ -24,7 +25,8 @@ class QdStepProgress extends StatelessWidget {
           for (var i = 0; i < total; i++) ...[
             if (i > 0) const SizedBox(width: QdSpace.x1),
             Expanded(
-              child: Container(
+              child: AnimatedContainer(
+                duration: QdMotion.of(context, QdMotion.short),
                 height: 4,
                 decoration: BoxDecoration(
                   color: i <= step ? c.navy : c.border,
@@ -57,6 +59,8 @@ class QdTimelineStep {
 
 /// Vertical order timeline (A-Track): navy dots for done steps, a gold dot
 /// with a navy ring for the current one, hollow grey dots for upcoming.
+/// When a step is reached its line fills down to the next one; the current
+/// dot glows.
 class QdTimeline extends StatelessWidget {
   const QdTimeline({super.key, required this.steps});
 
@@ -71,12 +75,13 @@ class QdTimeline extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 0; i < steps.length; i++)
-          _row(c, l10n, steps[i], isLast: i == steps.length - 1),
+          _row(context, c, l10n, steps[i], isLast: i == steps.length - 1),
       ],
     );
   }
 
-  Widget _row(QdColors c, AppLocalizations l10n, QdTimelineStep s,
+  Widget _row(
+      BuildContext context, QdColors c, AppLocalizations l10n, QdTimelineStep s,
       {required bool isLast}) {
     final dot = switch (s.state) {
       QdTimelineState.done =>
@@ -118,15 +123,32 @@ class QdTimeline extends StatelessWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
-                      child: Container(width: 14, height: 14, decoration: dot),
+                      child: _GlowDot(
+                        glowing: isCurrent,
+                        color: c.gold,
+                        child: AnimatedContainer(
+                            duration: QdMotion.of(context, QdMotion.short),
+                            width: 14,
+                            height: 14,
+                            decoration: dot),
+                      ),
                     ),
                     if (!isLast)
                       Expanded(
-                        child: Container(
-                          width: 2,
-                          color: s.state == QdTimelineState.done
-                              ? c.navy
-                              : c.border,
+                        child: TweenAnimationBuilder<double>(
+                          // No begin: a page that opens on a reached step
+                          // shows it filled, only a change is animated.
+                          tween: Tween(
+                              end: s.state == QdTimelineState.done ? 1 : 0),
+                          duration: QdMotion.of(context, QdMotion.medium),
+                          curve: Curves.easeInOutCubic,
+                          builder: (_, v, __) => SizedBox(
+                            width: 2,
+                            child: CustomPaint(
+                              painter: _LinePainter(
+                                  filled: v, fill: c.navy, track: c.border),
+                            ),
+                          ),
                         ),
                       ),
                   ],
@@ -157,4 +179,65 @@ class QdTimeline extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The line under a timeline dot, [filled] (0 to 1) from the top.
+class _LinePainter extends CustomPainter {
+  _LinePainter({required this.filled, required this.fill, required this.track});
+
+  final double filled;
+  final Color fill;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final at = size.height * filled;
+    final paint = Paint();
+    if (filled < 1) {
+      canvas.drawRect(
+          Rect.fromLTRB(0, at, size.width, size.height), paint..color = track);
+    }
+    if (filled > 0) {
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, at), paint..color = fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LinePainter old) =>
+      old.filled != filled || old.fill != fill || old.track != track;
+}
+
+/// A soft wave around the current timeline dot.
+class _GlowDot extends StatelessWidget {
+  const _GlowDot(
+      {required this.glowing, required this.color, required this.child});
+
+  final bool glowing;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (glowing)
+            Positioned.fill(
+              child: QdBeat(
+                beat: const Duration(milliseconds: 1300),
+                rest: const Duration(milliseconds: 500),
+                builder: (_, t, __) => Transform.scale(
+                  scale: 1 + 1.3 * Curves.easeOut.transform(t),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color:
+                          color.withValues(alpha: t == 0 ? 0 : 0.4 * (1 - t)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          child,
+        ],
+      );
 }
