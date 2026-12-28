@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_client.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
@@ -8,7 +9,7 @@ import 'auth_forms.dart';
 import 'auth_nav.dart';
 import 'widgets/auth_scaffold.dart';
 
-/// What Google and Apple do not tell about a new customer: a name (theirs is
+/// What Google and Apple do not tell about a new user: a name (theirs is
 /// filled in when it is free) and a phone number. Creates the account.
 class SocialSignupPage extends StatefulWidget {
   const SocialSignupPage({super.key, required this.signup});
@@ -84,6 +85,9 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
     final l10n = context.l10n;
     final signup = widget.signup;
     final error = _error;
+    final body = AppClient.current == AppClient.console
+        ? l10n.socialSignupBodyConsole
+        : l10n.socialSignupBody;
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) context.read<AuthProvider>().clearError();
@@ -95,8 +99,8 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
           AuthHeading(
             title: l10n.socialSignupTitle,
             subtitle: signup.privateEmail
-                ? '${l10n.socialSignupBody}\n${l10n.socialSignupPrivateEmail}'
-                : l10n.socialSignupBody,
+                ? '$body\n${l10n.socialSignupPrivateEmail}'
+                : body,
             emphasis: signup.privateEmail ? null : signup.email,
           ),
           const SizedBox(height: QdSpace.x6),

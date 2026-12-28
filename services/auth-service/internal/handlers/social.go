@@ -23,12 +23,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Sign in with Google and Apple, for customers (issue #12).
+// Sign in with Google and Apple (issue #12). The app a new account is made in
+// decides its role (ADR-0030): see socialSignupRole.
 //
 // POST /auth/social/login checks the provider's ID token. A linked account
 // signs in at once, and so does an existing account whose address the provider
 // itself runs (it is linked on the way). Otherwise the app gets a ticket and
-// finishes with POST /auth/social/complete: a new customer sends a name and a
+// finishes with POST /auth/social/complete: a new user sends a name and a
 // phone number, an existing account the code mailed to it. The sign-in replaces
 // the password and the 2FA code.
 
@@ -50,7 +51,7 @@ const (
 	errCodeSocialDisabled      = "social_disabled"
 	errCodeSocialTokenInvalid  = "social_token_invalid"
 	errCodeSocialEmailMissing  = "social_email_missing"
-	errCodeSocialCustomersOnly = "social_customers_only"
+	errCodeSocialNoAccount     = "social_no_account"
 	errCodeSocialTicketInvalid = "social_ticket_invalid"
 	errCodeSocialNotLinked     = "social_not_linked"
 	errCodeUsernameTaken       = "username_taken"
@@ -64,6 +65,8 @@ type socialTicket struct {
 	Key      string `json:"key"`
 	Provider string `json:"provider"`
 	Email    string `json:"email"`
+	// Role of the account to make, fixed by the first step.
+	Role models.Role `json:"role,omitempty"`
 	// UserID is the existing account to link, or empty for a new one.
 	UserID string `json:"user_id,omitempty"`
 	// RefreshToken is Apple's, encrypted.
@@ -72,6 +75,23 @@ type socialTicket struct {
 
 func (t socialTicket) identity() models.SocialIdentity {
 	return models.SocialIdentity{Key: t.Key, Provider: t.Provider, LinkedAt: time.Now().UTC(), RefreshToken: t.RefreshToken}
+}
+
+// socialSignupRole is the role a new account gets, from the app that sends the
+// request (X-App-Client). It is empty for the staff app: owners add their
+// staff (ADR-0001). The header is the app's claim, so it must never lead to
+// more than POST /auth/signup gives to anyone: a customer, or an owner whose
+// business still has to be approved. It plays no part for an existing account.
+func socialSignupRole(r *http.Request) (role models.Role, known bool) {
+	switch r.Header.Get("X-App-Client") {
+	case "", "customer":
+		return models.RoleUser, true
+	case "console":
+		return models.RoleOwner, true
+	case "employees":
+		return "", true
+	}
+	return "", false
 }
 
 func writeSocialUnavailable(w http.ResponseWriter, r *http.Request, err error) {
@@ -141,7 +161,9 @@ func (a *Auth) verifySocial(w http.ResponseWriter, r *http.Request, provider, id
 	return id, true
 }
 
-// SocialLogin signs in with a Google or Apple ID token.
+// SocialLogin signs in with a Google or Apple ID token. An existing account
+// signs in with the role it has, from any app, as with a password; the app
+// then names the right one (ADR-0030).
 //
 // POST /auth/social/login
 // Accepts: { "provider", "id_token", "authorization_code" (Apple), "name"? }
@@ -153,6 +175,11 @@ func (a *Auth) verifySocial(w http.ResponseWriter, r *http.Request, provider, id
 func (a *Auth) SocialLogin(w http.ResponseWriter, r *http.Request) {
 	var req models.SocialLoginRequest
 	if !readSocialBody(w, r, &req) {
+		return
+	}
+	role, ok := socialSignupRole(r)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown X-App-Client"})
 		return
 	}
 	clientIP := a.getClientIP(r)
@@ -188,8 +215,12 @@ func (a *Auth) SocialLogin(w http.ResponseWriter, r *http.Request) {
 	if user != nil && !a.socialAccountAllowed(w, r, user) {
 		return
 	}
+	if user == nil && role == "" {
+		handlerutil.WriteSafeError(w, r, http.StatusForbidden, errCodeSocialNoAccount, "no staff account uses this email address, ask your company to add you", nil)
+		return
+	}
 
-	ticket := socialTicket{Key: id.Key(), Provider: id.Provider, Email: id.Email}
+	ticket := socialTicket{Key: id.Key(), Provider: id.Provider, Email: id.Email, Role: role}
 	if id.Provider == social.Apple {
 		// Now, because the code works once and for five minutes. Without the
 		// refresh token the account could not be erased the way Apple asks.
@@ -293,6 +324,12 @@ func (a *Auth) completeSocialSignup(w http.ResponseWriter, r *http.Request, tick
 		CreatedAt:        time.Now().UTC(),
 		SocialIdentities: []models.SocialIdentity{ticket.identity()},
 	}
+	if ticket.Role == models.RoleOwner {
+		// As after POST /auth/signup.
+		user.Role = models.RoleOwner
+		user.KYCStatus = models.KYCPendingApproval
+		user.TenantID = user.ID
+	}
 	switch err := a.store.CreateSocialUser(r.Context(), user); {
 	case errors.Is(err, store.ErrUsernameTaken):
 		handlerutil.WriteSafeError(w, r, http.StatusConflict, errCodeUsernameTaken, "username already taken", nil)
@@ -310,7 +347,7 @@ func (a *Auth) completeSocialSignup(w http.ResponseWriter, r *http.Request, tick
 		return
 	}
 	a.dropSocialTicket(r.Context(), req.Ticket)
-	shipSecurityEvent(r.Context(), "SOCIAL_SIGNUP", "auth-service", user.ID, "", "signed up with "+ticket.Provider, a.getClientIP(r))
+	shipSecurityEvent(r.Context(), "SOCIAL_SIGNUP", "auth-service", user.ID, user.TenantID, "signed up as "+string(user.Role)+" with "+ticket.Provider, a.getClientIP(r))
 	a.finishSocialLogin(w, r, user, ticket.Provider)
 }
 
@@ -404,12 +441,16 @@ func (a *Auth) sendSocialCode(w http.ResponseWriter, r *http.Request, user *mode
 // socialAccountAllowed refuses, with an answer, the accounts that may not sign
 // in this way.
 func (a *Auth) socialAccountAllowed(w http.ResponseWriter, r *http.Request, user *models.User) bool {
-	if user.Role != models.RoleUser {
-		handlerutil.WriteSafeError(w, r, http.StatusForbidden, errCodeSocialCustomersOnly, "this account signs in with its email address and password", nil)
+	if !models.ValidRole(user.Role) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this account cannot sign in this way"})
 		return false
 	}
-	if user.EffectiveAccountStatus() == models.AccountStatusSuspended {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "account is suspended"})
+	if user.EffectiveAccountStatus() == models.AccountStatusSuspended || !user.IsActive {
+		msg := "account is suspended"
+		if user.Role == models.RoleEmployee {
+			msg = "employee account is frozen/inactive. please contact your tenant owner."
+		}
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": msg})
 		return false
 	}
 	return true
@@ -439,6 +480,9 @@ func (a *Auth) finishSocialLogin(w http.ResponseWriter, r *http.Request, user *m
 		"username":           user.Username,
 		"token":              token,
 		"two_factor_enabled": user.Is2FAEnabled(),
+	}
+	if user.Role == models.RoleOwner {
+		response["kyc_status"] = user.KYCStatus
 	}
 	if restored {
 		response["account_restored"] = true

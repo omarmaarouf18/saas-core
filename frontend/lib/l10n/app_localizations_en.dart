@@ -4068,8 +4068,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'This account has no confirmed email. Create an account with your email instead.';
 
   @override
-  String get socialCustomersOnly =>
-      'This account signs in with its email and password.';
+  String get socialNoAccount =>
+      'No staff account uses this email. Ask your company to add you.';
 
   @override
   String get socialTicketInvalid =>
@@ -4085,6 +4085,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get socialSignupBody =>
       'Enter your name and phone so the courier can reach you.';
+
+  @override
+  String get socialSignupBodyConsole =>
+      'Enter your name and phone to finish your business account.';
 
   @override
   String get socialSignupPrivateEmail =>

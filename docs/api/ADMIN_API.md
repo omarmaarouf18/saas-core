@@ -27,15 +27,21 @@ All administrative endpoints require two authentication headers:
 **Verification Flow**:
 Downstream services authenticate requests via `auth-service` at `GET /auth/reviewer/verify`:
 - Checks `X-Internal-Token` and `X-Reviewer-Token`.
-- Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "...", "role": "support|manager|admin", "token_expires_at": "..."}`).
+- Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "...", "role": "support|manager|admin|custom", "role_name": "...", "permissions": ["jobs.view", ...], "token_expires_at": "..."}`).
 - Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), a token past its 90 days or a stopped reviewer with `401` and `code` `reviewer_token_expired` or `reviewer_stopped` (not counted as a failed attempt), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
 - The calling services (user, chat, notification, gateway) answer `401` with their own plain `{"error": ...}` body when verification fails.
 
 **Staff levels** ([ADR-0033](../adr/0033-console-staff-levels.md)): every reviewer is `support`, `manager` or `admin`, and each level can do everything the ones below it can. "level: X" under Permissions is the lowest level an endpoint accepts. The owning service enforces it: a lower level gets `403` and a `REVIEWER_ACTION_DENIED` security event:
 ```json
-{"error": "insufficient_role", "code": "insufficient_role", "required_role": "manager", "message": "this action needs the manager level"}
+{"error": "insufficient_role", "code": "insufficient_role", "required_role": "manager", "required_permission": "accounts.stop", "message": "this action needs the manager level"}
 ```
 A reviewer stored without a level, or with an unknown one, counts as `support`. Admins manage staff through [`/admin/team`](#14-console-team). No endpoint gives admin access: only `onboard-reviewer`, shipped in the auth-service image and run on the server, adds or renews an admin.
+
+**Permissions**: what each level sees and does is one table, `rules` in `shared/infra/reviewerauth/permission.go`; [`GET /admin/roles`](#get-adminroles) returns it. Every endpoint takes one permission of it, and `permissions` in the verify answer lists those of the reviewer.
+
+**Custom roles**: a reviewer whose `role` is `custom` can do only what an admin picked for their role (`role_name`). They get `403 insufficient_role` for everything else, and for every critical permission even if it is stored in the role.
+
+An answer that leaves something out for lack of a permission names that permission in `hidden`.
 
 ### 1.3 Rate Limiting Architecture
 `authenticateReviewer` in auth-service (used by `/auth/reviewer/verify` and every reviewer endpoint) counts failed attempts on three keys:
@@ -86,7 +92,37 @@ Aggregates operational counts. user-service computes its own figures and asks au
 ```
 `pending_kyb_kye`, `new_accounts_today`, `new_accounts_7d` and `suspended_accounts` come from auth-service, `open_tickets` and `assigned_tickets` from chat-service. `jobs_today` counts today's jobs by `status`.
 
+A custom role gets only the numbers of what it can see: accounts (`accounts.view`; `documents.view` also gives `pending_kyb_kye`), subscriptions, tickets, disputes and jobs. The others are left out.
+
 **Audit**: `ShipSecurityEvent` `ADMIN_OVERVIEW_VIEWED` only (no `admin_audit` record; counts only).
+
+### `GET /admin/overview/trends`
+Compares the last seven days (`week`) with the seven before (`before`), so that the console can show rates and changes instead of bare counts.
+
+- **Service**: `user-service` (also `GET /users/admin/overview/trends`)
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Query Parameters**: None
+
+**Response `200 OK`**:
+```json
+{
+  "jobs": {
+    "week": {"total": 412, "delivered": 371, "cancelled": 22, "cash": 298, "customers": 187, "owners": 24, "delivery_minutes": 41.5},
+    "before": {"total": 380, "delivered": 331, "cancelled": 31, "cash": 285, "customers": 171, "owners": 22, "delivery_minutes": 46.2},
+    "daily": [{"date": "2026-12-13", "total": 51, "delivered": 47, "cancelled": 3}]
+  },
+  "delivered_value": {"week": 31240.5, "before": 27810},
+  "top_owners": [{"owner_id": "usr-1", "delivered": 88}],
+  "subscriptions": {"paid": 19, "ending_7d": 3},
+  "accounts": {"new_accounts_7d": 114, "new_accounts_prev_7d": 96, "customers": 2210, "owners": 41, "owners_verified": 33, "employees": 120, "employees_verified": 97},
+  "tickets": {"tickets_7d": 44, "tickets_prev_7d": 51, "resolved_7d": 40, "resolved_prev_7d": 49, "resolve_minutes_7d": 95, "resolve_minutes_prev_7d": 130, "oldest_waiting_minutes": 210}
+}
+```
+- A job counts in the period it was booked in, whatever happened later. `daily` goes by the calendar day in Egypt and skips days without a job; its first day is not whole.
+- `delivery_minutes` is the average from booking to delivery. It is left out when nothing was delivered, and so are `resolve_minutes_*` and `oldest_waiting_minutes` when there is no such ticket.
+- `delivered_value` is what customers paid for the delivered jobs. It needs `money.view` (managers).
+- A part the reviewer has no permission for is left out: `jobs` (`jobs.view`), `top_owners` (`jobs.view` and `accounts.view`), `subscriptions`, `accounts`, `tickets`.
+- `accounts` or `tickets` is `"unavailable"` when that service fails, or is older than this endpoint.
 
 ---
 
@@ -99,7 +135,7 @@ Searches jobs across tenants, newest first.
 - **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
 - **Query Parameters** (all optional, combined with AND):
   - `job_id` (aliases `id`, `search`): Exact job ID.
-  - `customer_id` (alias `user_id`), `owner_id` (alias `tenant_id`), `courier_id` (alias `employee_id`).
+  - `customer_id` (alias `user_id`), `owner_id` (alias `tenant_id`), `courier_id` (alias `employee_id`), `service_id`.
   - `phone`: Exact match on the customer's phone (looked up in auth-service) or the recipient phone.
   - `status`: A job status: `pending`, `pending_dispatch`, `unavailable`, `awaiting_price_response`, `active`, `completed`, `cancelled`, `escrow_reconciliation_required`. Courier progress (picked up, in transit, ...) is in `sub_status`, not `status`.
   - `from` (alias `start_date`), `to` (alias `end_date`): RFC 3339 or `YYYY-MM-DD`, on `created_at`.
@@ -306,6 +342,28 @@ Lists business services with filters for tenant, moderation status, and photo pr
   "limit": 20
 }
 ```
+
+---
+
+### `GET /admin/services/{id}`
+One service with everything it has, for its page.
+
+- **Service**: `user-service` (also `GET /users/admin/services/{id}`)
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Response `200 OK`**: `{"service": service, "jobs": {"total": 12, "by_status": {"completed": 9}}, "subscription": the owner's, "hidden": []}`. `jobs` takes `jobs.view`, `subscription` takes `subscriptions.view`.
+- **Errors**: `404` `service not found`.
+- The people who work in it are its owner's: `GET /auth/accounts/{tenant_id}`. Its jobs: `GET /admin/jobs?service_id=`.
+- **Audit**: `ShipSecurityEvent` `ADMIN_SERVICE_VIEWED` only.
+
+---
+
+### `GET /admin/services/{id}/photo`
+The photo itself. `photo_url` in the answers above is its storage key, and `GET /users/services/{id}/photo` takes an app user's token.
+
+- **Service**: `user-service` (also `GET /users/admin/services/{id}/photo`)
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Response `200 OK`**: `image/jpeg` or `image/png`, with an `ETag`.
+- **Errors**: `404` when the service or its photo is missing, `503` `photo_storage_unavailable`.
 
 ---
 
@@ -664,6 +722,29 @@ Lists registered accounts with filters for role (`client`, `business`, `courier`
 
 - **Service**: `auth-service`
 - **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- `ids=a,b,c` (at most 100) returns just these accounts and ignores the filters; ids that do not exist are left out. The console names people with it.
+
+---
+
+### `GET /auth/accounts/{id}`
+Everything auth-service keeps about one account, except secrets: the directory fields, `phone`, `saved_addresses`, `frequent_addresses`, `email_verified`, `two_factor_enabled`, `sign_in_methods`, `devices` (platform, language, last seen; never the push token), `delete_after`, `documents` (the names of those uploaded: `id_front`, `id_back`, `selfie`, `business_proof`), `review` (who decided last, when, and the rejection reason), and `hidden`.
+
+- **Service**: `auth-service`
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
+- **Links**: an owner has `people`, their employees; an employee has `company`, their owner. Both are directory items with a `role`.
+- Without `contact.view` the phone is masked and the addresses are left out. The document pictures come from `/auth/reviewer/user-documents`, which takes `documents.view` and records the opening.
+- **Errors**: `404` `user not found`.
+- **Audit**: `account.view`, `ACCOUNT_VIEWED`.
+
+---
+
+### `GET /admin/accounts/{id}`
+What the account does: `jobs` by its part in them (`customer`, `courier`, `owner`, each `{"total", "by_status"}`), `ratings` (`average`, `count`, the latest 20), `services` (the first 20) and `service_count`, `subscription`, `wallet`, `payouts` (the latest 20, accounts masked for every level), and `hidden`.
+
+- **Service**: `user-service` (also `GET /users/admin/accounts/{id}`)
+- **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`. `jobs`, `services` and `subscription` take their own view permission; `wallet` and `payouts` take `money.view`.
+- An id that does not exist gets an empty answer.
+- **Audit**: `ShipSecurityEvent` `ADMIN_ACCOUNT_ACTIVITY_VIEWED` only.
 
 ---
 
@@ -776,12 +857,16 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `kyc.review` | auth-service | `POST /auth/kyb-kye/review` |
 | `account.suspend` | auth-service | `POST /auth/accounts/suspend` |
 | `account.reactivate` | auth-service | `POST /auth/accounts/reactivate` |
+| `account.view` | auth-service | `GET /auth/accounts/{id}` |
 | `user_documents.view` | auth-service | `POST`/`GET /auth/reviewer/user-documents` |
 | `document.view` | auth-service | `GET /auth/documents/view` |
 | `team.add` | auth-service | `POST /admin/team` |
 | `team.role_change` | auth-service | `POST /admin/team/{id}/role` |
 | `team.stop` | auth-service | `POST /admin/team/{id}/stop` |
 | `team.token_renew` | auth-service | `POST /admin/team/{id}/token` |
+| `role.add` | auth-service | `POST /admin/roles` |
+| `role.change` | auth-service | `POST /admin/roles/{id}` |
+| `role.delete` | auth-service | `POST /admin/roles/{id}/delete` |
 | `approval.request` | auth-service | `POST /admin/approvals`, or an admin action that takes two admins |
 | `approval.approve` | auth-service | `POST /admin/approvals/{id}/approve`, or the second admin's action |
 | `approval.reject` | auth-service | `POST /admin/approvals/{id}/reject` |
@@ -797,7 +882,7 @@ Merges the records of all five services, newest first (`created_at`, then `id`).
 
 - **Service**: `auth-service` (also `GET /auth/admin/audit`)
 - **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
-- **Scope**: `support` sees only their own records, `manager` also those of support reviewers (by their current level), `admin` everyone's. Filtering by an actor outside the scope answers `403 insufficient_role`.
+- **Scope**: `support` and custom roles see only their own records, `manager` also those of support and custom roles (by their current level), `admin` everyone's. Filtering by an actor outside the scope answers `403 insufficient_role`.
 - **Query Parameters**:
   - `actor_id` (string; aliases `actor`, `reviewer_id`, `employee_id`): Filter by reviewer id.
   - `action` (string): Exact action name from the table above.
@@ -1088,20 +1173,20 @@ Admins add console staff, change their level, stop them and renew their tokens (
 - **Errors** are `{"error": code, "code": code, "message": "..."}`.
 
 ### `GET /admin/staff`
-`{"staff": [{"id", "name", "role"}]}`: the staff who can sign in now, ordered by id, for choosing who a ticket goes to. **Permissions**: level manager. chat-service calls it with the manager's token and may present its certificate instead of `X-Internal-Token`.
+`{"staff": [{"id", "name", "role"}]}`: the staff who can sign in now and answer tickets, ordered by id, for choosing who a ticket goes to. **Permissions**: level manager. chat-service calls it with the caller's token and may present its certificate instead of `X-Internal-Token`.
 
 ### `GET /admin/team`
-`{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired` or `stopped`) and, when known, `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.
+`{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired` or `stopped`) and, when known, `custom_role_id` and `role_name` (custom roles), `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.
 
 ### `POST /admin/team`
-- **Request Body**: `id` (3 to 40 lowercase letters, digits, `-` or `_`), `name` (1-80 characters), `role` (`support` or `manager`), `reason` (1-1000 characters).
+- **Request Body**: `id` (3 to 40 lowercase letters, digits, `-` or `_`), `name` (1-80 characters), `role` (`support`, `manager` or `custom` with `custom_role_id`), `reason` (1-1000 characters).
 - **Response `201 Created`**: `{"member": member, "token": "..."}`.
-- **Errors**: `400 invalid_id`, `invalid_name`, `invalid_role`, `invalid_reason`; `403 admin_server_only`; `409 id_taken`.
+- **Errors**: `400 invalid_id`, `invalid_name`, `invalid_role`, `invalid_reason`; `403 admin_server_only`; `404 role_not_found`; `409 id_taken`.
 - **Audit**: `team.add`, `REVIEWER_ADDED`.
 
 ### `POST /admin/team/{id}/role`
-- **Request Body**: `role` (`support` or `manager`), `reason`. **Response `200 OK`**: `{"member": member}`.
-- **Errors**: `400 invalid_role`, `invalid_reason`; `403 admin_server_only`; `404 not_found`; `409 same_level`, `own_account`, `last_admin`.
+- **Request Body**: `role` (`support`, `manager` or `custom` with `custom_role_id`), `reason`. **Response `200 OK`**: `{"member": member}`.
+- **Errors**: `400 invalid_role`, `invalid_reason`; `403 admin_server_only`; `404 not_found`, `role_not_found`; `409 same_level`, `own_account`, `last_admin`.
 - **Audit**: `team.role_change`, `REVIEWER_ROLE_CHANGED`.
 
 ### `POST /admin/team/{id}/stop`
@@ -1114,6 +1199,21 @@ Replaces the token; the old one stops working. For a stopped member this ends th
 - **Request Body**: `reason`. **Response `200 OK`**: `{"member": member, "token": "..."}`.
 - **Errors**: `400 invalid_reason`; `403 admin_server_only`; `404 not_found`.
 - **Audit**: `team.token_renew`, `REVIEWER_TOKEN_RENEWED`.
+
+### `GET /admin/roles`
+`{"roles": [role], "permissions": [rule]}`. A role has `id`, `name`, `permissions`, `members` (how many staff have it), `created_at`, `created_by`, `updated_at`, `updated_by`. A rule is `{"permission": "jobs.cancel", "level": "support", "critical": false, "needs": ["jobs.view"]}`: the lowest level that has it, whether it is kept out of every custom role, and what it is useless without.
+
+### `POST /admin/roles` and `POST /admin/roles/{id}`
+Make a role, or replace its name and permissions. A change applies to the next request of everyone who has the role.
+- **Request Body**: `name` (1-60 characters), `permissions` (at least one), `reason`.
+- **Response** `201 Created` / `200 OK`: `{"role": role}`.
+- **Errors**: `400 invalid_name`, `invalid_reason`, `invalid_permissions` (none, unknown, repeated, critical, or without one it needs: nothing is added silently); `404 role_not_found`; `409 name_taken`.
+- **Audit**: `role.add`, `role.change`, with the permissions before and after.
+
+### `POST /admin/roles/{id}/delete`
+- **Request Body**: `reason`. **Response `200 OK`**: `{"deleted": id}`.
+- **Errors**: `400 invalid_reason`; `404 role_not_found`; `409 role_in_use`.
+- **Audit**: `role.delete`.
 
 ---
 
@@ -1133,7 +1233,7 @@ A manager approves by carrying the action out through its own endpoint, with the
 **Level**: support. **Query**: `status`, `page`, `limit` (default 20, at most 100). **Response**: `{"approvals": [request], "total": N, "page": 1, "limit": 20}`, newest first. Everyone sees their own requests, managers also those at level `manager`, admins all.
 
 ### `POST /admin/approvals`
-**Level**: support. Managers and admins get `409 not_needed`.
+**Level**: support (custom roles: `approvals.request`). Managers and admins get `409 not_needed`.
 - **Request Body**: `action`, `target_id`, `params` (object, at most 16 KiB: the body the action's endpoint takes), `reason` (1-1000 characters).
 - **Actions**: `account.suspend`, `account.reactivate`, `job.cancel`, `job.complete_stuck_cod`, `reconciliation.resolve`, `service.hide`, `service.unhide`, `service.photo_remove`, `subscription.activate`, `subscription.revoke`, `ticket.transfer`.
 - **Response `201 Created`**: `{"approval": request}`.

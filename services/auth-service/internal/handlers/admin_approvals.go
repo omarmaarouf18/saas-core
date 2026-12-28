@@ -43,7 +43,7 @@ const maxApprovalParams = 16 << 10
 // Everyone sees their own requests, managers also those for managers, admins
 // all.
 func (a *Auth) AdminListApprovals(w http.ResponseWriter, r *http.Request) {
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.SignedIn)
 	if !ok {
 		return
 	}
@@ -66,7 +66,7 @@ func (a *Auth) AdminListApprovals(w http.ResponseWriter, r *http.Request) {
 // AdminRequestApproval handles POST /admin/approvals {action, target_id,
 // params, reason}: support asks management for an action above their level.
 func (a *Auth) AdminRequestApproval(w http.ResponseWriter, r *http.Request) {
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.ApprovalsRequest)
 	if !ok {
 		return
 	}
@@ -130,7 +130,7 @@ func (a *Auth) AdminRejectRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) decideApproval(w http.ResponseWriter, r *http.Request, status string) {
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.ApprovalsDecide)
 	if !ok {
 		return
 	}
@@ -149,8 +149,7 @@ func (a *Auth) decideApproval(w http.ResponseWriter, r *http.Request, status str
 	if !ok {
 		return
 	}
-	id := reviewerauth.Identity{ID: reviewer.ID, Name: reviewer.Name, Role: reviewer.Role}
-	if !reviewerauth.Allow(w, r, "auth-service", id, req.Level) {
+	if req.Level == reviewerauth.RoleAdmin && !reviewerauth.Allow(w, r, "auth-service", reviewer.Identity(), reviewerauth.ApprovalsDecideAdmin) {
 		return
 	}
 	if req.RequesterID == reviewer.ID {
@@ -167,7 +166,7 @@ func (a *Auth) decideApproval(w http.ResponseWriter, r *http.Request, status str
 // AdminCancelRequest handles POST /admin/approvals/{id}/cancel: the
 // requester takes their request back.
 func (a *Auth) AdminCancelRequest(w http.ResponseWriter, r *http.Request) {
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.SignedIn)
 	if !ok {
 		return
 	}
@@ -219,7 +218,7 @@ func (a *Auth) settleApproval(w http.ResponseWriter, r *http.Request, req *store
 // services call (reviewerauth.RequireSecondAdmin) with the admin's own token
 // right before an action that takes two admins.
 func (a *Auth) AdminApprovalGuard(w http.ResponseWriter, r *http.Request) {
-	admin, ok := a.requireReviewer(w, r, reviewerauth.RoleAdmin)
+	admin, ok := a.requireReviewer(w, r, reviewerauth.ApprovalsDecideAdmin)
 	if !ok {
 		return
 	}

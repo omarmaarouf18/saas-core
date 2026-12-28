@@ -4012,7 +4012,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'الحساب ده مفيهوش إيميل متأكد. اعمل حساب بالإيميل بدل كده.';
 
   @override
-  String get socialCustomersOnly => 'الحساب ده بيدخل بالإيميل وكلمة السر.';
+  String get socialNoAccount =>
+      'مفيش حساب موظف بالإيميل ده. اطلب من شركتك تضيفك.';
 
   @override
   String get socialTicketInvalid => 'الوقت خلص. ارجع وادخل من تاني.';
@@ -4026,6 +4027,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialSignupBody => 'اكتب اسمك وموبايلك عشان المندوب يعرف يوصلك.';
+
+  @override
+  String get socialSignupBodyConsole =>
+      'اكتب اسمك وموبايلك عشان نكمّل حساب شغلك.';
 
   @override
   String get socialSignupPrivateEmail =>

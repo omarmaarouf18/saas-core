@@ -80,16 +80,16 @@ func (n *Notification) reviewerVerifier() reviewerauth.Verifier {
 	}
 }
 
-// requireReviewer authenticates the reviewer and checks that they hold
-// minimum or a higher level (ADR-0033). When it returns false it has already
-// answered the request.
-func (n *Notification) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*reviewerauth.Identity, bool) {
+// requireReviewer authenticates the reviewer and checks that they may do what
+// p covers (ADR-0033). When it returns false it has already answered the
+// request.
+func (n *Notification) requireReviewer(w http.ResponseWriter, r *http.Request, p reviewerauth.Permission) (*reviewerauth.Identity, bool) {
 	reviewer, err := n.authenticateReviewer(r)
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusUnauthorized, handlerutil.ErrCodeUnauthorized, "unauthorized", err)
 		return nil, false
 	}
-	return reviewer, reviewerauth.Allow(w, r, "notification-service", *reviewer, minimum)
+	return reviewer, reviewerauth.Allow(w, r, "notification-service", *reviewer, p)
 }
 
 type TextBilingual struct {
@@ -171,7 +171,7 @@ func (n *Notification) AdminSendNotification(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	reviewer, ok := n.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := n.requireReviewer(w, r, reviewerauth.NotificationsSend)
 	if !ok {
 		return
 	}
@@ -254,7 +254,7 @@ func (n *Notification) AdminSendNotification(w http.ResponseWriter, r *http.Requ
 	// A whole role or everyone is for admins. A test send reaches one user
 	// whatever the audience is.
 	if (kind == "role" || kind == "everyone") && req.TestUserID == "" &&
-		!reviewerauth.Allow(w, r, "notification-service", *reviewer, reviewerauth.RoleAdmin) {
+		!reviewerauth.Allow(w, r, "notification-service", *reviewer, reviewerauth.NotificationsBroadcast) {
 		return
 	}
 
@@ -485,7 +485,7 @@ func (n *Notification) AdminListNotificationSends(w http.ResponseWriter, r *http
 		return
 	}
 
-	reviewer, ok := n.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := n.requireReviewer(w, r, reviewerauth.NotificationsView)
 	if !ok {
 		return
 	}
@@ -523,7 +523,7 @@ func (n *Notification) AdminGetNotificationSend(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	reviewer, ok := n.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := n.requireReviewer(w, r, reviewerauth.NotificationsView)
 	if !ok {
 		return
 	}

@@ -473,7 +473,7 @@ func ReviewerVersionConfigHandler(internalToken, authServiceURL string, authClie
 			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "invalid auth response", err)
 			return
 		}
-		if !reviewerauth.Allow(w, r, "api-gateway", revIdentity, reviewerauth.RoleAdmin) {
+		if !reviewerauth.Allow(w, r, "api-gateway", revIdentity, reviewerauth.VersionsManage) {
 			return
 		}
 

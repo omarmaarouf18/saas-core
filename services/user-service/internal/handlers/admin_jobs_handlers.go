@@ -203,7 +203,7 @@ func (u *UserService) fetchJobNotifications(ctx context.Context, jobID string) [
 }
 
 // AdminListJobs handles GET /admin/jobs & GET /users/admin/jobs.
-// Filters by job id, customer/owner/courier id, phone exact match, status, and date range.
+// Filters by job id, customer/owner/courier/service id, phone exact match, status, and date range.
 // The recipient phones in the list are masked; the unmasked phone is only in
 // the job detail view. Every listing is audit-logged.
 func (u *UserService) AdminListJobs(w http.ResponseWriter, r *http.Request) {
@@ -212,7 +212,7 @@ func (u *UserService) AdminListJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.JobsView)
 	if !ok {
 		return
 	}
@@ -272,6 +272,7 @@ func (u *UserService) AdminListJobs(w http.ResponseWriter, r *http.Request) {
 		CustomerID:              customerID,
 		OwnerID:                 ownerID,
 		CourierID:               courierID,
+		ServiceID:               strings.TrimSpace(q.Get("service_id")),
 		Phone:                   phone,
 		ResolvedUserIDsForPhone: resolvedUserIDs,
 		Status:                  status,
@@ -338,7 +339,7 @@ func (u *UserService) AdminListJobs(w http.ResponseWriter, r *http.Request) {
 // AdminJobDetail handles GET /admin/jobs/{id} & GET /users/admin/jobs/{id}.
 // Returns full v2 view with status, sub_status, status_history, addresses, recipient, package,
 // price, payment method, tenant, courier, customer_name, ratings, reconciliation flags, and notifications.
-// Managers and admins get the phones unmasked. Support gets them masked and asks
+// The phones are masked for a level without ContactView; it asks
 // AdminRevealJobPhones with a reason. Every view is audit-logged with the job id.
 func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -346,7 +347,7 @@ func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.JobsView)
 	if !ok {
 		return
 	}
@@ -387,10 +388,10 @@ func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	customerPhone := u.fetchUserPhone(ctx, job.UserID)
 	recipient := job.Recipient
-	phonesMasked := !reviewer.Role.AtLeast(reviewerauth.RoleManager)
+	phonesMasked := !reviewer.Can(reviewerauth.ContactView)
 	auditDetails := "full detail with unmasked recipient and courier phones"
 	if phonesMasked {
-		courierPhone, customerPhone, recipient = maskPhone(courierPhone), maskPhone(customerPhone), maskedRecipient(recipient)
+		courierPhone, customerPhone, recipient = reviewerauth.MaskPhone(courierPhone), reviewerauth.MaskPhone(customerPhone), maskedRecipient(recipient)
 		auditDetails = "full detail with masked phones"
 	}
 
@@ -475,7 +476,7 @@ func (u *UserService) AdminRevealJobPhones(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.JobsRevealPhones)
 	if !ok {
 		return
 	}
@@ -531,7 +532,7 @@ func (u *UserService) AdminCancelJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.JobsCancel)
 	if !ok {
 		return
 	}
@@ -571,13 +572,13 @@ func (u *UserService) AdminCancelJob(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	cancel := u.store.AdminCancelJob
-	if !reviewer.Role.AtLeast(reviewerauth.RoleManager) {
+	if !reviewer.Can(reviewerauth.JobsCancelActive) {
 		cancel = u.store.AdminCancelUnassignedJob
 	}
 	cancelledJob, err := cancel(ctx, jobID, reviewer.ID, reason)
 	if err != nil {
 		if errors.Is(err, store.ErrJobHasCourier) {
-			reviewerauth.Allow(w, r, "user-service", *reviewer, reviewerauth.RoleManager)
+			reviewerauth.Allow(w, r, "user-service", *reviewer, reviewerauth.JobsCancelActive)
 			return
 		}
 		if errors.Is(err, store.ErrJobNotFound) {
@@ -622,7 +623,7 @@ func (u *UserService) AdminCompleteStuckCODJob(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.DisputesDecide)
 	if !ok {
 		return
 	}

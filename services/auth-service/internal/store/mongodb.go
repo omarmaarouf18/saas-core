@@ -79,6 +79,9 @@ func NewMongoDB(ctx context.Context, uri, dbName string, otpCipher *otpcrypto.Ci
 	if err := s.ensureApprovalIndexes(ctx); err != nil {
 		return nil, err
 	}
+	if err := s.ensureReviewerRoleIndexes(ctx); err != nil {
+		return nil, err
+	}
 
 	if err := s.ensureRestoreKeyIndexes(ctx); err != nil {
 		return nil, err
@@ -219,6 +222,20 @@ func (s *MongoDB) ListAccounts(ctx context.Context, search, role, status string,
 		results = []*models.User{}
 	}
 	return results, int(total), nil
+}
+
+// GetUsersByIDs returns the accounts with these ids, in no particular order.
+// Ids that do not exist are left out.
+func (s *MongoDB) GetUsersByIDs(ctx context.Context, ids []string) ([]*models.User, error) {
+	cursor, err := s.users.Find(ctx, bson.M{"_id": bson.M{"$in": ids}})
+	if err != nil {
+		return nil, fmt.Errorf("get users by ids: %w", err)
+	}
+	var users []*models.User
+	if err := cursor.All(ctx, &users); err != nil {
+		return nil, fmt.Errorf("get users by ids: decode: %w", err)
+	}
+	return users, nil
 }
 
 // SuspendUser performs an atomic CAS update transitioning an account to suspended status.
@@ -1115,8 +1132,8 @@ func (s *MongoDB) ListReviewers(ctx context.Context) ([]models.Reviewer, error) 
 	return reviewers, nil
 }
 
-// ListSupportReviewerIDs returns the IDs of the reviewers that count as
-// support, those stored without a known role included.
+// ListSupportReviewerIDs returns the IDs of the reviewers below a manager:
+// support, those stored without a known role, and those with a custom role.
 func (s *MongoDB) ListSupportReviewerIDs(ctx context.Context) ([]string, error) {
 	reviewers, err := s.ListReviewers(ctx)
 	if err != nil {
@@ -1124,17 +1141,18 @@ func (s *MongoDB) ListSupportReviewerIDs(ctx context.Context) ([]string, error) 
 	}
 	var ids []string
 	for _, rev := range reviewers {
-		if rev.Role.Normalize() == reviewerauth.RoleSupport {
+		if !rev.Role.AtLeast(reviewerauth.RoleManager) {
 			ids = append(ids, rev.ID)
 		}
 	}
 	return ids, nil
 }
 
-// SetReviewerRole changes a reviewer's level. It returns
+// SetReviewerRole changes a reviewer's level, or gives them the custom role
+// customRoleID when role is reviewerauth.RoleCustom. It returns
 // mongo.ErrNoDocuments when the reviewer does not exist.
-func (s *MongoDB) SetReviewerRole(ctx context.Context, id string, role reviewerauth.Role) error {
-	res, err := s.reviewers.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{"role": role}})
+func (s *MongoDB) SetReviewerRole(ctx context.Context, id string, role reviewerauth.Role, customRoleID string) error {
+	res, err := s.reviewers.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{"role": role, "custom_role_id": customRoleID}})
 	if err != nil {
 		return fmt.Errorf("store: set reviewer role: %w", err)
 	}
