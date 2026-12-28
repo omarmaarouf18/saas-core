@@ -81,4 +81,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('service_photo_placeholder')), findsOneWidget);
   });
+
+  testWidgets('a large photo is decoded near its tile size (PERF-START)',
+      (tester) async {
+    usePhone(tester);
+    imageCache.clear();
+    final photos =
+        FakeServicePhotoStore(photos: {'svc-1': solidPng(1600, 40, 90, 160)});
+    await tester.pumpWidget(customerApp(
+      CustomerTestDeps(photos: photos),
+      CustomerBookingPage(
+          service: service(photoUrl: 'services/svc-1/photo.png'),
+          pickup: _pickup),
+    ));
+    await tester.pumpAndSettle();
+    await precacheShownImages(tester);
+    debugPrint('MEASURE decoded photo: ${imageCache.currentSizeBytes} bytes '
+        '(whole: ${1600 * 1600 * 4})');
+    expect(imageCache.currentSizeBytes, greaterThan(0));
+    expect(imageCache.currentSizeBytes, lessThan(400 * 1024));
+  });
 }

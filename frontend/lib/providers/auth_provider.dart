@@ -166,12 +166,20 @@ class AuthProvider extends ChangeNotifier {
     _isRestoringSession = true;
     notifyListeners();
     try {
-      final token = await _secureStorage.read(key: 'jwt_token');
-      final email = await _secureStorage.read(key: 'user_email');
-      final username = await _secureStorage.read(key: 'user_username') ?? '';
-      final role = await _secureStorage.read(key: 'user_role');
-      final id = await _secureStorage.read(key: 'user_id');
-      final kyc = await _secureStorage.read(key: 'user_kyc');
+      // Asked for together (PERF-START): one after the other, each read
+      // also waits for the UI to be free between them.
+      final [token, email, savedName, role, id, kyc] = await Future.wait([
+        for (final key in const [
+          'jwt_token',
+          'user_email',
+          'user_username',
+          'user_role',
+          'user_id',
+          'user_kyc',
+        ])
+          _secureStorage.read(key: key),
+      ]);
+      final username = savedName ?? '';
 
       if (token != null && email != null && role != null && id != null) {
         _token = token;
@@ -186,7 +194,7 @@ class AuthProvider extends ChangeNotifier {
         // Push (PUSH-FCM): token + permission, never awaited.
         unawaited(pushService.onSignedIn());
         // Refresh full user profile asynchronously on auto-login
-        fetchUserProfile();
+        _launchProfile = fetchUserProfile();
       }
     } catch (_) {
       // Silent fail on load
@@ -195,6 +203,22 @@ class AuthProvider extends ChangeNotifier {
       _isRestoringSession = false;
       notifyListeners();
     }
+  }
+
+  /// The profile request of a restored session, until the home screen takes
+  /// it ([refreshProfileOnOpen]).
+  Future<void>? _launchProfile;
+
+  /// The home screen opened: refreshes the profile, unless the restored
+  /// session's own request just did (PERF-START).
+  Future<void> refreshProfileOnOpen() async {
+    final launch = _launchProfile;
+    _launchProfile = null;
+    if (launch != null) {
+      await launch;
+      if (_error == null) return;
+    }
+    await fetchUserProfile();
   }
 
   Future<void> fetchUserProfile() async {
@@ -651,6 +675,7 @@ class AuthProvider extends ChangeNotifier {
     String? kycStatus, {
     bool? twoFactorEnabled,
   }) async {
+    _launchProfile = null; // an earlier session's
     _token = token;
     _user = UserProfile(
       id: id,

@@ -689,6 +689,9 @@ class _BubbleContent extends StatelessWidget {
             child: Image.network(
               url,
               height: 160,
+              // A phone photo decoded whole takes about 48 MB (PERF-START).
+              cacheHeight:
+                  (160 * MediaQuery.devicePixelRatioOf(context)).ceil(),
               fit: BoxFit.cover,
               // Holds the space while the photo loads, so the messages
               // below do not jump when it arrives.

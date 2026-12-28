@@ -190,41 +190,58 @@ class _OwnerOrdersPageState extends State<OwnerOrdersPage> {
     }
 
     final c = QdColors.of(context);
-    return ListView(
+    const radius = Radius.circular(QdRadius.card);
+    final last = jobs.length - 1;
+    return CustomScrollView(
       key: const Key('own_orders_list'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsetsDirectional.fromSTEB(
-          QdSpace.gutter, QdSpace.x1, QdSpace.gutter, QdSpace.x5),
-      children: [
+      slivers: [
         // Stale list + failed refresh: say so above the rows.
-        if (data.jobsError != null) ...[
-          QdBanner(
-            key: const Key('own_orders_stale'),
-            tone: QdBannerTone.danger,
-            icon: Icons.error_outline,
-            message: l10n.ownRefreshFailed,
-            actionLabel: l10n.retry,
-            onAction: data.refresh,
-          ),
-          const SizedBox(height: QdSpace.x3),
-        ],
-        // Rows paint their own fill, so the border is a foreground
-        // decoration on top of them.
-        ClipRRect(
-          borderRadius: BorderRadius.circular(QdRadius.card),
-          child: Container(
-            foregroundDecoration: BoxDecoration(
-              border: Border.all(color: c.border),
-              borderRadius: BorderRadius.circular(QdRadius.card),
+        if (data.jobsError != null)
+          SliverPadding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+                QdSpace.gutter, QdSpace.x1, QdSpace.gutter, QdSpace.x2),
+            sliver: SliverToBoxAdapter(
+              child: QdBanner(
+                key: const Key('own_orders_stale'),
+                tone: QdBannerTone.danger,
+                icon: Icons.error_outline,
+                message: l10n.ownRefreshFailed,
+                actionLabel: l10n.retry,
+                onAction: data.refresh,
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < jobs.length; i++) ...[
-                  if (i > 0) Container(height: 1, color: c.fillMuted),
-                  OwnerOrderRow(job: jobs[i]),
-                ],
-              ],
+          ),
+        // Rows paint their own fill, so the border is a foreground
+        // decoration on top of them. Only the rows near the screen are
+        // built (PERF-START): the list can hold a hundred orders.
+        SliverPadding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+              QdSpace.gutter, QdSpace.x1, QdSpace.gutter, QdSpace.x5),
+          sliver: DecoratedSliver(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: Border.all(color: c.border),
+              borderRadius: const BorderRadius.all(radius),
+            ),
+            sliver: SliverList.builder(
+              itemCount: jobs.length,
+              itemBuilder: (context, i) {
+                final row = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (i > 0) Container(height: 1, color: c.fillMuted),
+                    OwnerOrderRow(job: jobs[i]),
+                  ],
+                );
+                if (i > 0 && i < last) return row;
+                return ClipRRect(
+                  borderRadius: BorderRadius.vertical(
+                      top: i == 0 ? radius : Radius.zero,
+                      bottom: i == last ? radius : Radius.zero),
+                  child: row,
+                );
+              },
             ),
           ),
         ),

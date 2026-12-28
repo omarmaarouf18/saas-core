@@ -77,6 +77,23 @@ Future<void> _scrollToAppSection(WidgetTester tester) async {
 
 void main() {
   group('PushPermissionPrompt', () {
+    testWidgets('push that starts after the shell opened is still offered',
+        (tester) async {
+      final push = _Push(available: false);
+      await push.signIn(tester);
+      await _pumpShell(tester, _deps(push));
+      expect(find.byKey(const Key('push_prompt_turn_on')), findsNothing);
+
+      push.adapter.available = true;
+      await push.signIn(tester);
+      await tester.pump();
+      expect(find.byKey(const Key('push_prompt_turn_on')), findsNothing,
+          reason: 'the delay starts now');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('push_prompt_turn_on')), findsOneWidget);
+    });
+
     testWidgets('offered once after a delay; Turn on asks the phone',
         (tester) async {
       final push = _Push();

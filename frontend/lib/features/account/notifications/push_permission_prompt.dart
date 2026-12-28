@@ -44,13 +44,19 @@ class _PushPermissionPromptState extends State<PushPermissionPrompt> {
     if (push == _push) return;
     _push?.removeListener(_maybeShow);
     _push = push?..addListener(_maybeShow);
-    // No push in this build: nothing to offer, no timer.
-    if (push != null && push.available) {
-      _timer ??= Timer(widget.delay, () {
-        _ready = true;
-        _maybeShow();
-      });
-    }
+    _startDelay();
+  }
+
+  /// No push in this build: nothing to offer, no timer. Push may also become
+  /// available a moment after the shell opens (Firebase starts beside the
+  /// app); the service then notifies.
+  void _startDelay() {
+    final push = _push;
+    if (_timer != null || push == null || !push.available) return;
+    _timer = Timer(widget.delay, () {
+      _ready = true;
+      _maybeShow();
+    });
   }
 
   @override
@@ -63,6 +69,8 @@ class _PushPermissionPromptState extends State<PushPermissionPrompt> {
   /// Waits for the delay and for sign-in's permission read (the service
   /// notifies when it lands).
   void _maybeShow() {
+    if (!mounted) return;
+    _startDelay();
     final push = _push;
     if (!mounted || !_ready || _shown || push == null) return;
     if (!push.shouldOfferPrompt) return;
