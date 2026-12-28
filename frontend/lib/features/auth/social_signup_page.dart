@@ -7,7 +7,8 @@ import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
 import 'auth_forms.dart';
 import 'auth_nav.dart';
-import 'widgets/auth_scaffold.dart';
+import 'flight/auth_error.dart';
+import 'flight/auth_stage.dart';
 
 /// What Google and Apple do not tell about a new user: a name (theirs is
 /// filled in when it is free) and a phone number. Creates the account.
@@ -28,11 +29,31 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
   String? _error;
   bool _submitting = false;
 
+  final _nameFocus = FocusNode();
+  final _phoneFocus = FocusNode();
+  final _nameBox = GlobalKey();
+  final _phoneBox = GlobalKey();
+  final _submitBox = GlobalKey();
+  late final Listenable _form =
+      Listenable.merge([_name, _phone, _nameFocus, _phoneFocus]);
+
+  @override
+  void initState() {
+    super.initState();
+    _form.addListener(_moved);
+  }
+
+  /// The pigeon follows what is filled in and focused.
+  void _moved() => setState(() {});
+
   /// The server forgot the sign-in: only starting again helps.
   bool _expired = false;
 
   @override
   void dispose() {
+    _form.removeListener(_moved);
+    _nameFocus.dispose();
+    _phoneFocus.dispose();
     _name.dispose();
     _phone.dispose();
     super.dispose();
@@ -85,6 +106,8 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
     final l10n = context.l10n;
     final signup = widget.signup;
     final error = _error;
+    final nameDone = validateName(l10n, _name.text) == null;
+    final phoneDone = validatePhone(l10n, _phone.text) == null;
     final body = AppClient.current == AppClient.console
         ? l10n.socialSignupBodyConsole
         : l10n.socialSignupBody;
@@ -92,23 +115,33 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) context.read<AuthProvider>().clearError();
       },
-      child: AuthScaffold(
+      child: AuthStage(
+        disc: AuthDisc.password,
+        title: l10n.socialSignupTitle,
+        perches: [
+          AuthPerch(_nameBox,
+              done: nameDone,
+              focused: _nameFocus.hasFocus,
+              error: _nameError != null),
+          AuthPerch(_phoneBox,
+              done: phoneDone,
+              focused: _phoneFocus.hasFocus,
+              error: _phoneError != null),
+        ],
+        failed: error != null,
+        button: _submitBox,
         onBack: _back,
         children: [
-          const SizedBox(height: QdSpace.x6),
-          AuthHeading(
-            title: l10n.socialSignupTitle,
-            subtitle: signup.privateEmail
+          AuthNote(
+            signup.privateEmail
                 ? '$body\n${l10n.socialSignupPrivateEmail}'
                 : body,
             emphasis: signup.privateEmail ? null : signup.email,
           ),
-          const SizedBox(height: QdSpace.x6),
+          const SizedBox(height: QdSpace.x5),
           if (error != null) ...[
-            QdBanner(
+            AuthError(
               key: const Key('social_signup_error'),
-              tone: QdBannerTone.danger,
-              icon: Icons.error_outline,
               message: error,
               actionLabel: _expired ? l10n.resetStartAgain : l10n.retry,
               onAction: _expired ? _back : _submit,
@@ -119,6 +152,10 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
             key: const Key('social_signup_name'),
             label: l10n.authNameLabel,
             controller: _name,
+            focusNode: _nameFocus,
+            boxKey: _nameBox,
+            onInk: true,
+            done: nameDone,
             errorText: _nameError,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.name],
@@ -131,6 +168,10 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
             label: l10n.acctPhoneLabel,
             hint: l10n.acctPhoneHint,
             controller: _phone,
+            focusNode: _phoneFocus,
+            boxKey: _phoneBox,
+            onInk: true,
+            done: phoneDone,
             ltr: true,
             errorText: _phoneError,
             keyboardType: TextInputType.phone,
@@ -141,13 +182,16 @@ class _SocialSignupPageState extends State<SocialSignupPage> {
               if (_phoneError != null) setState(() => _phoneError = null);
             },
           ),
-          const SizedBox(height: QdSpace.x5),
-          QdButton(
-            key: const Key('social_signup_submit'),
-            label: l10n.authCreateAccount,
-            loading: _submitting,
-            fullWidth: true,
-            onPressed: _submit,
+          const SizedBox(height: kPerchGap),
+          KeyedSubtree(
+            key: _submitBox,
+            child: QdButton(
+              key: const Key('social_signup_submit'),
+              label: l10n.authCreateAccount,
+              loading: _submitting,
+              fullWidth: true,
+              onPressed: _submit,
+            ),
           ),
         ],
       ),

@@ -22,6 +22,7 @@ class QdOtpInput extends StatefulWidget {
     this.hasError = false,
     this.enabled = true,
     this.autofocus = false,
+    this.onInk = false,
   });
 
   /// Accessible name of the field ("Verification code").
@@ -33,6 +34,9 @@ class QdOtpInput extends StatefulWidget {
   final bool hasError;
   final bool enabled;
   final bool autofocus;
+
+  /// White boxes on the Ink sign-in pages (AUTH-FLIGHT), whatever the theme.
+  final bool onInk;
 
   /// Keeps the digits of [raw], at most [length] of them.
   static String digitsOf(String raw, int length) {
@@ -101,6 +105,8 @@ class _QdOtpInputState extends State<QdOtpInput> {
   @override
   Widget build(BuildContext context) {
     final c = QdColors.of(context);
+    final onInk = widget.onInk;
+    final ic = onInk ? QdColors.light : c;
     final text = _controller.text;
     final focused = _focus.hasFocus && widget.enabled;
 
@@ -114,12 +120,12 @@ class _QdOtpInputState extends State<QdOtpInput> {
         borderWidth = 2;
       } else if (active) {
         borderColor = c.gold;
-        borderWidth = 2;
+        borderWidth = onInk ? 4 : 2;
       } else if (filled) {
-        borderColor = c.navy;
+        borderColor = onInk ? ic.surface : c.navy;
         borderWidth = 2;
       } else {
-        borderColor = c.borderInput;
+        borderColor = onInk ? ic.surface : c.borderInput;
         borderWidth = 1;
       }
       return Expanded(
@@ -131,15 +137,15 @@ class _QdOtpInputState extends State<QdOtpInput> {
           ),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: active
+            color: active && !onInk
                 ? c.goldTint
-                : (widget.enabled ? c.surface : c.fillSubtle),
+                : (widget.enabled ? ic.surface : ic.fillSubtle),
             borderRadius: BorderRadius.circular(QdRadius.sm),
             border: Border.all(color: borderColor, width: borderWidth),
           ),
           child: Text(
             filled ? text[i] : '',
-            style: QdText.sheetTitle.copyWith(color: c.textPrimary),
+            style: QdText.sheetTitle.copyWith(color: ic.textPrimary),
           ),
         ),
       );

@@ -164,7 +164,9 @@ Line height 1.4 for Arabic legibility (mockups use 1.35–1.6).
   screen then shows the end state at once.
 - Waiting pulses use `QdBeat`: it rests between beats without drawing frames and
   stops with its page. Do not call `AnimationController.repeat()` for them.
-- The brand mark may move or fade, never turn or flip.
+- The brand mark may move or fade, never turn or flip. One exception: in the
+  sign-in journey (`frontend/lib/features/auth/flight/`) the pigeon turns while
+  it flies. It always rests at 55°.
 
 ## Components
 

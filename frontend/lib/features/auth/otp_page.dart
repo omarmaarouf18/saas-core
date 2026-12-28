@@ -4,10 +4,9 @@ import 'package:provider/provider.dart';
 import '../../core/error_messages.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
-import '../../ui/qd_ui.dart';
 import 'auth_forms.dart';
 import 'auth_nav.dart';
-import 'widgets/auth_scaffold.dart';
+import 'flight/auth_stage.dart';
 import 'widgets/otp_code_form.dart';
 
 /// Code entry after sign-in (2FA) or sign-up (A-OTP).
@@ -78,19 +77,16 @@ class OtpPage extends StatelessWidget {
       return OtpOutcome.success(devOtp: dev);
     }
 
-    return AuthScaffold(
+    return AuthStage(
+      disc: AuthDisc.code,
+      title: l10n.authOtpTitle,
       onBack: () {
         auth.clearError();
         Navigator.of(context).maybePop();
       },
       children: [
-        const SizedBox(height: QdSpace.x6),
-        AuthHeading(
-          title: l10n.authOtpTitle,
-          subtitle: l10n.authOtpSentTo,
-          emphasis: email,
-        ),
-        const SizedBox(height: QdSpace.x6),
+        AuthNote(l10n.authOtpSentTo, emphasis: email),
+        const SizedBox(height: kPerchGap),
         OtpCodeForm(
           key: const Key('otp_form'),
           devOtp: devOtp,

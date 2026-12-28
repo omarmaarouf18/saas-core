@@ -1850,11 +1850,11 @@ abstract class AppLocalizations {
   /// **'Welcome'**
   String get authLoginTitle;
 
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
+  /// Said once, right after signing in, before the home screen opens.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to order and follow your orders'**
-  String get authLoginSubtitle;
+  /// **'Hello, {name}'**
+  String authWelcomeName(String name);
 
   /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
   ///

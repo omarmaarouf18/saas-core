@@ -6,6 +6,8 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
 import 'auth_forms.dart';
+import 'flight/auth_error.dart';
+import 'flight/auth_stage.dart';
 import 'widgets/auth_scaffold.dart';
 import 'widgets/otp_code_form.dart';
 
@@ -46,15 +48,56 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   String? _passwordError;
   String? _confirmError;
 
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  final _confirmFocus = FocusNode();
+  final _emailBox = GlobalKey();
+  final _passwordBox = GlobalKey();
+  final _confirmBox = GlobalKey();
+  final _submitBox = GlobalKey();
+  late final Listenable _form = Listenable.merge([
+    _email,
+    _password,
+    _confirm,
+    _emailFocus,
+    _passwordFocus,
+    _confirmFocus
+  ]);
+
+  @override
+  void initState() {
+    super.initState();
+    _form.addListener(_moved);
+  }
+
+  /// The pigeon follows what is filled in and focused.
+  void _moved() => setState(() {});
+
   @override
   void dispose() {
+    _form.removeListener(_moved);
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
+    _confirmFocus.dispose();
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
     super.dispose();
   }
 
+  /// The message of this step is showing (the code step brings its own).
+  bool _failed(BuildContext context) =>
+      _step != 1 &&
+      (context.watch<AuthProvider>().error != null ||
+          (_step == 2 && _missingToken));
+
   String get _emailValue => _email.text.trim();
+
+  bool get _emailDone => validateEmail(context.l10n, _email.text) == null;
+  bool get _passwordDone =>
+      validateNewPassword(context.l10n, _password.text) == null;
+  bool get _confirmDone =>
+      _confirm.text.isNotEmpty && _confirm.text == _password.text;
 
   void _goTo(int step) {
     context.read<AuthProvider>().clearError();
@@ -151,17 +194,50 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return PopScope(
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: AuthScaffold(
+      child: AuthStage(
+        disc: switch (_step) {
+          0 => AuthDisc.email,
+          1 => AuthDisc.code,
+          _ => AuthDisc.password,
+        },
+        title: switch (_step) {
+          0 => l10n.resetTitle,
+          1 => l10n.authOtpTitle,
+          _ => l10n.resetNewTitle,
+        },
+        step: _step,
+        steps: 3,
+        perches: switch (_step) {
+          0 => [
+              AuthPerch(_emailBox,
+                  done: _emailDone,
+                  focused: _emailFocus.hasFocus,
+                  error: _emailError != null),
+            ],
+          2 => [
+              AuthPerch(_passwordBox,
+                  done: _passwordDone,
+                  focused: _passwordFocus.hasFocus,
+                  error: _passwordError != null),
+              AuthPerch(_confirmBox,
+                  done: _confirmDone,
+                  focused: _confirmFocus.hasFocus,
+                  error: _confirmError != null),
+            ],
+          _ => const [],
+        },
+        failed: _failed(context),
+        button: _submitBox,
         onBack: _back,
         children: [
-          const SizedBox(height: QdSpace.x3),
           _StepLabel(step: _step),
-          const SizedBox(height: QdSpace.x5),
+          const SizedBox(height: QdSpace.x2),
           ...switch (_step) {
             0 => _emailStep(context),
             1 => _codeStep(context),
@@ -176,13 +252,11 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     final l10n = context.l10n;
     final error = authErrorText(l10n, context.watch<AuthProvider>());
     return [
-      AuthHeading(title: l10n.resetTitle, subtitle: l10n.resetEmailBody),
-      const SizedBox(height: 28),
+      AuthNote(l10n.resetEmailBody),
+      const SizedBox(height: QdSpace.x5),
       if (error != null) ...[
-        QdBanner(
+        AuthError(
           key: const Key('reset_email_error'),
-          tone: QdBannerTone.danger,
-          icon: Icons.error_outline,
           message: error,
           actionLabel: l10n.retry,
           onAction: _requestCode,
@@ -194,6 +268,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         label: l10n.authEmailLabel,
         hint: l10n.authEmailHint,
         controller: _email,
+        focusNode: _emailFocus,
+        boxKey: _emailBox,
+        onInk: true,
+        done: _emailDone,
         ltr: true,
         errorText: _emailError,
         keyboardType: TextInputType.emailAddress,
@@ -204,13 +282,16 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
           if (_emailError != null) setState(() => _emailError = null);
         },
       ),
-      const SizedBox(height: QdSpace.x6),
-      QdButton(
-        key: const Key('reset_send_code'),
-        label: l10n.resetSendCode,
-        loading: _busy,
-        fullWidth: true,
-        onPressed: _requestCode,
+      const SizedBox(height: kPerchGap),
+      KeyedSubtree(
+        key: _submitBox,
+        child: QdButton(
+          key: const Key('reset_send_code'),
+          label: l10n.resetSendCode,
+          loading: _busy,
+          fullWidth: true,
+          onPressed: _requestCode,
+        ),
       ),
     ];
   }
@@ -218,12 +299,8 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   List<Widget> _codeStep(BuildContext context) {
     final l10n = context.l10n;
     return [
-      AuthHeading(
-        title: l10n.authOtpTitle,
-        subtitle: l10n.authOtpSentTo,
-        emphasis: _emailValue,
-      ),
-      const SizedBox(height: QdSpace.x6),
+      AuthNote(l10n.authOtpSentTo, emphasis: _emailValue),
+      const SizedBox(height: kPerchGap),
       OtpCodeForm(
         key: ValueKey('reset_code_$_codeRound'),
         devOtp: _devOtp,
@@ -241,13 +318,11 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     final expired = _missingToken || auth.lastErrorStatusCode == 401;
     final error = expired ? l10n.resetExpired : authErrorText(l10n, auth);
     return [
-      AuthHeading(title: l10n.resetNewTitle, subtitle: l10n.resetNewBody),
-      const SizedBox(height: 28),
+      AuthNote(l10n.resetNewBody),
+      const SizedBox(height: QdSpace.x5),
       if (error != null) ...[
-        QdBanner(
+        AuthError(
           key: Key(expired ? 'reset_expired' : 'reset_save_error'),
-          tone: QdBannerTone.danger,
-          icon: Icons.error_outline,
           message: error,
           actionLabel: expired ? l10n.resetStartAgain : l10n.retry,
           onAction: expired ? () => _goTo(0) : _save,
@@ -258,6 +333,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         key: const Key('reset_new_password'),
         label: l10n.resetNewLabel,
         controller: _password,
+        focusNode: _passwordFocus,
+        boxKey: _passwordBox,
+        onInk: true,
+        done: _passwordDone,
         obscure: true,
         errorText: _passwordError,
         helperText: l10n.authPasswordHelp,
@@ -272,6 +351,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         key: const Key('reset_confirm_password'),
         label: l10n.resetConfirmLabel,
         controller: _confirm,
+        focusNode: _confirmFocus,
+        boxKey: _confirmBox,
+        onInk: true,
+        done: _confirmDone,
         obscure: true,
         errorText: _confirmError,
         textInputAction: TextInputAction.done,
@@ -280,13 +363,16 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
           if (_confirmError != null) setState(() => _confirmError = null);
         },
       ),
-      const SizedBox(height: QdSpace.x6),
-      QdButton(
-        key: const Key('reset_save'),
-        label: l10n.resetSave,
-        loading: _busy,
-        fullWidth: true,
-        onPressed: _save,
+      const SizedBox(height: kPerchGap),
+      KeyedSubtree(
+        key: _submitBox,
+        child: QdButton(
+          key: const Key('reset_save'),
+          label: l10n.resetSave,
+          loading: _busy,
+          fullWidth: true,
+          onPressed: _save,
+        ),
       ),
     ];
   }
@@ -300,17 +386,12 @@ class _StepLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = QdColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          context.l10n.resetStep(step + 1, 3),
-          key: const Key('reset_step'),
-          style: QdText.caption.copyWith(color: c.textSecondary),
-        ),
-        const SizedBox(height: QdSpace.x2),
-        ExcludeSemantics(child: QdStepProgress(total: 3, current: step)),
-      ],
+    // The ring around the circle draws the same progress.
+    return Text(
+      context.l10n.resetStep(step + 1, 3),
+      key: const Key('reset_step'),
+      textAlign: TextAlign.center,
+      style: QdText.caption.copyWith(color: c.textSecondary),
     );
   }
 }
