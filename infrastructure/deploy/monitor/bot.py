@@ -19,6 +19,9 @@ The token is a secret: it is part of every API URL, so no URL and no
 exception text is ever logged.
 """
 
+import calendar
+import datetime
+import html
 import http.client
 import json
 import os
@@ -28,6 +31,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zoneinfo
 
 API = os.environ.get("TG_API", "https://api.telegram.org")
 STATUS_FILE = os.environ.get("STATUS_FILE", "/var/lib/quickdelivery-monitor-status/status")
@@ -40,51 +44,43 @@ PAIR_WRONG_MAX = 5  # wrong codes, from anyone, before the code is void
 BUTTONS = {
     "inline_keyboard": [
         [
-            {"text": "✅ استلمت", "callback_data": "ack"},
-            {"text": "📊 الحالة", "callback_data": "status"},
+            {"text": "Acknowledge", "callback_data": "ack"},
+            {"text": "Status", "callback_data": "status"},
         ]
     ]
 }
 
-NAMES = {
-    "saas-mongo": "قاعدة البيانات",
-    "saas-redis": "Redis",
-    "saas-api-gateway": "بوابة الـAPI",
-    "saas-auth-service": "خدمة الدخول",
-    "saas-user-service": "خدمة المستخدمين والطلبات",
-    "saas-chat-service": "الشات",
-    "saas-notification-service": "الإشعارات",
-    "saas-kyc-reviewer-console": "لوحة الإدارة",
-    "saas-caddy": "بوابة الموقع (Caddy)",
-}
+# The order of the services in /status; any other one comes after them.
+SERVICES = ["mongo", "redis", "api-gateway", "auth", "user", "chat", "notification", "console", "caddy"]
 
-# hostcheck.sh's wording -> Arabic. Anything unknown is shown as it is.
+# hostcheck.sh's wording -> a shorter one. Anything unknown is shown as it is.
 PHRASES = [
-    (r"container (\S+) is (\S+)", lambda m: f"{name(m[1])} واقفة ({m[2]})"),
-    (r"container (\S+) health=(\S+)", lambda m: f"{name(m[1])} مش سليمة ({m[2]})"),
-    (r"container (\S+) RestartCount (\d+) -> (\d+).*", lambda m: f"{name(m[1])} عادت التشغيل"),
-    (r"no containers found .*", lambda m: "مفيش أي خدمة شغالة"),
-    (r"disk / usage (\d+)% .*", lambda m: f"الديسك مليان {m[1]}%"),
-    (r"MemAvailable (\d+)MB .*", lambda m: f"الرام الفاضية {m[1]} ميجا بس"),
-    (r"backup FAILED marker present.*", lambda m: "آخر باك أب فشل"),
-    (r"updater FAILED marker present.*", lambda m: "النشر الاحتياطي من GitLab فشل"),
-    (r"OTP emails: (\d+) failed, none sent.*", lambda m: f"إيميلات كود الدخول مش بتتبعت ({m[1]} فشلوا)"),
-    (r"OTP emails: (\d+) failed, (\d+) sent.*", lambda m: f"إيميلات كود الدخول: {m[1]} فشلوا و{m[2]} اتبعتوا"),
-    (r"gateway answered (\d+) requests with 5xx.*", lambda m: f"{m[1]} طلب رجعوا بخطأ من السيرفر"),
-    (r"certificate of (\S+) expires.*", lambda m: f"شهادة {m[1]} قربت تنتهي"),
-    (r"certificate of (\S+) could not.*", lambda m: f"مش قادر أقرا شهادة {m[1]}"),
+    (r"container (\S+) is (\S+)", lambda m: f"{name(m[1])} is down ({m[2]})"),
+    (r"container (\S+) health=(\S+)", lambda m: f"{name(m[1])} is {m[2]}"),
+    (r"container (\S+) RestartCount (\d+) -> (\d+).*", lambda m: f"{name(m[1])} restarted"),
+    (r"no containers found .*", lambda m: "No service is running"),
+    (r"disk / usage (\d+)% >= (\d+)%", lambda m: f"Disk is {m[1]}% full (limit {m[2]}%)"),
+    (r"MemAvailable (\d+)MB <= (\d+)MB", lambda m: f"Only {m[1]} MB of memory free (limit {m[2]} MB)"),
+    (r"backup FAILED marker present.*", lambda m: "The last backup failed"),
+    (r"updater FAILED marker present.*", lambda m: "The fallback deploy from GitLab failed"),
+    (r"OTP emails: (\d+) failed, none sent in (\S+)", lambda m: f"Sign-in codes are not going out: {m[1]} failed, none sent in {m[2]}"),
+    (r"OTP emails: (\d+) failed, (\d+) sent in (\S+)", lambda m: f"Sign-in codes: {m[1]} failed, {m[2]} sent in {m[3]}"),
+    (r"gateway answered (\d+) requests with 5xx in (\S+)", lambda m: f"{m[1]} server errors in {m[2]}"),
+    (r"certificate of (\S+) expires.*", lambda m: f"The certificate of {m[1]} is about to expire"),
+    (r"certificate of (\S+) could not.*", lambda m: f"The certificate of {m[1]} could not be read"),
 ]
 
 
 def name(container):
-    return NAMES.get(container, container)
+    """saas-auth-service -> auth, saas-kyc-reviewer-console -> console"""
+    return container.removeprefix("saas-").removesuffix("-service").removeprefix("kyc-reviewer-")
 
 
 def say(reason):
-    for pattern, arabic in PHRASES:
+    for pattern, short in PHRASES:
         match = re.fullmatch(pattern, reason)
         if match:
-            return arabic(match)
+            return short(match)
     return reason
 
 
@@ -115,8 +111,12 @@ def log(text):
 
 
 def read_status():
-    """The last host check: {time, disk, mem, crit[], warn[], containers[], backup}."""
-    status = {"time": 0, "disk": "?", "mem": "?", "backup": "", "crit": [], "warn": [], "containers": []}
+    """The last host check, as hostcheck.sh wrote it, or None.
+
+    Single values stay text; crit and warn are lists of reasons, containers
+    and certs lists of split lines.
+    """
+    status = {"time": 0, "crit": [], "warn": [], "containers": [], "certs": []}
     try:
         with open(STATUS_FILE, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -125,9 +125,9 @@ def read_status():
                     status["time"] = int(value)
                 elif key in ("crit", "warn"):
                     status[key] = [r for r in value.split("; ") if r]
-                elif key == "container":
-                    status["containers"].append(value.split(" "))
-                elif key in status:
+                elif key in ("container", "cert"):
+                    status[key + "s"].append(value.split())
+                else:
                     status[key] = value
     except (OSError, ValueError):
         return None
@@ -138,45 +138,86 @@ def is_stale(status):
     return time.time() - status["time"] > STALE_SECONDS
 
 
-def minutes_ago(then):
+def ago(then):
     minutes = max(0, int(time.time() - then) // 60)
-    if minutes < 1:
-        return "دلوقتي"
-    if minutes < 120:
-        return f"من {minutes} دقيقة"
-    if minutes < 48 * 60:
-        return f"من {minutes // 60} ساعة"
-    return f"من {minutes // 1440} يوم"
+    if minutes < 60:
+        return f"{minutes} min ago"
+    return f"{minutes // 60}h {minutes % 60}m ago"
+
+
+def cairo(then, form):
+    """Egypt has summer time, so the offset comes from the time zone data."""
+    try:
+        zone, suffix = zoneinfo.ZoneInfo("Africa/Cairo"), ""
+    except (zoneinfo.ZoneInfoNotFoundError, OSError):
+        zone, suffix = datetime.timezone.utc, " UTC"
+    return f"{datetime.datetime.fromtimestamp(then, zone):{form}}{suffix}"
+
+
+def parse_utc(stamp):
+    """Seconds since 1970 of 2026-01-01T01:30:00[.123]Z, or None."""
+    try:
+        return calendar.timegm(time.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        return None
+
+
+def row(label, value, limit=""):
+    return f"  {label:<14} {value:<8} {limit}".rstrip()
+
+
+def service_rows(containers):
+    """The rows, and how many services are up."""
+    found = {}
+    for container, state, health in (c for c in containers if len(c) == 3):
+        if state != "running":
+            found[name(container)] = f"DOWN ({state})"
+        else:
+            found[name(container)] = "up" if health in ("healthy", "none") else health.upper()
+    order = [s for s in SERVICES if s in found] + sorted(set(found) - set(SERVICES))
+    return [row(s, found[s]) for s in order], list(found.values()).count("up")
 
 
 def status_text(status):
+    """Telegram HTML: the verdict as text, the numbers as a fixed-width table."""
     if status is None or not status["time"]:
-        return "⚪ لسه مفيش نتيجة فحص على السيرفر."
-    lines = []
+        return "No host check result on the server yet."
+
+    def get(key):
+        return status.get(key) or "?"
+
     if is_stale(status):
-        lines.append(f"⚠️ فحص السيرفر نفسه واقف. آخر نتيجة {minutes_ago(status['time'])}:")
-    if status["crit"]:
-        lines += ["🔴 في مشكلة خطيرة:"] + [f"• {say(r)}" for r in status["crit"]]
-    if status["warn"]:
-        lines += ["🟡 محتاج متابعة:"] + [f"• {say(r)}" for r in status["warn"]]
-    if not status["crit"] and not status["warn"]:
-        lines.append("🟢 كله شغال تمام")
-    up = [c for c in status["containers"] if len(c) == 3 and c[1] == "running" and c[2] in ("healthy", "none")]
-    lines += ["", f"الخدمات: {len(up)} من {len(status['containers'])} شغالين"]
-    lines += [f"الديسك: {status['disk']}% مستخدم", f"الرام الفاضية: {status['mem']} ميجا"]
-    lines.append(f"آخر باك أب ناجح: {backup_age(status['backup'])}")
-    if not is_stale(status):
-        lines.append(f"آخر فحص: {minutes_ago(status['time'])}")
-    return "\n".join(lines)
+        head = ["🔴 HOST CHECK STOPPED, THESE NUMBERS ARE OLD"]
+    elif status["crit"]:
+        head = ["🔴 CRITICAL"]
+    elif status["warn"]:
+        head = ["🟡 WARNING"]
+    else:
+        head = ["🟢 ALL SYSTEMS OK"]
+    head += [html.escape(f"- {say(reason)}") for reason in status["crit"] + status["warn"]]
+    head.append(f"Checked {cairo(status['time'], '%H:%M')} ({ago(status['time'])})")
 
+    services, up = service_rows(status["containers"])
+    table = [f"SERVICES  {up}/{len(services)} up"] + services
+    table += ["", "SERVER"]
+    table.append(row("Disk", f"{get('disk')}%", f"alert at {get('disk_max')}%"))
+    table.append(row("Free memory", f"{get('mem')} MB", f"alert at {get('mem_min')} MB"))
 
-def backup_age(stamp):
-    try:
-        import calendar
+    recent = status.get("recent", "").split()
+    if len(recent) == 4:
+        minutes, errors, sent, failed = recent
+        table += ["", f"LAST {minutes} MIN", row("5xx errors", errors)]
+        table.append(row("OTP emails", f"{sent} sent, {failed} failed"))
 
-        return minutes_ago(calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")))
-    except ValueError:
-        return "مش معروف"
+    backup = parse_utc(status.get("backup", ""))
+    table += ["", "BACKUP", row("Last success", cairo(backup, "%d %b %H:%M") if backup else "unknown")]
+
+    if status["certs"]:
+        table += ["", "CERTIFICATES"]
+        for host, *days in status["certs"]:
+            table.append(row(host.split(".")[0], f"{days[0]} days left" if days else "unreadable"))
+
+    return "\n".join(head) + f"\n\n<pre>{html.escape(chr(10).join(table))}</pre>"
 
 
 # --- reminders --------------------------------------------------------------------
@@ -221,14 +262,14 @@ class Reminders:
         open_problems = [r for r in status["crit"] if problem_key(r) not in acked]
         if not was_active or not open_problems:
             return None
-        return "\n".join(["🔴 لسه في مشكلة خطيرة:"] + [f"• {say(r)}" for r in open_problems])
+        return "\n".join(["🔴 CRITICAL, STILL OPEN"] + [html.escape(f"- {say(r)}") for r in open_problems])
 
     def ack(self, status):
         if status is None or not status["crit"]:
-            return "مفيش مشكلة خطيرة في آخر فحص."
+            return "There was no critical problem in the last check."
         self.state["acked"] = sorted({problem_key(r) for r in status["crit"]})
         self.save()
-        return "تمام، مش هفكرك بالمشكلة دي تاني. لو ظهرت مشكلة خطيرة جديدة هبعتلك."
+        return "Acknowledged. No more reminders for this problem. A new critical problem will still alert you."
 
 
 # --- main loop ----------------------------------------------------------------------
@@ -242,7 +283,7 @@ class Bot:
         self.reminders = Reminders()
 
     def send(self, text, buttons=None):
-        payload = {"chat_id": self.owner, "text": text}
+        payload = {"chat_id": self.owner, "text": text, "parse_mode": "HTML"}
         if buttons:
             payload["reply_markup"] = buttons
         api(self.token, "sendMessage", payload)
@@ -268,7 +309,7 @@ class Bot:
         elif command == "ack":
             self.send(self.reminders.ack(read_status()))
         else:
-            self.send("اكتب /status وأنا أقولك حالة السيرفر.\nولو في مشكلة خطيرة، هفضل أفكرك لحد ما تدوس «استلمت».")
+            self.send("Send /status for the state of the server.\nA critical problem is repeated every 5 minutes until you press Acknowledge.")
 
     def step(self):
         reminder = self.reminders.due(read_status())
@@ -333,13 +374,13 @@ def webhooks(owner):
             payload["reply_markup"] = BUTTONS
         return json.dumps(payload, ensure_ascii=False)
 
-    down = "🔴 مشكلة خطيرة على السيرفر. دوس «الحالة» للتفاصيل. لو البوت ما ردش، يبقى السيرفر نفسه واقع."
+    down = "🔴 Critical problem on the server. Press Status for details. No answer means that the server itself is down."
     for title, on_down, on_up in (
-        ("'Critical' (switch on for qd-critical only)", body(down, False, True), body("🟢 المشكلة الخطيرة اتحلت.", False, False)),
+        ("'Critical' (switch on for qd-critical only)", body(down, False, True), body("🟢 The critical problem is solved.", False, False)),
         (
             "'Normal' (switch on for qd-warning and qd-backup)",
-            body("🟡 $NAME محتاج متابعة. اكتب /status للتفاصيل.", True, False),
-            body("🟢 $NAME رجع تمام.", True, False),
+            body("🟡 $NAME needs attention. Send /status for details.", True, False),
+            body("🟢 $NAME is back to normal.", True, False),
         ),
     ):
         print(f"\n=== Webhook integration {title} ===")

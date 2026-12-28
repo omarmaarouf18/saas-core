@@ -278,7 +278,8 @@ expect_pings "$HC_A is exited" "MemAvailable"
 # the bot's status file carries the same findings and is world-readable
 grep -qxF "crit=container $HC_A is exited" "$WORK/status/status" || fail "status file lacks the critical finding"
 grep -q '^warn=MemAvailable' "$WORK/status/status" || fail "status file lacks the warning"
-grep -q "^container=$HC_A exited " "$WORK/status/status" || fail "status file lacks the container"
+grep -qE "^container=$HC_A exited [a-z]+$" "$WORK/status/status" || fail "status file lacks the container"
+grep -qx "disk_max=101" "$WORK/status/status" || fail "status file lacks the disk limit"
 [ "$(stat -c '%a' "$WORK/status/status")" = 644 ] || fail "status file is not readable for the bot"
 grep -qE 'FAIL: CRITICAL: .*; WARNING: MemAvailable' "$WORK/log-10-both" || fail "log line does not show both levels"
 pass "each level pings its own URL"
@@ -305,6 +306,7 @@ expect_pings ok ok
 fake_logs "$bad" "$bad" "$bad" "$good"
 run_hc 12-some
 expect_pings ok "OTP emails: 3 failed, 1 sent"
+grep -qx 'recent=15 0 1 3' "$WORK/status/status" || fail "status file lacks the OTP counts"
 fake_logs "$bad" "$bad" "$bad"
 run_hc 12-none
 expect_pings "OTP emails: 3 failed, none sent" ok
@@ -320,6 +322,7 @@ HTTP_5XX_MIN=3 run_hc 13-below
 expect_pings ok ok
 HTTP_5XX_MIN=2 run_hc 13-5xx
 expect_pings ok "gateway answered 2 requests with 5xx"
+grep -qx 'recent=15 2 0 0' "$WORK/status/status" || fail "status file lacks the 5xx count"
 pass "5xx answers counted by their real status"
 docker rm -f "$HC_L" >/dev/null
 
@@ -334,6 +337,7 @@ sleep 1
 export CERT_HOSTS=t.example CERT_ADDR="127.0.0.1:$TPORT"
 CERT_MIN_DAYS=3 run_hc 14-valid
 expect_pings ok ok
+grep -qxE 'cert=t.example [45]' "$WORK/status/status" || fail "status file lacks the days left"
 CERT_MIN_DAYS=10 run_hc 14-soon
 expect_pings ok "certificate of t.example expires in less than 10 days"
 kill "$TLS_PID"
@@ -341,5 +345,6 @@ wait "$TLS_PID" 2>/dev/null || true
 TLS_PID=""
 run_hc 14-unread
 expect_pings ok "certificate of t.example could not be read"
+grep -qxE 'cert=t.example ?' "$WORK/status/status" || fail "status file should have no days for an unread certificate"
 pass "certificate valid, close to its end, unreadable"
 if grep -qF "$WARN_SECRET" "$WORK"/log-*; then fail "warning ping URL printed in a log"; fi

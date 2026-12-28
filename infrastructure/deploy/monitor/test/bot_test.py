@@ -22,6 +22,32 @@ TOKEN = "123456:" + "test-token-" * 4
 OWNER, STRANGER = 1001, 2002
 
 
+STATUS = """🔴 CRITICAL
+- user is down (exited)
+- Disk is 88% full (limit 85%)
+Checked
+
+<pre>SERVICES  2/3 up
+  mongo          up
+  user           DOWN (exited)
+  caddy          up
+
+SERVER
+  Disk           41%      alert at 85%
+  Free memory    310 MB   alert at 80 MB
+
+LAST 15 MIN
+  5xx errors     2
+  OTP emails     12 sent, 1 failed
+
+BACKUP
+  Last success   01 Jan
+
+CERTIFICATES
+  api            61 days left
+  kyc            unreadable</pre>"""
+
+
 class FakeTelegram:
     def __init__(self):
         self.sent, self.updates, self.next_id, self.fail, self.garbage = [], [], 1, 0, 0
@@ -129,7 +155,8 @@ class BotTest(unittest.TestCase):
         self.clock += 1
         with open(self.path("status.new"), "w") as f:
             f.write(f"time={at or self.clock}\ndisk=41\nmem=310\ncrit={crit}\nwarn={warn}\nbackup=2026-01-01T01:30:00Z\n")
-            f.write("container=saas-mongo running healthy\ncontainer=saas-caddy running none\n")
+            f.write("disk_max=85\nmem_min=80\nrecent=15 2 12 1\ncert=api.example 61\ncert=kyc.example\n")
+            f.write("container=saas-caddy running none\ncontainer=saas-mongo running healthy\n")
             f.write("container=saas-user-service exited unhealthy\n")
         os.replace(self.path("status.new"), self.path("status"))
         time.sleep(0.25)
@@ -141,10 +168,26 @@ class BotTest(unittest.TestCase):
         self.start()
         self.telegram.message("/status")
         text = self.telegram.wait_sent(1)[0]["text"]
-        self.assertIn("خدمة المستخدمين والطلبات واقفة", text)
-        self.assertIn("الديسك مليان 88%", text)
-        self.assertIn("2 من 3", text)
+        self.assertRegex(text, r"Checked \d\d:\d\d( UTC)? \(\d+ min ago\)")
+        self.assertRegex(text, r"Last success   01 Jan (03:30|01:30 UTC)\n")
+        text = re.sub(r"Checked .*", "Checked", re.sub(r"01 Jan .*", "01 Jan", text))
+        self.assertEqual(text, STATUS)
         self.assertEqual(len(self.telegram.sent), 1)
+
+    def test_status_without_the_details(self):
+        """The file of an older hostcheck.sh must still give an answer."""
+        with open(self.path("status"), "w") as f:
+            f.write(f"time={self.clock}\ndisk=41\nmem=310\ncrit=\nwarn=\nbackup=\ncontainer=saas-mongo running healthy\n")
+        self.start()
+        self.telegram.message("/status")
+        self.assertIn("SERVICES  1/1 up", self.telegram.wait_sent(1)[0]["text"])
+
+    def test_markup_in_a_reason_is_escaped(self):
+        """A stray < would make Telegram refuse the message, and lose it."""
+        self.start()
+        self.check(crit="odd <b & reason")
+        self.check(crit="odd <b & reason")
+        self.assertIn("odd &lt;b &amp; reason", self.telegram.wait_sent(1)[0]["text"])
 
     def test_strangers_and_groups_get_nothing(self):
         self.check(crit=self.DOWN)
@@ -173,8 +216,8 @@ class BotTest(unittest.TestCase):
         # A new problem next to the acknowledged one is told at once.
         self.check(crit=self.DOWN + "; OTP emails: 3 failed, none sent in 30m")
         text = self.telegram.wait_sent(4)[3]["text"]
-        self.assertIn("كود الدخول", text)
-        self.assertNotIn("خدمة المستخدمين", text)
+        self.assertIn("Sign-in codes are not going out", text)
+        self.assertNotIn("user is down", text)
         # Solved and back again: the old acknowledgement no longer counts.
         self.check()
         self.check(crit=self.DOWN)
@@ -199,7 +242,7 @@ class BotTest(unittest.TestCase):
         self.check(at=int(time.time()) - 3600)
         self.start()
         self.telegram.message("/status")
-        self.assertIn("فحص السيرفر نفسه واقف", self.telegram.wait_sent(1)[0]["text"])
+        self.assertIn("HOST CHECK STOPPED", self.telegram.wait_sent(1)[0]["text"])
 
     def test_survives_telegram_errors(self):
         self.telegram.fail = 1
