@@ -396,6 +396,8 @@ All HTTP endpoints registered across the services are listed below, cross-refere
 | **`POST /users/wallet/deposit`** | `user-service` | Owner JWT | Loads funds up to maximum limits. Accepts tenant_id (legacy) or tenant_token (preferred). | Updates `wallets` collection. |
 | **`POST /users/wallet/payout/request`** | `user-service` | Owner JWT | Processes a tenant owner withdrawal request for electronic wallet balance. | Reads `wallets` collection, writes `payout_requests` collection. |
 | **`GET /users/wallet/payout/requests`** | `user-service` | Owner JWT | Retrieves historical payout requests for authenticated tenant owner. | Reads `payout_requests` collection. |
+| **`GET GET /admin/overview/trends`** | `user-service` | Reviewer Token (level: support) & `X-Internal-Token` | Compares the last seven days with the seven before: jobs, delivery time, delivered value (managers), accounts, tickets, and the jobs of each day. | Reads `jobs` and `subscriptions` collections, calls `auth-service` and `chat-service` internal overview endpoints. |
+| **`GET GET /users/admin/overview/trends`** | `user-service` | Reviewer Token (level: support) & `X-Internal-Token` | Alias for /admin/overview/trends; compares the last seven days with the seven before. | Reads `jobs` and `subscriptions` collections, calls `auth-service` and `chat-service` internal overview endpoints. |
 <!-- GENERATED:ENDPOINTS:END -->
 
 ### Contract notes: job events, stable codes, service photos (BE-GAPS-FIX)
