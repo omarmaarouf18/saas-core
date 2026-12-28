@@ -52,6 +52,7 @@ func TestReviewerRoles_RouteMatrix(t *testing.T) {
 		minimum      reviewerauth.Role
 	}{
 		{"GET", "/auth/accounts", reviewerauth.RoleSupport},
+		{"GET", "/auth/accounts/u1", reviewerauth.RoleSupport},
 		{"POST", "/auth/accounts/suspend", reviewerauth.RoleManager},
 		{"POST", "/auth/accounts/u1/suspend", reviewerauth.RoleManager},
 		{"POST", "/auth/accounts/reactivate", reviewerauth.RoleManager},
@@ -84,12 +85,15 @@ func TestVerifyReviewer_ReturnsRole(t *testing.T) {
 	call := roleTestCaller(t, a, s)
 
 	for who, want := range map[string]string{"none": "support", "support": "support", "manager": "manager", "admin": "admin"} {
-		var body map[string]string
+		var body struct {
+			ID, Role    string
+			Permissions []string
+		}
 		if err := json.Unmarshal(call(who, "GET", "/auth/reviewer/verify").Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if body["role"] != want || body["id"] != "rev-"+who {
-			t.Errorf("%s: %v, want role %s", who, body, want)
+		if body.Role != want || body.ID != "rev-"+who || len(body.Permissions) == 0 {
+			t.Errorf("%s: %+v, want role %s and its permissions", who, body, want)
 		}
 	}
 }

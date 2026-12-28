@@ -21,7 +21,7 @@ func (u *UserService) AdminListSubscriptions(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.SubscriptionsView)
 	if !ok {
 		return
 	}
@@ -56,7 +56,7 @@ func (u *UserService) AdminSubscriptionQueue(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.SubscriptionsView)
 	if !ok {
 		return
 	}
@@ -149,7 +149,7 @@ func (u *UserService) AdminActivateSubscription(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.SubscriptionsDecide)
 	if !ok {
 		return
 	}
@@ -243,7 +243,7 @@ func (u *UserService) AdminRevokeSubscription(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	reviewer, ok := u.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := u.requireReviewer(w, r, reviewerauth.SubscriptionsDecide)
 	if !ok {
 		return
 	}

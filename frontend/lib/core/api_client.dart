@@ -85,7 +85,6 @@ class ApiClient {
   /// Callback fired when backend returns HTTP 426 Upgrade Required.
   Future<void> Function(Map<String, dynamic>? info)? onUpdateRequired;
 
-  bool _isRefreshing = false;
   Completer<String?>? _refreshCompleter;
 
   ApiClient({
@@ -490,7 +489,7 @@ class ApiClient {
       if (refreshedToken != null) {
         return await onRetry();
       } else {
-        // Refresh failed -> trigger auth failure callback
+        // The server ended the session -> trigger auth failure callback.
         onAuthFailed?.call();
       }
     }
@@ -533,51 +532,54 @@ class ApiClient {
     return null;
   }
 
-  /// Thread-safe / concurrency-locked token refresh call to POST /auth/refresh.
+  /// Single-flight token refresh (POST /auth/refresh). Returns the new token,
+  /// or null when the session is over: there is no token, or the server refused
+  /// it. A server or network that does not answer throws instead, so the caller
+  /// reports a passing error and the user stays signed in.
   Future<String?> _attemptTokenRefresh() async {
-    if (_isRefreshing) {
-      return await _refreshCompleter?.future;
-    }
+    final running = _refreshCompleter;
+    if (running != null) return running.future;
 
-    _isRefreshing = true;
-    _refreshCompleter = Completer<String?>();
-
+    final completer = _refreshCompleter = Completer<String?>();
+    // Usually nobody else waits for it, and the caller gets the error itself.
+    completer.future.ignore();
     try {
-      if (_jwtToken == null || _jwtToken!.isEmpty) {
-        _isRefreshing = false;
-        _refreshCompleter?.complete(null);
-        return null;
-      }
-
-      final refreshUri = Uri.parse('$baseUrl/auth/refresh');
-      final response = await _client
-          .post(
-            refreshUri,
-            headers: _getHeaders(),
-            body: jsonEncode({'token': _jwtToken}),
-          )
-          .timeout(requestTimeout);
-
-      if (response.statusCode == 200) {
-        final body = jsonDecode(response.body);
-        if (body is Map && body['token'] is String) {
-          final newToken = body['token'] as String;
-          setToken(newToken);
-          if (onTokenRefreshed != null) {
-            await onTokenRefreshed!(newToken);
-          }
-          _refreshCompleter?.complete(newToken);
-          _isRefreshing = false;
-          return newToken;
-        }
-      }
-    } catch (e) {
+      final newToken = await _refreshToken();
+      completer.complete(newToken);
+      return newToken;
+    } catch (e, stack) {
       debugPrint('[ApiClient] Token refresh attempt error: $e');
+      completer.completeError(e, stack);
+      rethrow;
+    } finally {
+      _refreshCompleter = null;
     }
+  }
 
-    _refreshCompleter?.complete(null);
-    _isRefreshing = false;
-    return null;
+  Future<String?> _refreshToken() async {
+    if (_jwtToken == null || _jwtToken!.isEmpty) return null;
+
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/auth/refresh'),
+          headers: _getHeaders(),
+          body: jsonEncode({'token': _jwtToken}),
+        )
+        .timeout(requestTimeout);
+
+    if (const {400, 401, 403}.contains(response.statusCode)) return null;
+    if (response.statusCode != 200) {
+      throw ApiClientException('Session refresh failed',
+          statusCode: response.statusCode);
+    }
+    final body = jsonDecode(response.body);
+    if (body is! Map || body['token'] is! String) {
+      throw const FormatException('refresh answered without a token');
+    }
+    final newToken = body['token'] as String;
+    setToken(newToken);
+    await onTokenRefreshed?.call(newToken);
+    return newToken;
   }
 
   Future<dynamic> proposePrice({

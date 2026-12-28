@@ -34,7 +34,7 @@ func (a *Auth) AdminGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.SignedIn)
 	if !ok {
 		return
 	}
@@ -59,7 +59,7 @@ func (a *Auth) AdminGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !allowed {
-		reviewerauth.Allow(w, r, "auth-service", reviewerauth.Identity{ID: reviewer.ID, Role: reviewer.Role}, reviewerauth.RoleAdmin)
+		reviewerauth.Allow(w, r, "auth-service", reviewer.Identity(), reviewerauth.AuditAll)
 		return
 	}
 
@@ -184,7 +184,8 @@ func (a *Auth) AdminGetAuditLogs(w http.ResponseWriter, r *http.Request) {
 }
 
 // auditActors narrows an audit query to the actors the reviewer may see:
-// support sees their own records, a manager also those of support, an admin
+// support and custom roles see their own records, a manager also those of
+// both, an admin
 // everyone's (an empty list). allowed is false when requested, the actor
 // filter of the query, is outside that.
 func (a *Auth) auditActors(ctx context.Context, reviewer *models.Reviewer, requested string) (actors []string, allowed bool, err error) {

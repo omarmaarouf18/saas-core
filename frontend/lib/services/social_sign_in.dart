@@ -56,7 +56,9 @@ class SocialSignInFailed implements Exception {
   String toString() => 'SocialSignInFailed(${provider.name})';
 }
 
-/// Sign in with Google and Apple on the phone (issue #12). Customer app only.
+/// Sign in with Google and Apple on the phone (issue #12): on Android in all
+/// three apps, on iPhone in the customer app. The server gives a new account
+/// the role of the app (`X-App-Client`, ADR-0030).
 ///
 /// Off until the build passes the IDs (frontend/docs/SOCIAL_SIGN_IN.md):
 /// `GOOGLE_SERVER_CLIENT_ID`, and on iOS `GOOGLE_IOS_CLIENT_ID` and
@@ -96,13 +98,13 @@ class SocialSignIn {
     String googleIosId = '',
     bool apple = false,
   }) {
-    if (isWeb || client != AppClient.customer) return const [];
+    if (isWeb) return const [];
     return switch (platform) {
       TargetPlatform.android => [
           if (googleServerId.isNotEmpty) SocialProvider.google,
         ],
       // App Review 4.8: Google may only stand next to Apple's own sign-in.
-      TargetPlatform.iOS when apple => [
+      TargetPlatform.iOS when apple && client == AppClient.customer => [
           SocialProvider.apple,
           if (googleServerId.isNotEmpty && googleIosId.isNotEmpty)
             SocialProvider.google,

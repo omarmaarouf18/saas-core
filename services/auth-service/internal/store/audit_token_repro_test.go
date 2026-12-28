@@ -52,7 +52,7 @@ func TestUpsertDeviceToken_ConcurrentNoDuplicates(t *testing.T) {
 		t.Errorf("UpsertDeviceToken returned error during concurrency: %v", err)
 	}
 
-	refreshed := s.GetByID(ctx, user.ID)
+	refreshed := userByID(t, s, user.ID)
 	if refreshed == nil {
 		t.Fatalf("user not found after upserts")
 	}

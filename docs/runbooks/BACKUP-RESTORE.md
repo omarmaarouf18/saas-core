@@ -16,7 +16,7 @@ Owner-only procedures for the production backup. The scripts and units live in
 | :--- | :--- |
 | Schedule | daily at 03:30 Africa/Cairo, plus up to 20 min random delay (`quickdelivery-backup.timer`); a run missed while the VM was off happens at next boot |
 | Mongo | `mongodump --archive --gzip` of every database, run in a short-lived `mongo:7` sidecar container that shares `saas-mongo`'s network (own 192 MiB memory cap; `--numParallelCollections=1`) |
-| Volumes | `tar.gz` of `saas_platform_documents_data` (KYC/KYB/KYE documents: **personal data**), `saas_platform_attachments_data` (ticket attachments of the old chat-service, kept for a rollback) and `saas_platform_service_photos_data` (service photos, PROD-PHOTO-STORAGE), plus `caddy_data` (TLS certs, nice-to-have) when present, read through a read-only mount |
+| Volumes | `tar.gz` of `saas_platform_documents_data` (KYC/KYB/KYE documents: **personal data**), `saas_platform_weft_chat_data` (chat and ticket attachments of the weft chat port, BACKUP-WEFT-CHAT), `saas_platform_attachments_data` (attachments of the old chat-service, kept for a rollback) and `saas_platform_service_photos_data` (service photos, PROD-PHOTO-STORAGE), plus `caddy_data` (TLS certs, nice-to-have) when present, read through a read-only mount |
 | Secrets | `/home/deploybot/.env` (holds `DOCUMENT_ENCRYPTION_KEY`, without which the volume backups are unreadable), copied byte for byte into `env-<stamp>.age`; its contents are never logged. A required artifact: a run without it fails (see "The secrets file in the backup" below) |
 | Encryption | every artifact streamed into [`age`](https://age-encryption.org) to the public key in `backup-recipient.pub`. The private key is only on the owner's machine/offline media, **never on the VM** |
 | Off-host | Azure Blob Storage, container in `quickdelivery-rg`, blob names `<vm hostname>/<UTC stamp>/<file>`, uploaded with plain `curl` (Put Blob) and a SAS that can only **create/write**: a compromised VM cannot read, list or delete old backups |
@@ -32,23 +32,12 @@ Files of one run (`<stamp>` = `YYYYMMDDTHHMMSSZ`, UTC):
 mongo-<stamp>.archive.gz.age
 saas_platform_documents_data-<stamp>.tar.gz.age
 saas_platform_attachments_data-<stamp>.tar.gz.age
+saas_platform_weft_chat_data-<stamp>.tar.gz.age
 saas_platform_service_photos_data-<stamp>.tar.gz.age
 caddy_data-<stamp>.tar.gz.age
 env-<stamp>.age
 SHA256SUMS
 ```
-
-> [!CAUTION]
-> **The attachments of the production chat are not in the default backup.** The weft chat stores them in
-> `saas_platform_weft_chat_data`, which `backup.sh` does not list. Until it does, add this line to
-> `/etc/quickdelivery-backup/backup.env` on the VM, run one backup, and look for
-> `ok: saas_platform_weft_chat_data-<stamp>.tar.gz.age` in its log:
->
-> ```bash
-> OPTIONAL_VOLUMES="caddy_data saas_platform_weft_chat_data"
-> ```
->
-> A restore handles it like the other volumes (step 5 of the production restore, with `--numeric-owner`).
 
 ### The secrets file in the backup (`env-<stamp>.age`)
 
@@ -99,8 +88,30 @@ missing. The volume is created by the first deploy whose compose file mounts it
 
 If you install the new backup.sh before the deploy, the nightly run fails
 until the deploy has happened; to skip the volume temporarily, set
-`VOLUMES=saas_platform_documents_data saas_platform_attachments_data` in
-`/etc/quickdelivery-backup/backup.env`, and remove that line after the deploy.
+`VOLUMES=saas_platform_documents_data saas_platform_attachments_data saas_platform_weft_chat_data`
+in `/etc/quickdelivery-backup/backup.env`, and remove that line after the deploy.
+
+### Chat attachments volume (BACKUP-WEFT-CHAT)
+
+Production chat is the weft port, which keeps its attachments in
+`saas_platform_weft_chat_data`. Until BACKUP-WEFT-CHAT the default volume list
+did not include it, so **runs made by an older backup.sh hold no chat
+attachments**. `restore.sh` still restores those runs and prints
+`WARNING: <stamp> has no backup of volume saas_platform_weft_chat_data`.
+
+Merging the change does not update the VM. To put it into effect:
+
+1. Check the volume exists: `docker volume inspect saas_platform_weft_chat_data`.
+   It is a **required** volume, so a run fails without it.
+2. Check that no override hides it: `sudo grep -n VOLUMES /etc/quickdelivery-backup/backup.env`.
+   A `VOLUMES=` line there replaces the whole default list: remove it. No such
+   file, or no such line, is fine.
+3. Update the backup on the VM (step 6), which also runs one backup now.
+4. Check that run logged an `ok: saas_platform_weft_chat_data-<stamp>.tar.gz.age` line
+   (`journalctl -u quickdelivery-backup.service --since -1h`).
+
+`scripts/test_backup_volumes.sh` fails CI when a production volume is neither
+backed up nor listed there as deliberately left out.
 
 ### What is NOT in the backup
 
@@ -297,7 +308,7 @@ the top of `backup.sh`.
    the end it prints a volume count report, one
    `volume <name> <files> files <bytes> bytes` line per volume, and a
    `WARNING: <stamp> has no backup of volume <name>` line for each of
-   documents, attachments and service photos that is missing from the run
+   documents, attachments, weft chat and service photos that is missing from the run
    (expected only for runs taken before that volume existed). For
    `env-<stamp>.age` it decrypts to a mode-600 temp file, prints its path, size
    and line count (compare them with `stat -c %s` and `wc -l` of
@@ -566,6 +577,9 @@ commands in a root shell (`sudo -i`).
    ```
 
    Same for `saas_platform_attachments_data`. For
+   `saas_platform_weft_chat_data` add `--numeric-owner` as in the next command:
+   its files belong to uid and gid 65532 (the weft image's `nonroot`), and chat
+   cannot read them under another owner. For
    `saas_platform_service_photos_data` add `--numeric-owner`, so the files stay
    owned by the user-service `appuser` (uid 100, gid 101) whatever names the
    tar image knows, then check the owner:

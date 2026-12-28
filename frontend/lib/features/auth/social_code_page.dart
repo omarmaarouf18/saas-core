@@ -5,10 +5,9 @@ import '../../core/error_messages.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/social_sign_in.dart';
-import '../../ui/qd_ui.dart';
 import 'auth_forms.dart';
 import 'auth_nav.dart';
-import 'widgets/auth_scaffold.dart';
+import 'flight/auth_stage.dart';
 import 'widgets/otp_code_form.dart';
 
 /// The one code that connects an existing account to Google or Apple.
@@ -82,19 +81,17 @@ class _SocialCodePageState extends State<SocialCodePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AuthScaffold(
+    return AuthStage(
+      disc: AuthDisc.code,
+      title: l10n.socialCodeTitle,
       onBack: () {
         context.read<AuthProvider>().clearError();
         Navigator.of(context).maybePop();
       },
       children: [
-        const SizedBox(height: QdSpace.x6),
-        AuthHeading(
-          title: l10n.socialCodeTitle,
-          subtitle: l10n.socialCodeBody(widget.provider.displayName),
-          emphasis: _current.email,
-        ),
-        const SizedBox(height: QdSpace.x6),
+        AuthNote(l10n.socialCodeBody(widget.provider.displayName),
+            emphasis: _current.email),
+        const SizedBox(height: kPerchGap),
         OtpCodeForm(
           key: const Key('social_code_form'),
           devOtp: widget.first.devOtp,

@@ -38,6 +38,7 @@ file names can point at code that no longer exists.
 | [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md) | Deploying production without GitHub: GitLab copy and pipeline, direct SSH deploy, encrypted snapshot | Current | |
 | [runbooks/MONITORING.md](runbooks/MONITORING.md) | Production monitoring, host health snitch, disk space alert, and notification runbook | Current | |
 | [runbooks/OPS-HARDEN-cutover.md](runbooks/OPS-HARDEN-cutover.md) | One-time production cutover for the OPS-HARDEN compose changes | Historical | |
+| [runbooks/SOCIAL-SIGN-IN.md](runbooks/SOCIAL-SIGN-IN.md) | Sign in with Google and Apple (OAuth): flow, scopes and data, configured clients, troubleshooting, turning Apple on, adding a provider | Current | |
 | [security/VULN-TRIAGE-2026-10.md](security/VULN-TRIAGE-2026-10.md) | Vulnerability triage report for dependencies and static analysis | Historical | |
 | [worklog/](worklog/README.md) | One file per agent task: what was done and how it was checked | Historical | |
 | [adr/README.md](adr/README.md) | ADR index and status | Reference | |
@@ -109,4 +110,4 @@ file names can point at code that no longer exists.
 | [history/reports/P1_DARK_THEME_UNIFICATION_REPORT.md](history/reports/P1_DARK_THEME_UNIFICATION_REPORT.md) | Phase 1 report: dark theme and AppColors tokens | Historical | |
 | [history/reports/P2_SCREEN_MIGRATION_REPORT.md](history/reports/P2_SCREEN_MIGRATION_REPORT.md) | Phase 2 report: screens moved to AppShell and templates | Historical | |
 
-Not under `docs/` but related: `frontend/README.md`, `frontend/CONNECTING_TO_BACKEND.md` and the files in `frontend/docs/` (CI/CD, push, maps, store testing), `AI_CONTEXT.md` and `CLAUDE.md` (root).
+Not under `docs/` but related: `frontend/README.md`, `frontend/CONNECTING_TO_BACKEND.md` and the files in `frontend/docs/` (CI/CD, push, maps, store testing, updates without a store release), `AI_CONTEXT.md` and `CLAUDE.md` (root).

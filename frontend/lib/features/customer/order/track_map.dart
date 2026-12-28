@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/maps/app_map.dart';
+import '../../../core/maps/marker_glide.dart';
 import '../../../core/provider_connection_cleanup.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/job.dart';
@@ -82,6 +83,7 @@ class OrderTrackMapState extends State<OrderTrackMap>
     final dropoff = p.customerJobDestination ?? widget.job.destination;
     final route = p.customerJobRoute;
     final markers = p.markersList;
+    final courier = markers.firstOrNull;
     final center = _center(p);
 
     final Widget? notice;
@@ -116,45 +118,53 @@ class OrderTrackMapState extends State<OrderTrackMap>
       child: Stack(
         children: [
           Positioned.fill(
-            child: AppMap(
-              controller: _map,
-              semanticLabel: l10n.ordMapLabel,
-              initialCenter: center,
-              initialZoom: 14,
-              polylines: [
-                if (route.isNotEmpty)
-                  AppMapPolyline(
-                    id: 'order_route',
-                    points: [
-                      for (final pt in route)
-                        AppLatLng(pt.latitude, pt.longitude),
-                    ],
-                    color: QdColors.of(context).navy,
-                    width: 4,
-                  ),
-              ],
-              markers: [
-                AppMapMarker(
-                  id: 'pickup',
-                  markerKey: const Key('ord_map_pickup'),
-                  position: AppLatLng(pickup.latitude, pickup.longitude),
-                  icon: const AppMarkerIcon.pickupRing(),
-                ),
-                if (dropoff != null)
+            child: MarkerGlide(
+              id: courier?.employeeId,
+              target: courier == null
+                  ? null
+                  : AppLatLng(courier.latitude, courier.longitude),
+              builder: (context, shown) => AppMap(
+                controller: _map,
+                semanticLabel: l10n.ordMapLabel,
+                initialCenter: center,
+                initialZoom: 14,
+                polylines: [
+                  if (route.isNotEmpty)
+                    AppMapPolyline(
+                      id: 'order_route',
+                      points: [
+                        for (final pt in route)
+                          AppLatLng(pt.latitude, pt.longitude),
+                      ],
+                      color: QdColors.of(context).navy,
+                      width: 4,
+                    ),
+                ],
+                markers: [
                   AppMapMarker(
-                    id: 'dropoff',
-                    markerKey: const Key('ord_map_dropoff'),
-                    position: AppLatLng(dropoff.latitude, dropoff.longitude),
-                    icon: const AppMarkerIcon.dropoffSquare(),
+                    id: 'pickup',
+                    markerKey: const Key('ord_map_pickup'),
+                    position: AppLatLng(pickup.latitude, pickup.longitude),
+                    icon: const AppMarkerIcon.pickupRing(),
                   ),
-                for (final m in markers)
-                  AppMapMarker(
-                    id: 'courier_${m.employeeId}',
-                    markerKey: Key('ord_map_courier_${m.employeeId}'),
-                    position: AppLatLng(m.latitude, m.longitude),
-                    icon: const AppMarkerIcon.courierPin(),
-                  ),
-              ],
+                  if (dropoff != null)
+                    AppMapMarker(
+                      id: 'dropoff',
+                      markerKey: const Key('ord_map_dropoff'),
+                      position: AppLatLng(dropoff.latitude, dropoff.longitude),
+                      icon: const AppMarkerIcon.dropoffSquare(),
+                    ),
+                  for (final m in markers)
+                    AppMapMarker(
+                      id: 'courier_${m.employeeId}',
+                      markerKey: Key('ord_map_courier_${m.employeeId}'),
+                      position: m == courier && shown != null
+                          ? shown
+                          : AppLatLng(m.latitude, m.longitude),
+                      icon: const AppMarkerIcon.courierPin(),
+                    ),
+                ],
+              ),
             ),
           ),
           if (p.isLoading && markers.isEmpty)

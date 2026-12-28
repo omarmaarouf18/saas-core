@@ -1850,11 +1850,11 @@ abstract class AppLocalizations {
   /// **'Welcome'**
   String get authLoginTitle;
 
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
+  /// Said once, right after signing in, before the home screen opens.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to order and follow your orders'**
-  String get authLoginSubtitle;
+  /// **'Hello, {name}'**
+  String authWelcomeName(String name);
 
   /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
   ///
@@ -1921,42 +1921,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New account'**
   String get authSignupTitle;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'Who are you?'**
-  String get authRoleQuestion;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'Customer'**
-  String get authRoleCustomer;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'I want to send orders'**
-  String get authRoleCustomerHint;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'Business owner'**
-  String get authRoleOwner;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'I have a company and couriers'**
-  String get authRoleOwnerHint;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'Couriers get their accounts from their business owner.'**
-  String get authCourierNote;
 
   /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
   ///
@@ -7004,12 +6968,6 @@ abstract class AppLocalizations {
   /// **'Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.'**
   String get custPriceApproxDisclaimer;
 
-  /// ROAD-DISTANCE: label for the distance & ETA line on booking and order views.
-  ///
-  /// In en, this message translates to:
-  /// **'Trip distance'**
-  String get custDistanceLabel;
-
   /// ACCOUNT-DELETE: in-app account deletion (issue #61).
   ///
   /// In en, this message translates to:
@@ -7193,8 +7151,8 @@ abstract class AppLocalizations {
   /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
   ///
   /// In en, this message translates to:
-  /// **'This account signs in with its email and password.'**
-  String get socialCustomersOnly;
+  /// **'No staff account uses this email. Ask your company to add you.'**
+  String get socialNoAccount;
 
   /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
   ///
@@ -7219,6 +7177,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter your name and phone so the courier can reach you.'**
   String get socialSignupBody;
+
+  /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your name and phone to finish your business account.'**
+  String get socialSignupBodyConsole;
 
   /// SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12).
   ///

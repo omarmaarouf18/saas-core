@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  # PINNED with build-apk.yml and saas-core CI; bump together.
+  # PINNED with build-apk.yml, saas-core CI and shorebird.yaml; bump together.
   FLUTTER_VERSION: '3.44.9'
   WADDIFY_APPS: ${{ inputs.apps || 'all' }}
   API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
@@ -54,6 +54,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$OFFSET" =~ ^[0-9]+$ ]] || { echo "STORE_BUILD_NUMBER_OFFSET must be a number"; exit 1; }
+          # build-apk.yml uses the multiples of 10 (one Shorebird version space).
+          [ $(( OFFSET % 10 )) -eq 0 ] || { echo "STORE_BUILD_NUMBER_OFFSET must be a multiple of 10"; exit 1; }
           [ "$GITHUB_RUN_ATTEMPT" -le 9 ] || { echo "More than 9 attempts: start a new run"; exit 1; }
           VALUE=$(( OFFSET + GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT ))
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
@@ -124,6 +126,19 @@ jobs:
         if: steps.cfg.outputs.ready == 'true'
         run: flutter pub get
 
+      # SHOREBIRD-1: store builds that can get patches (docs/SHOREBIRD.md).
+      - name: Shorebird on or off
+        if: steps.cfg.outputs.ready == 'true'
+        id: shorebird
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: bash tool/shorebird_mode.sh
+
+      - uses: shorebirdtech/setup-shorebird@v1
+        if: steps.shorebird.outputs.enabled == 'true'
+        with:
+          cache: true
+
       # Same rule as build-apk.yml: push only when the Firebase config lists
       # all three application IDs (ADR-0030), otherwise build without it.
       - name: Firebase config for push
@@ -154,6 +169,8 @@ jobs:
         if: steps.cfg.outputs.ready == 'true'
         env:
           WADDIFY_BUILD_NUMBER: ${{ needs.build-number.outputs.value }}
+          WADDIFY_SHOREBIRD: ${{ steps.shorebird.outputs.enabled }}
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -183,6 +200,7 @@ jobs:
           {
             echo "### Google Play internal testing"
             echo "- Apps: \`$WADDIFY_APPS\`, build \`${{ needs.build-number.outputs.value }}\`"
+            echo "- Shorebird patches: ${{ steps.shorebird.outputs.enabled == 'true' && 'on' || 'off in this build (docs/SHOREBIRD.md)' }}"
             echo "- Move to closed testing: run **Store testing (promote to closed)**."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -261,6 +279,19 @@ jobs:
         if: steps.cfg.outputs.ready == 'true'
         run: flutter pub get
 
+      # SHOREBIRD-1: store builds that can get patches (docs/SHOREBIRD.md).
+      - name: Shorebird on or off
+        if: steps.cfg.outputs.ready == 'true'
+        id: shorebird
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: bash tool/shorebird_mode.sh
+
+      - uses: shorebirdtech/setup-shorebird@v1
+        if: steps.shorebird.outputs.enabled == 'true'
+        with:
+          cache: true
+
       # match clones the private certificates repo with a GitHub App token
       # (same app as the other cross-repo workflows, ADR-0010).
       - name: Token for the match certificates repo
@@ -277,6 +308,8 @@ jobs:
         if: steps.cfg.outputs.ready == 'true'
         env:
           WADDIFY_BUILD_NUMBER: ${{ needs.build-number.outputs.value }}
+          WADDIFY_SHOREBIRD: ${{ steps.shorebird.outputs.enabled }}
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
@@ -309,6 +342,7 @@ jobs:
           {
             echo "### TestFlight internal testing"
             echo "- Apps: \`$WADDIFY_APPS\`, build \`${{ needs.build-number.outputs.value }}\`"
+            echo "- Shorebird patches: ${{ steps.shorebird.outputs.enabled == 'true' && 'on' || 'off in this build (docs/SHOREBIRD.md)' }}"
             echo "- Builds appear for internal testers after Apple finishes processing (usually 5–30 min)."
             echo "- External (closed) testers: run **Store testing (promote to closed)**."
           } >> "$GITHUB_STEP_SUMMARY"

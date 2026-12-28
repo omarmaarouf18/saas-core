@@ -258,7 +258,7 @@ func doSuspend(a *Auth, userID string) *httptest.ResponseRecorder {
 
 func assertNotSuspended(t *testing.T, mongoStore *store.MongoDB, userID string) {
 	t.Helper()
-	u := mongoStore.GetByID(context.Background(), userID)
+	u := userByID(t, mongoStore, userID)
 	if u == nil {
 		t.Fatalf("user %s disappeared from store", userID)
 	}
@@ -293,7 +293,7 @@ func TestSuspendAccount_RevokesSessions(t *testing.T) {
 			t.Errorf("expected %s token to be revoked after suspension, got: %v", name, err)
 		}
 	}
-	u := mongoStore.GetByID(context.Background(), owner.ID)
+	u := userByID(t, mongoStore, owner.ID)
 	if u == nil || u.EffectiveAccountStatus() != models.AccountStatusSuspended {
 		t.Fatalf("expected owner to be suspended, got %+v", u)
 	}
@@ -491,7 +491,6 @@ type persistScenario struct {
 
 func newPersistScenario(t *testing.T, name string, a *Auth, mongoStore *store.MongoDB) persistScenario {
 	t.Helper()
-	ctx := context.Background()
 	switch name {
 	case "freeze":
 		owner, emp, ownerPassword, _ := seedOwnerAndEmployee(t, mongoStore)
@@ -504,7 +503,7 @@ func newPersistScenario(t *testing.T, name string, a *Auth, mongoStore *store.Mo
 				return rec
 			},
 			saved: func() bool {
-				u := mongoStore.GetByID(ctx, emp.ID)
+				u := userByID(t, mongoStore, emp.ID)
 				return u != nil && !u.IsActive
 			},
 			reRevokeEvent: "EMPLOYEE_FREEZE_REREVOKE_FAILED",
@@ -516,7 +515,7 @@ func newPersistScenario(t *testing.T, name string, a *Auth, mongoStore *store.Mo
 			subject: user.ID,
 			do:      func() *httptest.ResponseRecorder { return doResetPassword(a, user.Email, resetToken, newPassword) },
 			saved: func() bool {
-				u := mongoStore.GetByID(ctx, user.ID)
+				u := userByID(t, mongoStore, user.ID)
 				return u != nil && bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(newPassword)) == nil
 			},
 			reRevokeEvent: "PASSWORD_RESET_REREVOKE_FAILED",
@@ -528,7 +527,7 @@ func newPersistScenario(t *testing.T, name string, a *Auth, mongoStore *store.Mo
 			subject: emp.ID, // an employee reached through the owner cascade
 			do:      func() *httptest.ResponseRecorder { return doSuspend(a, owner.ID) },
 			saved: func() bool {
-				u := mongoStore.GetByID(ctx, owner.ID)
+				u := userByID(t, mongoStore, owner.ID)
 				return u != nil && u.EffectiveAccountStatus() == models.AccountStatusSuspended
 			},
 			reRevokeEvent: "ACCOUNT_SUSPEND_REREVOKE_FAILED",

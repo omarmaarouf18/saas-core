@@ -10,6 +10,7 @@ import '../../../services/social_sign_in.dart';
 import '../../../ui/qd_ui.dart';
 import '../auth_forms.dart';
 import '../auth_nav.dart';
+import '../flight/auth_stage.dart';
 import '../social_code_page.dart';
 import '../social_signup_page.dart';
 import 'google_logo_painter.dart';
@@ -78,12 +79,12 @@ class _SocialButtonsState extends State<SocialButtons> {
         showAccountRestoredNotice(context, auth);
         await AuthNavScope.of(context).goHome(context);
       case SocialSignupNeeded():
-        await Navigator.of(context).push<void>(MaterialPageRoute(
-            builder: (_) =>
-                SocialSignupPage(signup: result as SocialSignupNeeded)));
+        await Navigator.of(context).push<void>(authRoute(context,
+            (_) => SocialSignupPage(signup: result as SocialSignupNeeded)));
       case SocialCodeNeeded():
-        await Navigator.of(context).push<void>(MaterialPageRoute(
-            builder: (_) => SocialCodePage(
+        await Navigator.of(context).push<void>(authRoute(
+            context,
+            (_) => SocialCodePage(
                 provider: provider, first: result as SocialCodeNeeded)));
     }
   }

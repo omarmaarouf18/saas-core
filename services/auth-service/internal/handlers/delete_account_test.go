@@ -156,7 +156,7 @@ func TestDeleteAccount_Customer(t *testing.T) {
 	if !reflect.DeepEqual(e.backend.calls, []string{callClose}) {
 		t.Errorf("calls before the end of the delay: %v", e.backend.calls)
 	}
-	u := e.s.GetByID(ctx, "cust1")
+	u := userByID(t, e.s, "cust1")
 	if u == nil {
 		t.Fatal("the user was erased too early")
 	}
@@ -176,7 +176,7 @@ func TestDeleteAccount_Customer(t *testing.T) {
 	if c, _ := e.backend.bodies[3]["contacts"].([]any); len(c) != 2 || c[0] != "cust1@example.com" {
 		t.Errorf("contacts = %v", c)
 	}
-	if e.s.GetByID(ctx, "cust1") != nil {
+	if userByID(t, e.s, "cust1") != nil {
 		t.Error("the user record is still there")
 	}
 	if _, err := e.s.GetAndConsumePendingEmailChange(ctx, "cust1", "123456"); err == nil {
@@ -188,7 +188,7 @@ func TestDeleteAccount_Customer(t *testing.T) {
 			t.Errorf("document %s is still there", k)
 		}
 	}
-	if e.s.GetByID(ctx, "bystander2") == nil {
+	if userByID(t, e.s, "bystander2") == nil {
 		t.Error("another user was deleted")
 	}
 	f, err := e.a.storage.OpenFile("kyb/bystander2/id_front.png")
@@ -218,13 +218,13 @@ func TestDeleteAccount_OwnerTakesStaffAlong(t *testing.T) {
 		t.Errorf("staff of a closed owner signed in: %d %s", rec.Code, rec.Body)
 	}
 	e.a.purgeDueAccounts(ctx, afterDelay())
-	if e.s.GetByID(ctx, "owner1") != nil || e.s.GetByID(ctx, "staff22") != nil {
+	if userByID(t, e.s, "owner1") != nil || userByID(t, e.s, "staff22") != nil {
 		t.Error("owner or staff record is still there")
 	}
 	if _, err := jwtutil.ValidateToken(staffTok); err == nil {
 		t.Error("the staff session survived")
 	}
-	if e.s.GetByID(ctx, "otherstaff3") == nil {
+	if userByID(t, e.s, "otherstaff3") == nil {
 		t.Error("another owner's staff was deleted")
 	}
 	if got := e.backend.bodies[1]["user_ids"]; !reflect.DeepEqual(got, []any{"owner1", "staff22"}) {
@@ -243,7 +243,7 @@ func TestDeleteAccount_EmployeeLeavesOwner(t *testing.T) {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
 	e.a.purgeDueAccounts(context.Background(), afterDelay())
-	if e.s.GetByID(context.Background(), "staff22") != nil || e.s.GetByID(context.Background(), "owner1") == nil {
+	if userByID(t, e.s, "staff22") != nil || userByID(t, e.s, "owner1") == nil {
 		t.Error("want the employee gone and the owner untouched")
 	}
 }
@@ -278,7 +278,7 @@ func TestDeleteAccount_Refused(t *testing.T) {
 	if rec := e.delete(tok, rightPassword); rec.Code != http.StatusTooManyRequests {
 		t.Errorf("after repeated wrong passwords: %d, want 429", rec.Code)
 	}
-	if e.s.GetByID(context.Background(), "cust1") == nil {
+	if userByID(t, e.s, "cust1") == nil {
 		t.Error("the user was deleted")
 	}
 }
@@ -307,7 +307,7 @@ func TestDeleteAccount_BlockedKeepsSession(t *testing.T) {
 	if _, err := jwtutil.ValidateToken(tok); err != nil {
 		t.Errorf("a refused deletion signed the user out: %v", err)
 	}
-	if u := e.s.GetByID(context.Background(), "cust1"); u.DeleteAfter != nil {
+	if u := userByID(t, e.s, "cust1"); u.DeleteAfter != nil {
 		t.Error("a refused deletion was scheduled")
 	}
 	if !reflect.DeepEqual(e.backend.calls, []string{callClose}) {
@@ -340,7 +340,7 @@ func TestPurgeDueAccounts_FailedStepIsRetried(t *testing.T) {
 			e.a.purgeDueAccounts(ctx, afterDelay())
 			left := 0
 			for _, id := range []string{"cust1", "second2"} {
-				if e.s.GetByID(ctx, id) != nil {
+				if userByID(t, e.s, id) != nil {
 					left++
 				}
 			}
@@ -348,7 +348,7 @@ func TestPurgeDueAccounts_FailedStepIsRetried(t *testing.T) {
 				t.Fatalf("%d of 2 user records left, want only the failed one", left)
 			}
 			e.a.purgeDueAccounts(ctx, afterDelay())
-			if e.s.GetByID(ctx, "cust1") != nil || e.s.GetByID(ctx, "second2") != nil {
+			if userByID(t, e.s, "cust1") != nil || userByID(t, e.s, "second2") != nil {
 				t.Error("the second run did not finish the deletion")
 			}
 		})
@@ -366,7 +366,7 @@ func TestPurgeDueAccounts_UnconfiguredServiceFails(t *testing.T) {
 	}
 	e.a.chatServiceURL = ""
 	e.a.purgeDueAccounts(context.Background(), afterDelay())
-	if e.s.GetByID(context.Background(), "cust1") == nil {
+	if userByID(t, e.s, "cust1") == nil {
 		t.Error("the user record is gone")
 	}
 }
@@ -381,7 +381,7 @@ func TestDeleteAccount_CloseFails(t *testing.T) {
 	if rec := e.delete(tok, rightPassword); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("%d %s, want 503", rec.Code, rec.Body)
 	}
-	if e.s.GetByID(context.Background(), "cust1").DeleteAfter != nil {
+	if userByID(t, e.s, "cust1").DeleteAfter != nil {
 		t.Error("the deletion was scheduled")
 	}
 	if _, err := jwtutil.ValidateToken(tok); err != nil {
@@ -412,7 +412,7 @@ func TestSignInRestoresClosedAccount(t *testing.T) {
 				t.Errorf("calls %v, want %v", e.backend.calls, wantCalls)
 			}
 			e.a.purgeDueAccounts(ctx, afterDelay())
-			if e.s.GetByID(ctx, "user1") == nil {
+			if userByID(t, e.s, "user1") == nil {
 				t.Error("a restored account was erased")
 			}
 			if rec := e.login("user1"); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "account_restored") {
@@ -438,7 +438,7 @@ func TestSignInRestoresClosedAccount_2FA(t *testing.T) {
 	if rec := e.login("cust1"); rec.Code != http.StatusOK {
 		t.Fatalf("login: %d %s", rec.Code, rec.Body)
 	}
-	if e.s.GetByID(ctx, "cust1").DeleteAfter == nil {
+	if userByID(t, e.s, "cust1").DeleteAfter == nil {
 		t.Fatal("the password alone restored the account")
 	}
 	if err := e.s.SetOTP(ctx, "cust1@example.com", "123456"); err != nil {
@@ -449,7 +449,7 @@ func TestSignInRestoresClosedAccount_2FA(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"account_restored":true`) {
 		t.Fatalf("verify: %d %s", rec.Code, rec.Body)
 	}
-	if e.s.GetByID(ctx, "cust1").DeleteAfter != nil {
+	if userByID(t, e.s, "cust1").DeleteAfter != nil {
 		t.Error("the account is still closed")
 	}
 }

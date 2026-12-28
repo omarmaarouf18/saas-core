@@ -573,7 +573,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	}
 
 	// Status should still be KYCNone since not all 4 are uploaded
-	u := s.GetByID(ctx, owner.ID)
+	u := userByID(t, s, owner.ID)
 	if u.KYCStatus != models.KYCNone {
 		t.Errorf("Expected KYCStatus to be empty, got %s", u.KYCStatus)
 	}
@@ -599,7 +599,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	}
 
 	// Now status should be KYCPendingApproval
-	u = s.GetByID(ctx, owner.ID)
+	u = userByID(t, s, owner.ID)
 	if u.KYCStatus != models.KYCPendingApproval {
 		t.Errorf("Expected KYCStatus to be pending, got %s", u.KYCStatus)
 	}
@@ -725,7 +725,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	}
 
 	// Verify status is KYCRejected in DB and reviewer_id is recorded
-	u = s.GetByID(ctx, owner.ID)
+	u = userByID(t, s, owner.ID)
 	if u.KYCStatus != models.KYCRejected || u.RejectionReason != "blurry ID photo" {
 		t.Errorf("Expected KYCStatus to be rejected with reason, got status: %s, reason: %s", u.KYCStatus, u.RejectionReason)
 	}
@@ -765,7 +765,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 		t.Errorf("Expected 200 OK for approve, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
 
-	u = s.GetByID(ctx, owner.ID)
+	u = userByID(t, s, owner.ID)
 	if u.KYCStatus != models.KYCApproved {
 		t.Errorf("Expected KYCStatus to be approved, got %s", u.KYCStatus)
 	}
@@ -791,7 +791,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	a.UploadKYE(rec, req)
 
 	// Employee status should now be pending
-	emp := s.GetByID(ctx, employee.ID)
+	emp := userByID(t, s, employee.ID)
 	if emp.KYEStatus != models.KYCPendingApproval {
 		t.Errorf("Expected KYEStatus to be pending, got %s", emp.KYEStatus)
 	}
@@ -811,7 +811,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 		t.Errorf("Expected 200 OK for employee approve, got %d", rec.Code)
 	}
 
-	emp = s.GetByID(ctx, employee.ID)
+	emp = userByID(t, s, employee.ID)
 	if emp.KYEStatus != models.KYCApproved {
 		t.Errorf("Expected KYEStatus to be approved, got %s", emp.KYEStatus)
 	}
@@ -1758,7 +1758,7 @@ func TestAuth_ExtraGaps(t *testing.T) {
 			req.Header.Set("X-Internal-Token", a.internalServiceToken)
 			req.Header.Set("X-Reviewer-Token", "invalid-token-123")
 			a.limiter.ResetReviewer(a.getClientIP(req))
-			a.limiter.ResetReviewer(hashToken("invalid-token-123"))
+			a.limiter.ResetReviewer("tok_prefix:" + hashTokenPrefix("invalid-token-123"))
 			_, err := a.authenticateReviewer(req)
 			if err == nil || err.Error() != "invalid reviewer token" {
 				t.Errorf("expected 'invalid reviewer token' error, got: %v", err)
@@ -3484,7 +3484,7 @@ func TestDeviceToken_RegistrationAndUpsert(t *testing.T) {
 		t.Fatalf("Expected 200 OK for token registration, got %d. Body: %s", rec1.Code, rec1.Body.String())
 	}
 
-	u1 := mongoStore.GetByID(ctx, user.ID)
+	u1 := userByID(t, mongoStore, user.ID)
 	if len(u1.DeviceTokens) != 1 || u1.DeviceTokens[0].Token != "fcm-token-android-123" {
 		t.Fatalf("Expected 1 device token 'fcm-token-android-123', got %+v", u1.DeviceTokens)
 	}
@@ -3500,7 +3500,7 @@ func TestDeviceToken_RegistrationAndUpsert(t *testing.T) {
 		t.Fatalf("Expected 200 OK for token re-registration, got %d", rec2.Code)
 	}
 
-	u2 := mongoStore.GetByID(ctx, user.ID)
+	u2 := userByID(t, mongoStore, user.ID)
 	if len(u2.DeviceTokens) != 1 {
 		t.Fatalf("Expected no duplicate tokens (len=1), got len=%d", len(u2.DeviceTokens))
 	}
@@ -3516,7 +3516,7 @@ func TestDeviceToken_RegistrationAndUpsert(t *testing.T) {
 		t.Fatalf("Expected 200 OK for second token registration, got %d", rec3.Code)
 	}
 
-	u3 := mongoStore.GetByID(ctx, user.ID)
+	u3 := userByID(t, mongoStore, user.ID)
 	if len(u3.DeviceTokens) != 2 {
 		t.Fatalf("Expected 2 device tokens for multi-device support, got len=%d", len(u3.DeviceTokens))
 	}
@@ -3532,7 +3532,7 @@ func TestDeviceToken_RegistrationAndUpsert(t *testing.T) {
 		t.Fatalf("Expected 200 OK for token unregistration, got %d", rec4.Code)
 	}
 
-	u4 := mongoStore.GetByID(ctx, user.ID)
+	u4 := userByID(t, mongoStore, user.ID)
 	if len(u4.DeviceTokens) != 1 || u4.DeviceTokens[0].Token != "fcm-token-ios-456" {
 		t.Fatalf("Expected only ios token remaining, got %+v", u4.DeviceTokens)
 	}
@@ -3548,7 +3548,7 @@ func TestDeviceToken_RegistrationAndUpsert(t *testing.T) {
 		t.Fatalf("Expected 200 OK for action=unregister, got %d", rec5.Code)
 	}
 
-	u5 := mongoStore.GetByID(ctx, user.ID)
+	u5 := userByID(t, mongoStore, user.ID)
 	if len(u5.DeviceTokens) != 0 {
 		t.Fatalf("Expected 0 device tokens remaining, got len=%d", len(u5.DeviceTokens))
 	}

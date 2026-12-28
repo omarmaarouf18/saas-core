@@ -1111,9 +1111,15 @@
   "@authLoginTitle": {
     "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
   },
-  "authLoginSubtitle": "Sign in to order and follow your orders",
-  "@authLoginSubtitle": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
+  "authWelcomeName": "Hello, {name}",
+  "@authWelcomeName": {
+    "description": "Said once, right after signing in, before the home screen opens.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Mona"
+      }
+    }
   },
   "authEmailLabel": "Email",
   "@authEmailLabel": {
@@ -1157,30 +1163,6 @@
   },
   "authSignupTitle": "New account",
   "@authSignupTitle": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleQuestion": "Who are you?",
-  "@authRoleQuestion": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleCustomer": "Customer",
-  "@authRoleCustomer": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleCustomerHint": "I want to send orders",
-  "@authRoleCustomerHint": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleOwner": "Business owner",
-  "@authRoleOwner": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleOwnerHint": "I have a company and couriers",
-  "@authRoleOwnerHint": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authCourierNote": "Couriers get their accounts from their business owner.",
-  "@authCourierNote": {
     "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
   },
   "authNameLabel": "Name",
@@ -5164,10 +5146,6 @@
   "@custPriceApproxDisclaimer": {
     "description": "ROAD-DISTANCE: footnote when quote fails and client falls back to straight-line estimate."
   },
-  "custDistanceLabel": "Trip distance",
-  "@custDistanceLabel": {
-    "description": "ROAD-DISTANCE: label for the distance & ETA line on booking and order views."
-  },
   "authAccountRestored": "Welcome back. Your account won't be deleted.",
   "@authAccountRestored": {
     "description": "ACCOUNT-DELETE: in-app account deletion (issue #61)."
@@ -5333,8 +5311,8 @@
   "@socialEmailMissing": {
     "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
   },
-  "socialCustomersOnly": "This account signs in with its email and password.",
-  "@socialCustomersOnly": {
+  "socialNoAccount": "No staff account uses this email. Ask your company to add you.",
+  "@socialNoAccount": {
     "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
   },
   "socialTicketInvalid": "That took too long. Go back and sign in again.",
@@ -5351,6 +5329,10 @@
   },
   "socialSignupBody": "Enter your name and phone so the courier can reach you.",
   "@socialSignupBody": {
+    "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
+  },
+  "socialSignupBodyConsole": "Enter your name and phone to finish your business account.",
+  "@socialSignupBodyConsole": {
     "description": "SOCIAL-SIGN-IN: Google and Apple sign-in (issue #12)."
   },
   "socialSignupPrivateEmail": "Your email stays hidden. Apple forwards our messages to you.",

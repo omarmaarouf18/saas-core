@@ -7,7 +7,6 @@ import (
 	"log"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,12 +21,16 @@ const (
 	auditKYCReview         = "kyc.review"
 	auditAccountSuspend    = "account.suspend"
 	auditAccountReactivate = "account.reactivate"
+	auditAccountView       = "account.view"
 	auditUserDocumentsView = "user_documents.view"
 	auditDocumentView      = "document.view"
 	auditTeamAdd           = "team.add"
 	auditTeamRole          = "team.role_change"
 	auditTeamStop          = "team.stop"
 	auditTeamToken         = "team.token_renew"
+	auditRoleAdd           = "role.add"
+	auditRoleChange        = "role.change"
+	auditRoleDelete        = "role.delete"
 	auditApprovalRequest   = "approval.request"
 	auditApprovalApprove   = "approval.approve"
 	auditApprovalReject    = "approval.reject"
@@ -81,35 +84,4 @@ func (a *Auth) recordAdminAudit(r *http.Request, actorID, action, targetType, ta
 		log.Printf("[ADMIN-AUDIT] failed to persist %s record: %v", action, err)
 		handlerutil.ShipSecurityEvent(ctx, "ADMIN_AUDIT_WRITE_FAILED", "auth-service", actorID, "", "action="+action+" target="+targetType+":"+targetID, handlerutil.GetClientIP(r))
 	}
-}
-
-// parseAdminAuditQuery reads the filter and limit shared by every
-// /internal/admin-audit endpoint: actor_id, action, target_id, from, to
-// (RFC 3339) and limit (1..1000, default 100).
-func parseAdminAuditQuery(r *http.Request) (store.AdminAuditFilter, int64, bool) {
-	q := r.URL.Query()
-	f := store.AdminAuditFilter{
-		ActorIDs: handlerutil.QueryList(q, "actor_id"),
-		Action:   strings.TrimSpace(q.Get("action")),
-		TargetID: strings.TrimSpace(q.Get("target_id")),
-	}
-	for key, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
-		if v := strings.TrimSpace(q.Get(key)); v != "" {
-			t, err := time.Parse(time.RFC3339Nano, v)
-			if err != nil {
-				return f, 0, false
-			}
-			t = t.UTC()
-			*dst = &t
-		}
-	}
-	limit := int64(100)
-	if v := q.Get("limit"); v != "" {
-		l, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || l < 1 || l > adminAuditMaxLimit {
-			return f, 0, false
-		}
-		limit = l
-	}
-	return f, limit, true
 }

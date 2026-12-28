@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -41,7 +40,7 @@ func TestSavedAddresses_LabelRequiredAndMax100Runes(t *testing.T) {
 			t.Errorf("label %q: expected 400 label is required, got %d: %s", label, rec.Code, rec.Body.String())
 		}
 	}
-	user := s.GetByID(context.Background(), userID)
+	user := userByID(t, s, userID)
 	if user != nil && len(user.SavedAddresses) != 0 {
 		t.Fatalf("rejected writes must not store anything, got %+v", user.SavedAddresses)
 	}
@@ -54,7 +53,7 @@ func TestSavedAddresses_LabelRequiredAndMax100Runes(t *testing.T) {
 	if rec := send("  " + strings.Repeat("ب", 100) + "  "); rec.Code != http.StatusOK {
 		t.Fatalf("100-rune label: expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	user = s.GetByID(context.Background(), userID)
+	user = userByID(t, s, userID)
 	if user == nil || len(user.SavedAddresses) != 1 || user.SavedAddresses[0].Label != strings.Repeat("ب", 100) {
 		t.Fatalf("expected the trimmed 100-rune label stored, got %+v", user)
 	}

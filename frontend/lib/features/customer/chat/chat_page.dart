@@ -633,6 +633,8 @@ class _BubbleContent extends StatelessWidget {
 
   final ChatMessage message;
 
+  static const double _imageHeight = 160;
+
   @override
   Widget build(BuildContext context) {
     final c = QdColors.of(context);
@@ -688,8 +690,24 @@ class _BubbleContent extends StatelessWidget {
             borderRadius: BorderRadius.circular(QdRadius.sm),
             child: Image.network(
               url,
-              height: 160,
+              height: _imageHeight,
+              // Decode at the drawn height, not at the size it was taken in.
+              cacheHeight:
+                  (_imageHeight * MediaQuery.devicePixelRatioOf(context))
+                      .ceil(),
               fit: BoxFit.cover,
+              // Holds the space while the photo loads, so the messages
+              // below do not jump when it arrives.
+              frameBuilder: (_, child, frame, sync) => sync || frame != null
+                  ? child
+                  : Container(
+                      key: const Key('chat_image_loading'),
+                      width: 160,
+                      height: 160,
+                      color: c.fillMuted,
+                      child: Icon(Icons.image_outlined,
+                          size: QdSize.icon, color: c.textSecondary),
+                    ),
               errorBuilder: (_, __, ___) => fileRow,
             ),
           )

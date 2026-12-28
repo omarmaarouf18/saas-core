@@ -23,6 +23,7 @@
 5. `ci(CONTINUITY): let the GitLab pipeline be started through the API`
 6. `fix(CONTINUITY): get the Flutter packages before the GitLab gate`
 7. `feat(CONTINUITY): spend GitLab minutes only when GitHub does not deploy`
+8. `fix(CONTINUITY): keep older releases out after a deploy from GitLab`
 
 ## Verification
 - Drill on a throwaway VM container (sshd, its own Docker, no internet): first deploy to an empty VM, upgrade to a newer commit, and a deploy with a broken user-service that rolled back. All 5 services answered the deploy.yml health checks after each.
@@ -31,17 +32,17 @@
 - `snapshot.sh` with a test key: repositories restored from the encrypted bundles.
 - `run-e2e.sh`: the E2E suite passed on its staging stack, with the console built from git.
 - `scripts/test_continuity.sh` and `scripts/test_release.sh`: all tests pass.
+- First real takeover (2026-12-26): a release pushed to GitLab only passed `gate`, `e2e` and `publish` there. The updater on the VM waited 10 minutes, deployed it by itself, all 5 health checks passed, and it has reported "up to date" since.
 
 ## Unverified
-- `.gitlab-ci.yml` has not run on GitLab. The tools image could not be built in the authoring sandbox (deb.debian.org is blocked there).
 - The drill used stand-in base images (package downloads were blocked), a chat image built from the weft source, and test secrets.
 - `deploy-direct.sh` without `--skip-gates`, `--gitlab`, and the images, `gh` and upload parts of `snapshot.sh` have not been run end to end.
 
-- `make release` has pushed only to local test repositories so far. Whether GitLab keeps the SSH connection open while the pre-push gate runs shows on the first release.
-
-- The updater has not run against the real GitLab registry or under systemd on the VM, and the part of the publish job that makes its release has not run on GitLab (the rest has).
+- A release to both sides after a GitLab-only one has not been made yet. Until it is made, any run of `deploy.yml` in saas-core-deploy puts the older release back, because the copy there does not have the step that refuses it.
 
 ## Follow-ups / out-of-lane findings
+- The updater's GitLab token (scope `read_registry`) expires on 2027-12-25.
+- `RELEASE_GITLAB=1 make release` failed in its own pre-push gate, because the variable reached the cases of `scripts/test_release.sh`. Fixed there.
 - `make ci-full` always failed: it exports `CI_SCOPE`, which broke five cases of `scripts/test_changed_scope.sh`. Fixed here, because the backup path runs the full gate.
 - On a VM without certificates `deploy.yml` generates mTLS keys the containers cannot read (mode 600) and none for the reviewer console. `deploy-remote.sh` works around it; the normal pipeline still has it.
 - Two consecutive releases of the side-loaded APKs are signed with different debug keys, so a phone cannot install one over the other.

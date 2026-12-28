@@ -6,6 +6,8 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/qd_ui.dart';
 import 'auth_forms.dart';
+import 'flight/auth_error.dart';
+import 'flight/auth_stage.dart';
 import 'otp_page.dart';
 import 'widgets/auth_scaffold.dart';
 import 'widgets/social_buttons.dart';
@@ -37,8 +39,25 @@ class _SignupPageState extends State<SignupPage> {
   String? _passwordError;
   bool _submitting = false;
 
+  final _nameFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  final _nameBox = GlobalKey();
+  final _emailBox = GlobalKey();
+  final _passwordBox = GlobalKey();
+  final _submitBox = GlobalKey();
+  late final Listenable _form = Listenable.merge(
+      [_name, _email, _password, _nameFocus, _emailFocus, _passwordFocus]);
+
+  /// The pigeon follows what is filled in and focused.
+  void _moved() => setState(() {});
+
   @override
   void dispose() {
+    _form.removeListener(_moved);
+    _nameFocus.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     _name.dispose();
     _email.dispose();
     _password.dispose();
@@ -58,6 +77,7 @@ class _SignupPageState extends State<SignupPage> {
   @override
   void initState() {
     super.initState();
+    _form.addListener(_moved);
     assert(AppClient.current.canSignUp,
         '${AppClient.current.name} has no signup (ADR-0030)');
   }
@@ -76,9 +96,8 @@ class _SignupPageState extends State<SignupPage> {
     if (auth.error != null) return; // shown in the banner
     // On top of the form: going back from the code keeps what was typed (a
     // wrong email can be fixed and sent again).
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => OtpPage(email: email, devOtp: devOtp),
-    ));
+    await Navigator.of(context).push<void>(
+        authRoute(context, (_) => OtpPage(email: email, devOtp: devOtp)));
   }
 
   void _back() {
@@ -93,7 +112,29 @@ class _SignupPageState extends State<SignupPage> {
     final error = authErrorText(l10n, auth);
     final rtlName = startsRtl(_name.text);
 
-    return AuthScaffold(
+    final nameDone = validateName(l10n, _name.text) == null;
+    final emailDone = validateEmail(l10n, _email.text) == null;
+    final passwordDone = validateNewPassword(l10n, _password.text) == null;
+
+    return AuthStage(
+      disc: AuthDisc.signup,
+      title: l10n.authSignupTitle,
+      perches: [
+        AuthPerch(_nameBox,
+            done: nameDone,
+            focused: _nameFocus.hasFocus,
+            error: _nameError != null),
+        AuthPerch(_emailBox,
+            done: emailDone,
+            focused: _emailFocus.hasFocus,
+            error: _emailError != null),
+        AuthPerch(_passwordBox,
+            done: passwordDone,
+            focused: _passwordFocus.hasFocus,
+            error: _passwordError != null),
+      ],
+      failed: error != null,
+      button: _submitBox,
       onBack: _back,
       footer: AuthFooterLink(
         key: const Key('signup_to_login'),
@@ -102,36 +143,31 @@ class _SignupPageState extends State<SignupPage> {
         onTap: _back,
       ),
       children: [
-        const SizedBox(height: QdSpace.x3),
-        AuthHeading(title: l10n.authSignupTitle),
-        const SizedBox(height: QdSpace.x5),
         if (error != null) ...[
-          QdBanner(
+          AuthError(
             key: const Key('signup_error'),
-            tone: QdBannerTone.danger,
-            icon: Icons.error_outline,
             message: error,
             actionLabel: l10n.retry,
             onAction: _submit,
           ),
           const SizedBox(height: QdSpace.x4),
         ],
-        Builder(builder: (context) {
-          final c = QdColors.of(context);
-          final client = AppClient.current;
-          return Text(
-            client == AppClient.console
-                ? l10n.authSignupHintConsole(AppClient.employees.displayName)
-                : l10n.authSignupHintCustomer(AppClient.console.displayName),
-            key: const Key('signup_app_hint'),
-            style: QdText.caption.copyWith(color: c.textSecondary),
-          );
-        }),
+        AuthNote(
+          AppClient.current == AppClient.console
+              ? l10n.authSignupHintConsole(AppClient.employees.displayName)
+              : l10n.authSignupHintCustomer(AppClient.console.displayName),
+          key: const Key('signup_app_hint'),
+          small: true,
+        ),
         const SizedBox(height: QdSpace.x4),
         QdTextField(
           key: const Key('signup_name'),
           label: l10n.authNameLabel,
           controller: _name,
+          focusNode: _nameFocus,
+          boxKey: _nameBox,
+          onInk: true,
+          done: nameDone,
           errorText: _nameError,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.name],
@@ -145,6 +181,10 @@ class _SignupPageState extends State<SignupPage> {
           label: l10n.authEmailLabel,
           hint: l10n.authEmailHint,
           controller: _email,
+          focusNode: _emailFocus,
+          boxKey: _emailBox,
+          onInk: true,
+          done: emailDone,
           ltr: true,
           errorText: _emailError,
           keyboardType: TextInputType.emailAddress,
@@ -159,6 +199,10 @@ class _SignupPageState extends State<SignupPage> {
           key: const Key('signup_password'),
           label: l10n.authPasswordLabel,
           controller: _password,
+          focusNode: _passwordFocus,
+          boxKey: _passwordBox,
+          onInk: true,
+          done: passwordDone,
           obscure: true,
           errorText: _passwordError,
           helperText: l10n.authPasswordHelp,
@@ -169,13 +213,16 @@ class _SignupPageState extends State<SignupPage> {
             if (_passwordError != null) setState(() => _passwordError = null);
           },
         ),
-        const SizedBox(height: QdSpace.x5),
-        QdButton(
-          key: const Key('signup_submit'),
-          label: l10n.authCreateAccount,
-          loading: _submitting,
-          fullWidth: true,
-          onPressed: _submit,
+        const SizedBox(height: kPerchGap),
+        KeyedSubtree(
+          key: _submitBox,
+          child: QdButton(
+            key: const Key('signup_submit'),
+            label: l10n.authCreateAccount,
+            loading: _submitting,
+            fullWidth: true,
+            onPressed: _submit,
+          ),
         ),
         SocialButtons(enabled: !_submitting),
       ],

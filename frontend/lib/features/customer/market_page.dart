@@ -305,10 +305,7 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
       );
     }
     if (_loading) {
-      return const Center(
-        key: Key('cust_market_loading'),
-        child: CircularProgressIndicator(),
-      );
+      return const QdCardListSkeleton(key: Key('cust_market_loading'));
     }
     if (_error != null) {
       return Center(
@@ -340,7 +337,8 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
         ),
       );
     }
-    return RefreshIndicator(
+    return QdFadeIn(
+        child: RefreshIndicator(
       onRefresh: () => _load(quiet: true),
       child: ListView.separated(
         key: const Key('cust_market_list'),
@@ -358,12 +356,12 @@ class _CustomerMarketPageState extends State<CustomerMarketPage> {
             key: Key('cust_market_service_${service.id}'),
             service: service,
             now: widget.now,
-            onTap: () => CustomerBookingPage.open(context,
-                service: service, pickup: _place!, draft: _draft),
+            onTap: (from) => CustomerBookingPage.open(context,
+                service: service, pickup: _place!, draft: _draft, from: from),
           );
         },
       ),
-    );
+    ));
   }
 }
 
@@ -376,7 +374,10 @@ class _ServiceCard extends StatelessWidget {
   });
 
   final MarketplaceService service;
-  final VoidCallback onTap;
+
+  /// Called with the card's place on the screen; the booking page grows
+  /// out of it.
+  final ValueChanged<Rect?> onTap;
   final DateTime Function()? now;
 
   @override
@@ -389,7 +390,7 @@ class _ServiceCard extends StatelessWidget {
       subtle: closed,
       padding: const EdgeInsets.all(14),
       // Closed companies are listed but cannot be booked.
-      onTap: closed ? null : onTap,
+      onTap: closed ? null : () => onTap(QdExpandRoute.rectOf(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

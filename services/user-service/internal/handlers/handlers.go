@@ -450,6 +450,8 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/payouts/reveal-account", u.AdminRevealPayoutAccount)
 	mux.HandleFunc("/users/admin/overview", u.AdminOverview)
 	mux.HandleFunc("/admin/overview", u.AdminOverview)
+	mux.HandleFunc("GET /users/admin/overview/trends", u.AdminTrends)
+	mux.HandleFunc("GET /admin/overview/trends", u.AdminTrends)
 	mux.HandleFunc("/users/internal/admin-audit", u.InternalListAdminAudit)
 	mux.HandleFunc("/users/admin/jobs", u.AdminListJobs)
 	mux.HandleFunc("/admin/jobs", u.AdminListJobs)
@@ -467,6 +469,12 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/jobs/{id}/complete-stuck-cod", u.AdminCompleteStuckCODJob)
 	mux.HandleFunc("/users/admin/services", u.AdminListServices)
 	mux.HandleFunc("/admin/services", u.AdminListServices)
+	mux.HandleFunc("/users/admin/services/{id}", u.AdminServiceDetail)
+	mux.HandleFunc("/admin/services/{id}", u.AdminServiceDetail)
+	mux.HandleFunc("/users/admin/services/{id}/photo", u.AdminServicePhoto)
+	mux.HandleFunc("/admin/services/{id}/photo", u.AdminServicePhoto)
+	mux.HandleFunc("/users/admin/accounts/{id}", u.AdminAccountActivity)
+	mux.HandleFunc("/admin/accounts/{id}", u.AdminAccountActivity)
 	mux.HandleFunc("/users/admin/services/hide", u.AdminHideService)
 	mux.HandleFunc("/admin/services/hide", u.AdminHideService)
 	mux.HandleFunc("/users/admin/services/{id}/hide", u.AdminHideService)
@@ -898,7 +906,10 @@ func (u *UserService) requireTier(ctx context.Context, tenantID string, min mode
 	if u.store == nil {
 		return nil
 	}
-	sub := u.store.GetSubscription(ctx, tenantID)
+	sub, err := u.store.GetSubscription(ctx, tenantID)
+	if err != nil {
+		return err
+	}
 
 	if min == models.PlanPaid {
 		if sub.IsClosed(time.Now().UTC()) {

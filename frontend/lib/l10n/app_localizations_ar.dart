@@ -322,7 +322,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get custChooseLocation => 'اختار المكان';
 
   @override
-  String get custHomeTitle => 'عايز تبعت إيه النهارده؟';
+  String get custHomeTitle => 'هنبعت إيه النهارده؟';
 
   @override
   String get custCatDelivery => 'توصيل طلب';
@@ -992,7 +992,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authLoginTitle => 'أهلاً بيك';
 
   @override
-  String get authLoginSubtitle => 'ادخل على حسابك عشان تطلب وتتابع طلباتك';
+  String authWelcomeName(String name) {
+    return 'أهلاً يا $name';
+  }
 
   @override
   String get authEmailLabel => 'الإيميل';
@@ -1026,24 +1028,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get authSignupTitle => 'حساب جديد';
-
-  @override
-  String get authRoleQuestion => 'أنت مين؟';
-
-  @override
-  String get authRoleCustomer => 'عميل';
-
-  @override
-  String get authRoleCustomerHint => 'عايز أبعت طلبات';
-
-  @override
-  String get authRoleOwner => 'صاحب شغل';
-
-  @override
-  String get authRoleOwnerHint => 'عندي شركة ومندوبين';
-
-  @override
-  String get authCourierNote => 'المندوبين بياخدوا حساباتهم من صاحب الشغل.';
 
   @override
   String get authNameLabel => 'الاسم';
@@ -3904,9 +3888,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'ده تقدير تقريبي بالمسافة المباشرة — مسافة الطريق مش متاحة دلوقتي. السعر النهائي بيتحسب على مسافة الطريق وقت الحجز.';
 
   @override
-  String get custDistanceLabel => 'مسافة المشوار';
-
-  @override
   String get authAccountRestored => 'أهلاً بيك تاني. حسابك مش هيتمسح.';
 
   @override
@@ -4033,7 +4014,8 @@ class AppLocalizationsAr extends AppLocalizations {
       'الحساب ده مفيهوش إيميل متأكد. اعمل حساب بالإيميل بدل كده.';
 
   @override
-  String get socialCustomersOnly => 'الحساب ده بيدخل بالإيميل وكلمة السر.';
+  String get socialNoAccount =>
+      'مفيش حساب موظف بالإيميل ده. اطلب من شركتك تضيفك.';
 
   @override
   String get socialTicketInvalid => 'الوقت خلص. ارجع وادخل من تاني.';
@@ -4047,6 +4029,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get socialSignupBody => 'اكتب اسمك وموبايلك عشان المندوب يعرف يوصلك.';
+
+  @override
+  String get socialSignupBodyConsole =>
+      'اكتب اسمك وموبايلك عشان نكمّل حساب شغلك.';
 
   @override
   String get socialSignupPrivateEmail =>

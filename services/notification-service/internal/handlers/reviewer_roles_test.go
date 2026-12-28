@@ -17,6 +17,10 @@ func TestReviewerRoles_Notifications(t *testing.T) {
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/auth/reviewer/verify" {
 			role := r.Header.Get("X-Reviewer-Token")
+			if role == "custom" {
+				_, _ = fmt.Fprint(w, `{"id":"rev-custom","name":"x","role":"custom","permissions":["notifications.view","notifications.send","notifications.broadcast"]}`)
+				return
+			}
 			_, _ = fmt.Fprintf(w, `{"id":"rev-%s","name":"x","role":"%s"}`, role, role)
 			return
 		}
@@ -62,6 +66,10 @@ func TestReviewerRoles_Notifications(t *testing.T) {
 				if got, want := allowed(string(role), tt.method, tt.path, tt.body), role.AtLeast(tt.minimum); got != want {
 					t.Errorf("as %s: allowed = %t, want %t", role, got, want)
 				}
+			}
+			// A custom role reads, and never sends, whatever is stored in it.
+			if got, want := allowed("custom", tt.method, tt.path, tt.body), tt.method == "GET"; got != want {
+				t.Errorf("as a custom role: allowed = %t, want %t", got, want)
 			}
 		})
 	}

@@ -77,7 +77,11 @@ func (u *UserService) ListServices(w http.ResponseWriter, r *http.Request) {
 
 	// ADR-0024: the public listing excludes closed tenants' services server-side
 	// (missing/unpaid/expired subscription); customers need no client-side logic.
-	services := u.store.ListServicesOpenOnly(ctx, sortBy, nearBy, refLat, refLon, radius, limit, offset)
+	services, err := u.store.ListServicesOpenOnly(ctx, sortBy, nearBy, refLat, refLon, radius, limit, offset)
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "service temporarily unavailable, please try again", err)
+		return
+	}
 	services = u.withoutSuspendedOwners(ctx, services)
 	for i := range services {
 		if isLocalPath(services[i].PhotoURL) {
@@ -876,6 +880,16 @@ func (u *UserService) GetServicePhoto(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	u.writeServicePhoto(w, r, key)
+}
+
+// writeServicePhoto sends the photo at a storage key. The caller has checked
+// who asks.
+func (u *UserService) writeServicePhoto(w http.ResponseWriter, r *http.Request, key string) {
+	if u.storage == nil {
+		writePhotoStorageUnavailable(w, r, nil)
+		return
+	}
 	if key == "" || isLocalPath(key) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "service photo not found"})
 		return

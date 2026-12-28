@@ -31,12 +31,8 @@
   compose files and scripts.
 
 ## Follow-ups / out-of-lane findings
-- `infrastructure/deploy/backup/backup.sh` (`VOLUMES`) and `restore.sh` (`EXPECTED_VOLUMES`) omit
-  `saas_platform_weft_chat_data`, so attachments of the production chat are not backed up unless `backup.env` on the VM
-  adds it.
-- `infrastructure/deploy/deploy.yml`: the loop that makes new mTLS certificates omits `reviewer-console`.
-- `frontend/.github/workflows/build-apk.yml`: the per-ABI links in the top-level `apk_urls` of `app-release.json` name
-  files that are no longer uploaded.
+- Fixed since by BACKUP-WEFT-CHAT: the chat attachments volume missing from the backup, `reviewer-console` missing from
+  the certificate step of `deploy.yml`, and the per-ABI APK links of `app-release.json`.
 - `shared/infra/docgen/generator.go` says `audit_logs` and `chat_messages`; the collections are `audit_log` and `messages`.
 - `.github/workflows/build-and-publish.yml` still builds the `chat-service` image, which production does not run.
 - `AI_CONTEXT.md`, for the owner to fold: production chat already runs the weft image with staff levels (known open

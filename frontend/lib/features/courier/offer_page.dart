@@ -96,189 +96,202 @@ class _CourierOfferPageState extends State<CourierOfferPage> {
     return Scaffold(
       key: const Key('courier_offer'),
       backgroundColor: c.surface,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                  QdSpace.gutter, 28, QdSpace.gutter, QdSpace.x2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                            '${l10n.courOfferSubtitle} · '
-                            '${jobRefIsolated(job)}',
-                            key: const Key('courier_offer_ref'),
-                            style: QdText.secondary
-                                .copyWith(color: c.textSecondary)),
-                        Text(l10n.courOfferTitle,
-                            style: QdText.screenTitle
-                                .copyWith(color: c.textPrimary)),
-                      ],
+      // Slides up when the offer arrives. No fade: there is a native map in
+      // it, which must not be drawn through an opacity layer.
+      body: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 0),
+        duration: QdMotion.of(context, QdMotion.medium),
+        curve: QdMotion.enter,
+        builder: (_, v, child) => FractionalTranslation(
+            // A tap counts where the button ends up, also mid-slide.
+            transformHitTests: false,
+            translation: Offset(0, v),
+            child: child),
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    QdSpace.gutter, 28, QdSpace.gutter, QdSpace.x2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              '${l10n.courOfferSubtitle} · '
+                              '${jobRefIsolated(job)}',
+                              key: const Key('courier_offer_ref'),
+                              style: QdText.secondary
+                                  .copyWith(color: c.textSecondary)),
+                          Text(l10n.courOfferTitle,
+                              style: QdText.screenTitle
+                                  .copyWith(color: c.textPrimary)),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (job.offerExpiresAt != null)
-                    QdCountdown(
-                      key: const Key('courier_offer_countdown'),
-                      expiresAt: job.offerExpiresAt!,
-                      total: kOfferWindow,
-                      now: ctl.now,
-                      onExpired: _expired,
-                    ),
-                ],
+                    if (job.offerExpiresAt != null)
+                      QdCountdown(
+                        key: const Key('courier_offer_countdown'),
+                        expiresAt: job.offerExpiresAt!,
+                        total: kOfferWindow,
+                        now: ctl.now,
+                        onExpired: _expired,
+                      ),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: ListView(
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                      QdSpace.gutter, QdSpace.x3, QdSpace.gutter, QdSpace.x4),
+                  children: [
+                    if (expired) ...[
+                      QdBanner(
+                        key: const Key('courier_offer_expired'),
+                        tone: QdBannerTone.warning,
+                        icon: Icons.timer_off_outlined,
+                        message: l10n.courOfferExpired,
+                        actionLabel: l10n.courRefresh,
+                        onAction: ctl.reload,
+                      ),
+                      const SizedBox(height: QdSpace.x4),
+                    ],
+                    CourierMap(
+                      key: const Key('courier_offer_map'),
+                      job: job,
+                      height: 180,
+                      borderRadius: QdRadius.card,
+                      self: pos == null
+                          ? null
+                          : LatLng(pos.latitude, pos.longitude),
+                    ),
+                    const SizedBox(height: QdSpace.x4),
+                    CourierStops(
+                      job: job,
+                      pickupCaption: fromYou == null
+                          ? l10n.qdPickup
+                          : l10n.courPickupFromYou(kmLabel(l10n, fromYou)),
+                      dropoffCaption: trip == null
+                          ? l10n.qdDropoff
+                          : l10n.courDropoffTrip(kmLabel(l10n, trip)),
+                    ),
+                    if (formatJobDistanceDuration(l10n, job)
+                        case final distanceEta?) ...[
+                      const SizedBox(height: QdSpace.x3),
+                      TripDistanceEtaRow(
+                        key: const Key('courier_offer_distance_eta'),
+                        text: distanceEta,
+                      ),
+                    ],
+                    if (job.recipient?.name case final name?) ...[
+                      const SizedBox(height: QdSpace.x4),
+                      Row(
+                        key: const Key('courier_offer_recipient'),
+                        children: [
+                          Icon(Icons.person_outline,
+                              size: QdSize.icon, color: c.textSecondary),
+                          const SizedBox(width: QdSpace.x2),
+                          Expanded(
+                            child: Text(l10n.courOfferRecipient(name),
+                                style:
+                                    QdText.body.copyWith(color: c.textPrimary)),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (job.packageDetails != null) ...[
+                      const SizedBox(height: QdSpace.x4),
+                      CourierPackageLine(job: job),
+                    ],
+                    const SizedBox(height: QdSpace.x4),
+                    Container(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                          QdSpace.x4, 14, QdSpace.x2, 14),
+                      decoration: BoxDecoration(
+                        color: c.fillSubtle,
+                        border: Border.all(color: c.border),
+                        borderRadius: BorderRadius.circular(QdRadius.card),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                    cod
+                                        ? l10n.courCashToCollect
+                                        : l10n.courOrderPrice,
+                                    style: QdText.secondary
+                                        .copyWith(color: c.textSecondary)),
+                                Text(
+                                  price == null
+                                      ? l10n.courPriceNotSet
+                                      : formatMoney(l10n, price),
+                                  key: const Key('courier_offer_price'),
+                                  style: QdText.amountLg
+                                      .copyWith(color: c.textPrimary),
+                                ),
+                                if (job.proposedPrice case final proposed?
+                                    when job.proposedBy == 'customer')
+                                  Text(
+                                    l10n.courPriceCustomerTitle(
+                                        formatMoney(l10n, proposed)),
+                                    key: const Key('courier_offer_proposed'),
+                                    style: QdText.secondary
+                                        .copyWith(color: c.textSecondary),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          QdButton.text(
+                            key: const Key('courier_offer_chat'),
+                            label: l10n.courAskCustomer,
+                            icon: Icons.chat_bubble_outline,
+                            small: true,
+                            onPressed: expired
+                                ? null
+                                : () => nav.openChat(context, job),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                     QdSpace.gutter, QdSpace.x3, QdSpace.gutter, QdSpace.x4),
-                children: [
-                  if (expired) ...[
-                    QdBanner(
-                      key: const Key('courier_offer_expired'),
-                      tone: QdBannerTone.warning,
-                      icon: Icons.timer_off_outlined,
-                      message: l10n.courOfferExpired,
-                      actionLabel: l10n.courRefresh,
-                      onAction: ctl.reload,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: QdButton.secondary(
+                        key: const Key('courier_offer_decline'),
+                        label: l10n.courDecline,
+                        fullWidth: true,
+                        onPressed: _busy || expired
+                            ? null
+                            : () => _answer(accept: false),
+                      ),
                     ),
-                    const SizedBox(height: QdSpace.x4),
-                  ],
-                  CourierMap(
-                    key: const Key('courier_offer_map'),
-                    job: job,
-                    height: 180,
-                    borderRadius: QdRadius.card,
-                    self: pos == null
-                        ? null
-                        : LatLng(pos.latitude, pos.longitude),
-                  ),
-                  const SizedBox(height: QdSpace.x4),
-                  CourierStops(
-                    job: job,
-                    pickupCaption: fromYou == null
-                        ? l10n.qdPickup
-                        : l10n.courPickupFromYou(kmLabel(l10n, fromYou)),
-                    dropoffCaption: trip == null
-                        ? l10n.qdDropoff
-                        : l10n.courDropoffTrip(kmLabel(l10n, trip)),
-                  ),
-                  if (formatJobDistanceDuration(l10n, job)
-                      case final distanceEta?) ...[
-                    const SizedBox(height: QdSpace.x3),
-                    TripDistanceEtaRow(
-                      key: const Key('courier_offer_distance_eta'),
-                      text: distanceEta,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: QdButton(
+                        key: const Key('courier_offer_accept'),
+                        label: l10n.courAccept,
+                        fullWidth: true,
+                        loading: _busy,
+                        onPressed: expired ? null : () => _answer(accept: true),
+                      ),
                     ),
                   ],
-                  if (job.recipient?.name case final name?) ...[
-                    const SizedBox(height: QdSpace.x4),
-                    Row(
-                      key: const Key('courier_offer_recipient'),
-                      children: [
-                        Icon(Icons.person_outline,
-                            size: QdSize.icon, color: c.textSecondary),
-                        const SizedBox(width: QdSpace.x2),
-                        Expanded(
-                          child: Text(l10n.courOfferRecipient(name),
-                              style:
-                                  QdText.body.copyWith(color: c.textPrimary)),
-                        ),
-                      ],
-                    ),
-                  ],
-                  if (job.packageDetails != null) ...[
-                    const SizedBox(height: QdSpace.x4),
-                    CourierPackageLine(job: job),
-                  ],
-                  const SizedBox(height: QdSpace.x4),
-                  Container(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                        QdSpace.x4, 14, QdSpace.x2, 14),
-                    decoration: BoxDecoration(
-                      color: c.fillSubtle,
-                      border: Border.all(color: c.border),
-                      borderRadius: BorderRadius.circular(QdRadius.card),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                  cod
-                                      ? l10n.courCashToCollect
-                                      : l10n.courOrderPrice,
-                                  style: QdText.secondary
-                                      .copyWith(color: c.textSecondary)),
-                              Text(
-                                price == null
-                                    ? l10n.courPriceNotSet
-                                    : formatMoney(l10n, price),
-                                key: const Key('courier_offer_price'),
-                                style: QdText.amountLg
-                                    .copyWith(color: c.textPrimary),
-                              ),
-                              if (job.proposedPrice case final proposed?
-                                  when job.proposedBy == 'customer')
-                                Text(
-                                  l10n.courPriceCustomerTitle(
-                                      formatMoney(l10n, proposed)),
-                                  key: const Key('courier_offer_proposed'),
-                                  style: QdText.secondary
-                                      .copyWith(color: c.textSecondary),
-                                ),
-                            ],
-                          ),
-                        ),
-                        QdButton.text(
-                          key: const Key('courier_offer_chat'),
-                          label: l10n.courAskCustomer,
-                          icon: Icons.chat_bubble_outline,
-                          small: true,
-                          onPressed:
-                              expired ? null : () => nav.openChat(context, job),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                  QdSpace.gutter, QdSpace.x3, QdSpace.gutter, QdSpace.x4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: QdButton.secondary(
-                      key: const Key('courier_offer_decline'),
-                      label: l10n.courDecline,
-                      fullWidth: true,
-                      onPressed: _busy || expired
-                          ? null
-                          : () => _answer(accept: false),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: QdButton(
-                      key: const Key('courier_offer_accept'),
-                      label: l10n.courAccept,
-                      fullWidth: true,
-                      loading: _busy,
-                      onPressed: expired ? null : () => _answer(accept: true),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -24,6 +24,8 @@ Future<CourierTestDeps> _pump(WidgetTester tester, Job offer,
   final d = deps ?? CourierTestDeps();
   d.jobs.seed([offer]);
   await pumpCourier(tester, d, const CourierTaskPage());
+  // The offer slides up first.
+  await tester.pump(QdMotion.medium);
   return d;
 }
 

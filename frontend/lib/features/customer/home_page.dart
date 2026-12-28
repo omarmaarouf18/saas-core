@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import '../../core/job_rules.dart';
 import '../../l10n/l10n.dart';
 import '../../models/job.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../providers/notifications_provider.dart';
 import '../../ui/qd_ui.dart';
+import '../auth/flight/arrival.dart';
 import 'customer_format.dart';
 import 'customer_jobs_controller.dart';
 import 'customer_location.dart';
@@ -23,7 +25,8 @@ class CustomerHomePage extends StatefulWidget {
   State<CustomerHomePage> createState() => _CustomerHomePageState();
 }
 
-class _CustomerHomePageState extends State<CustomerHomePage> {
+class _CustomerHomePageState extends State<CustomerHomePage>
+    with SingleTickerProviderStateMixin, QdEntrance {
   PickedPlace? _pickup;
   bool _locating = false;
   bool _navigating = false;
@@ -35,6 +38,9 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   }
 
   Future<void> _locate() async {
+    // The phone may ask for the location permission: not over the welcome.
+    await ArrivalScope.wait(context);
+    if (!mounted) return;
     setState(() => _locating = true);
     final result = await CustomerLocatorScope.of(context).locate();
     if (!mounted) return;
@@ -78,6 +84,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           children: [
             _header(context),
             const SizedBox(height: QdSpace.x5),
+            const _NameLine(),
             Semantics(
               header: true,
               child: Text(l10n.custHomeTitle,
@@ -90,30 +97,39 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               label: l10n.custServicesSection,
               child: Column(
                 children: [
-                  _CategoryCard(
-                    key: const Key('cust_home_cat_delivery'),
-                    icon: categoryIcon('delivery'),
-                    primary: true,
-                    title: l10n.custCatDelivery,
-                    subtitle: l10n.custCatDeliverySub,
-                    onTap: () => _openMarket('delivery'),
-                  ),
+                  QdAppear(
+                      animation: entrance,
+                      order: 0,
+                      child: _CategoryCard(
+                        key: const Key('cust_home_cat_delivery'),
+                        icon: categoryIcon('delivery'),
+                        primary: true,
+                        title: l10n.custCatDelivery,
+                        subtitle: l10n.custCatDeliverySub,
+                        onTap: () => _openMarket('delivery'),
+                      )),
                   const SizedBox(height: QdSpace.x3),
-                  _CategoryCard(
-                    key: const Key('cust_home_cat_shipping'),
-                    icon: categoryIcon('shipping'),
-                    title: l10n.custCatShipping,
-                    subtitle: l10n.custCatShippingSub,
-                    onTap: () => _openMarket('shipping'),
-                  ),
+                  QdAppear(
+                      animation: entrance,
+                      order: 1,
+                      child: _CategoryCard(
+                        key: const Key('cust_home_cat_shipping'),
+                        icon: categoryIcon('shipping'),
+                        title: l10n.custCatShipping,
+                        subtitle: l10n.custCatShippingSub,
+                        onTap: () => _openMarket('shipping'),
+                      )),
                   const SizedBox(height: QdSpace.x3),
-                  _CategoryCard(
-                    key: const Key('cust_home_cat_transport'),
-                    icon: categoryIcon('transport'),
-                    title: l10n.custCatRide,
-                    subtitle: l10n.custCatRideSub,
-                    onTap: () => _openMarket('transport'),
-                  ),
+                  QdAppear(
+                      animation: entrance,
+                      order: 2,
+                      child: _CategoryCard(
+                        key: const Key('cust_home_cat_transport'),
+                        icon: categoryIcon('transport'),
+                        title: l10n.custCatRide,
+                        subtitle: l10n.custCatRideSub,
+                        onTap: () => _openMarket('transport'),
+                      )),
                 ],
               ),
             ),
@@ -252,6 +268,34 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       l10n.custNoOngoing,
       key: const Key('cust_home_no_ongoing'),
       style: QdText.body.copyWith(color: c.textSecondary),
+    );
+  }
+}
+
+/// The customer's first name above the title. After a sign-in the pigeon
+/// brings it here ([ArrivalPage]); the line keeps its place until then.
+class _NameLine extends StatelessWidget {
+  const _NameLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final name =
+        firstName(context.select((AuthProvider? a) => a?.user?.username) ?? '');
+    if (name.isEmpty) return const SizedBox.shrink();
+    final arrival = ArrivalScope.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Opacity(
+        opacity: arrival?.landed ?? true ? 1 : 0,
+        alwaysIncludeSemantics: true,
+        child: Text(
+          name,
+          key: arrival?.nameKey,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: QdText.sheetTitle.copyWith(color: QdColors.of(context).gold),
+        ),
+      ),
     );
   }
 }

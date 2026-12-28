@@ -180,6 +180,8 @@ void main() {
     await _enterPasswords(tester, 'new-password-1');
     await tester.pump();
     expect(find.byKey(const Key('reset_expired')), findsOneWidget);
+    // The page scrolls to the focused field; taps wait for that.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Start again'));
     await tester.pump();
     expect(find.text('Step 1 of 3'), findsOneWidget);

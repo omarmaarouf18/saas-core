@@ -113,11 +113,6 @@ func NewNotification(h *hub.SSEHub, st store.Store, cfg *config.Config, rdb *red
 	}
 }
 
-// SetStore dynamically sets the persistence store.
-func (n *Notification) SetStore(st store.Store) {
-	n.store = st
-}
-
 // storeUsable reports whether the persistence store can really be used.
 //
 // A typed nil (a *store.MongoDB that is nil because MongoDB was unreachable

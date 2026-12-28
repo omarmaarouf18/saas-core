@@ -1007,7 +1007,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authLoginTitle => 'Welcome';
 
   @override
-  String get authLoginSubtitle => 'Sign in to order and follow your orders';
+  String authWelcomeName(String name) {
+    return 'Hello, $name';
+  }
 
   @override
   String get authEmailLabel => 'Email';
@@ -1041,25 +1043,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSignupTitle => 'New account';
-
-  @override
-  String get authRoleQuestion => 'Who are you?';
-
-  @override
-  String get authRoleCustomer => 'Customer';
-
-  @override
-  String get authRoleCustomerHint => 'I want to send orders';
-
-  @override
-  String get authRoleOwner => 'Business owner';
-
-  @override
-  String get authRoleOwnerHint => 'I have a company and couriers';
-
-  @override
-  String get authCourierNote =>
-      'Couriers get their accounts from their business owner.';
 
   @override
   String get authNameLabel => 'Name';
@@ -3960,9 +3943,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.';
 
   @override
-  String get custDistanceLabel => 'Trip distance';
-
-  @override
   String get authAccountRestored =>
       'Welcome back. Your account won\'t be deleted.';
 
@@ -4090,8 +4070,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'This account has no confirmed email. Create an account with your email instead.';
 
   @override
-  String get socialCustomersOnly =>
-      'This account signs in with its email and password.';
+  String get socialNoAccount =>
+      'No staff account uses this email. Ask your company to add you.';
 
   @override
   String get socialTicketInvalid =>
@@ -4107,6 +4087,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get socialSignupBody =>
       'Enter your name and phone so the courier can reach you.';
+
+  @override
+  String get socialSignupBodyConsole =>
+      'Enter your name and phone to finish your business account.';
 
   @override
   String get socialSignupPrivateEmail =>

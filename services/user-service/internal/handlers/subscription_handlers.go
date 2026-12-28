@@ -42,7 +42,11 @@ func (u *UserService) Subscription(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tenantID = resolvedTenantID
-		sub := u.store.GetSubscription(r.Context(), tenantID)
+		sub, err := u.store.GetSubscription(r.Context(), tenantID)
+		if err != nil {
+			handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "service temporarily unavailable, please try again", err)
+			return
+		}
 		if sub == nil {
 			sub = &models.Subscription{
 				ID:        "sub-default-" + tenantID,

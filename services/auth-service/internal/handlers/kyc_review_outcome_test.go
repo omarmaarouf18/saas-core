@@ -85,7 +85,7 @@ func TestReviewKYBKY_RejectRequiresReason(t *testing.T) {
 	}
 
 	// The user must still be pending after all rejected validation failures.
-	if u := s.GetByID(ctx, owner.ID); u == nil || u.KYCStatus != models.KYCPendingApproval {
+	if u := userByID(t, s, owner.ID); u == nil || u.KYCStatus != models.KYCPendingApproval {
 		t.Errorf("Expected user to remain pending_super_admin_approval after invalid rejects")
 	}
 
@@ -94,7 +94,7 @@ func TestReviewKYBKY_RejectRequiresReason(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("Expected 200 for reject with reason, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
-	u := s.GetByID(ctx, owner.ID)
+	u := userByID(t, s, owner.ID)
 	if u == nil || u.KYCStatus != models.KYCRejected || u.RejectionReason != "documents unreadable" {
 		t.Errorf("Expected rejected status with persisted reason, got %+v", u)
 	}
@@ -135,7 +135,7 @@ func TestReviewKYBKY_ApproveWithoutReasonStillSucceeds(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("Expected 200 for approve without reason, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
-	if u := s.GetByID(ctx, owner.ID); u == nil || u.KYCStatus != models.KYCApproved {
+	if u := userByID(t, s, owner.ID); u == nil || u.KYCStatus != models.KYCApproved {
 		t.Errorf("Expected approved status, got %+v", u)
 	}
 }
@@ -283,7 +283,7 @@ func TestReviewKYBKY_NotificationFailureDoesNotFailReview(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("Expected 200 even when notification dispatch fails, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
-	if u := s.GetByID(ctx, owner.ID); u == nil || u.KYCStatus != models.KYCApproved {
+	if u := userByID(t, s, owner.ID); u == nil || u.KYCStatus != models.KYCApproved {
 		t.Errorf("Expected approved status persisted despite dispatch failure, got %+v", u)
 	}
 }

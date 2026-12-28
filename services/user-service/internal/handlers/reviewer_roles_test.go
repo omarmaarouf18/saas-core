@@ -14,8 +14,9 @@ import (
 )
 
 // setupRolesTestEnv returns the admin jobs environment with an auth-service
-// that accepts the tokens "support", "manager", "admin" and "none" (a
-// reviewer stored without a level), and a function to call a route as one.
+// that accepts the tokens "support", "manager", "admin", "none" (a reviewer
+// stored without a level) and "custom:jobs.view,jobs.cancel" (a custom role
+// with these permissions), and a function to call a route as one.
 func setupRolesTestEnv(t *testing.T) (*UserService, *store.MongoDB, func(role, method, path, body string) *httptest.ResponseRecorder) {
 	t.Helper()
 	svc, db, _ := setupAdminJobsTestEnv(t)
@@ -26,7 +27,8 @@ func setupRolesTestEnv(t *testing.T) (*UserService, *store.MongoDB, func(role, m
 		switch r.URL.Path {
 		case "/auth/reviewer/verify":
 			role := r.Header.Get("X-Reviewer-Token")
-			answer := map[string]string{"id": "rev-" + role, "name": role}
+			role, permissions, _ := strings.Cut(role, ":")
+			answer := map[string]any{"id": "rev-" + role, "name": role, "permissions": strings.Split(permissions, ",")}
 			if role != "none" {
 				answer["role"] = role
 			}
@@ -58,8 +60,9 @@ func deniedForRole(rec *httptest.ResponseRecorder) bool {
 	return rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), reviewerauth.ErrCodeInsufficientRole)
 }
 
-// TestReviewerRoles_RouteMatrix checks the lowest level each console route
-// accepts (ADR-0033), on both of its paths.
+// TestReviewerRoles_RouteMatrix checks what each console route takes
+// (ADR-0033), on both of its paths: from the levels, from a custom role with
+// just that permission, and from one with every other permission.
 func TestReviewerRoles_RouteMatrix(t *testing.T) {
 	svc, _, call := setupRolesTestEnv(t)
 	if svc == nil {
@@ -67,35 +70,58 @@ func TestReviewerRoles_RouteMatrix(t *testing.T) {
 	}
 	routes := []struct {
 		method, path string
-		minimum      reviewerauth.Role
+		permission   reviewerauth.Permission
 	}{
-		{"GET", "/admin/overview", reviewerauth.RoleSupport},
-		{"GET", "/admin/jobs", reviewerauth.RoleSupport},
-		{"GET", "/admin/jobs/j1", reviewerauth.RoleSupport},
-		{"POST", "/admin/jobs/j1/reveal-phones", reviewerauth.RoleSupport},
-		{"POST", "/admin/jobs/j1/cancel", reviewerauth.RoleSupport},
-		{"POST", "/admin/jobs/j1/complete-stuck-cod", reviewerauth.RoleManager},
-		{"GET", "/admin/reconciliation/queue", reviewerauth.RoleSupport},
-		{"POST", "/admin/reconciliation/resolve", reviewerauth.RoleManager},
-		{"GET", "/admin/subscriptions", reviewerauth.RoleSupport},
-		{"GET", "/admin/subscriptions/queue", reviewerauth.RoleSupport},
-		{"POST", "/admin/subscriptions/activate", reviewerauth.RoleManager},
-		{"POST", "/admin/subscriptions/revoke", reviewerauth.RoleManager},
-		{"GET", "/admin/services", reviewerauth.RoleSupport},
-		{"POST", "/admin/services/s1/hide", reviewerauth.RoleManager},
-		{"POST", "/admin/services/s1/unhide", reviewerauth.RoleManager},
-		{"POST", "/admin/services/s1/photo/remove", reviewerauth.RoleManager},
-		{"GET", "/admin/payouts", reviewerauth.RoleManager},
-		{"POST", "/admin/payouts/reject", reviewerauth.RoleManager},
-		{"POST", "/admin/payouts/reveal-account", reviewerauth.RoleAdmin},
+		{"GET", "/admin/overview", reviewerauth.SignedIn},
+		{"GET", "/admin/overview/trends", reviewerauth.SignedIn},
+		{"GET", "/admin/jobs", reviewerauth.JobsView},
+		{"GET", "/admin/jobs/j1", reviewerauth.JobsView},
+		{"POST", "/admin/jobs/j1/reveal-phones", reviewerauth.JobsRevealPhones},
+		{"POST", "/admin/jobs/j1/cancel", reviewerauth.JobsCancel},
+		{"POST", "/admin/jobs/j1/complete-stuck-cod", reviewerauth.DisputesDecide},
+		{"GET", "/admin/reconciliation/queue", reviewerauth.DisputesView},
+		{"POST", "/admin/reconciliation/resolve", reviewerauth.DisputesDecide},
+		{"GET", "/admin/subscriptions", reviewerauth.SubscriptionsView},
+		{"GET", "/admin/subscriptions/queue", reviewerauth.SubscriptionsView},
+		{"POST", "/admin/subscriptions/activate", reviewerauth.SubscriptionsDecide},
+		{"POST", "/admin/subscriptions/revoke", reviewerauth.SubscriptionsDecide},
+		{"GET", "/admin/services", reviewerauth.ServicesView},
+		{"GET", "/admin/services/s1", reviewerauth.ServicesView},
+		{"GET", "/admin/services/s1/photo", reviewerauth.ServicesView},
+		{"GET", "/admin/accounts/u1", reviewerauth.AccountsView},
+		{"POST", "/admin/services/s1/hide", reviewerauth.ServicesModerate},
+		{"POST", "/admin/services/s1/unhide", reviewerauth.ServicesModerate},
+		{"POST", "/admin/services/s1/photo/remove", reviewerauth.ServicesModerate},
+		{"GET", "/admin/payouts", reviewerauth.MoneyView},
+		{"POST", "/admin/payouts/reject", reviewerauth.PayoutsDecide},
+		{"POST", "/admin/payouts/reveal-account", reviewerauth.PayoutsReveal},
+	}
+	var others = func(p reviewerauth.Permission) string {
+		list := []string{}
+		for _, rule := range reviewerauth.Rules() {
+			if rule.Permission != p {
+				list = append(list, string(rule.Permission))
+			}
+		}
+		return "custom:" + strings.Join(list, ",")
+	}
+	critical := map[reviewerauth.Permission]bool{}
+	for _, rule := range reviewerauth.Rules() {
+		critical[rule.Permission] = rule.Critical
 	}
 	for _, rt := range routes {
 		for _, path := range []string{rt.path, "/users" + rt.path} {
-			for _, role := range []string{"none", "support", "manager", "admin"} {
-				rec := call(role, rt.method, path, `{}`)
-				want := reviewerauth.Role(role).AtLeast(rt.minimum)
+			for who, want := range map[string]bool{
+				"none":                            reviewerauth.RoleSupport.AtLeast(rt.permission.Level()),
+				"support":                         reviewerauth.RoleSupport.AtLeast(rt.permission.Level()),
+				"manager":                         reviewerauth.RoleManager.AtLeast(rt.permission.Level()),
+				"admin":                           true,
+				"custom:" + string(rt.permission): !critical[rt.permission],
+				others(rt.permission):             rt.permission == reviewerauth.SignedIn,
+			} {
+				rec := call(who, rt.method, path, `{}`)
 				if got := !deniedForRole(rec); got != want {
-					t.Errorf("%s %s as %s: allowed = %t, want %t (%d %s)", rt.method, path, role, got, want, rec.Code, rec.Body)
+					t.Errorf("%s %s as %s: allowed = %t, want %t (%d %s)", rt.method, path, who, got, want, rec.Code, rec.Body)
 				}
 			}
 		}

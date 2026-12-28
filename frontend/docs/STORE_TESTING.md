@@ -130,6 +130,7 @@ workflows run).
 | `PLAY_RELEASE_STATUS` | variable | optional, `draft` until the first review (§2.1.6) |
 | `STORE_BUILD_NUMBER_OFFSET` | variable | optional, default `0` (§4) |
 | `API_BASE_URL` | variable | existing; backend URL baked into builds |
+| `SHOREBIRD_TOKEN` | secret | required once `shorebird.yaml` is committed; updates without a store release ([SHOREBIRD.md](SHOREBIRD.md#3-keys)) |
 | `GOOGLE_SERVER_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `APPLE_SIGN_IN` | variable | optional; Google and Apple sign-in in the customer app ([SOCIAL_SIGN_IN.md](SOCIAL_SIGN_IN.md)) |
 
 A platform whose store credentials (`PLAY_*`/`ANDROID_*` or `ASC_*`/`APPLE_TEAM_ID`) are missing is **skipped with a warning**, so the workflow stays green while store setup is incomplete. By contrast, `MAPS_API_KEY` fails closed: every release APK build and every ready store build aborts if `MAPS_API_KEY` is missing or empty so releases never ship `"Map unavailable"`.
@@ -174,7 +175,9 @@ A platform whose store credentials (`PLAY_*`/`ANDROID_*` or `ASC_*`/`APPLE_TEAM_
   of `store-testing.yml`, the same for all three apps and both stores in one
   run. It only ever goes up. If the workflow is deleted and recreated
   (run_number restarts), set `STORE_BUILD_NUMBER_OFFSET` above the last
-  uploaded number.
+  uploaded number. It must be a multiple of 10: `build-apk.yml` uses
+  `run_number × 10`, and the two channels may not make the same version
+  ([SHOREBIRD.md](SHOREBIRD.md#4-publishing)).
 - `APP_VERSION` is `<version>+<build>`; the gateway version gate compares
   only the semver part.
 

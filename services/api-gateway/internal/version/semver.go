@@ -60,8 +60,3 @@ func (s SemVer) LessThan(o SemVer) bool {
 	}
 	return s.Patch < o.Patch
 }
-
-// String returns the canonical Major.Minor.Patch string representation.
-func (s SemVer) String() string {
-	return fmt.Sprintf("%d.%d.%d", s.Major, s.Minor, s.Patch)
-}

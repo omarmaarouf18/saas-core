@@ -8,6 +8,7 @@ import 'package:frontend/ui/gallery/qd_gallery_screen.dart';
 import 'package:frontend/ui/qd_theme.dart';
 import 'package:frontend/ui/tokens.dart';
 
+import '../helpers/still_motion.dart';
 import 'qd_harness.dart';
 
 // Golden snapshots of every redesign A gallery section at 360x800, light,
@@ -47,6 +48,7 @@ Widget _sectionApp(QdGallerySection section, Locale locale) => MaterialApp(
     );
 
 void main() {
+  useStillMotion();
   setUpAll(_loadFont);
 
   final sections = qdGallerySections(now: () => _fixedNow);

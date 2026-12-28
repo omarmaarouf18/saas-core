@@ -21,6 +21,12 @@ import (
 type socialEnv struct {
 	*restoreKeyEnv
 	p *socialtest.Provider
+	// app is sent as X-App-Client.
+	app string
+}
+
+func (e *socialEnv) post(path, token string, body any) (int, map[string]any) {
+	return e.call(http.MethodPost, path, token, body)
 }
 
 func setupSocial(t *testing.T) *socialEnv {
@@ -30,7 +36,7 @@ func setupSocial(t *testing.T) *socialEnv {
 	}
 	p := socialtest.New(t)
 	e.a.social = p.Service()
-	return &socialEnv{e, p}
+	return &socialEnv{restoreKeyEnv: e, p: p}
 }
 
 func (e *socialEnv) signIn(provider, subject, email string, extra map[string]any) (int, map[string]any) {
@@ -84,7 +90,7 @@ func TestSocial_NewCustomer(t *testing.T) {
 	}
 
 	e.addUser(t, "other1", models.RoleUser, "")
-	taken := e.s.GetByID(t.Context(), "other1").Phone
+	taken := userByID(t, e.s, "other1").Phone
 	for _, tc := range []struct {
 		username, phone, errCode string
 		status                   int
@@ -107,7 +113,7 @@ func TestSocial_NewCustomer(t *testing.T) {
 	if err != nil || claims.UserID != out["user_id"] {
 		t.Fatalf("the session is not valid: %v", err)
 	}
-	u := e.s.GetByID(t.Context(), claims.UserID)
+	u := userByID(t, e.s, claims.UserID)
 	if u == nil || u.Role != models.RoleUser || u.Phone != "+201000000001" || u.Password != "" || u.SocialIdentity("google:g1") == nil {
 		t.Fatalf("stored user: %+v", u)
 	}
@@ -140,7 +146,7 @@ func TestSocial_HiddenAppleAddress(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("complete: %d %v", code, out)
 	}
-	u := e.s.GetByID(t.Context(), out["user_id"].(string))
+	u := userByID(t, e.s, out["user_id"].(string))
 	if u.Email != relay || strings.Contains(u.SocialIdentities[0].RefreshToken, "refresh-a1") {
 		t.Errorf("stored user: %+v", u)
 	}
@@ -183,7 +189,7 @@ func TestSocial_LinksOwnedAddress(t *testing.T) {
 	if code != http.StatusOK || out["status"] != "success" || out["user_id"] != id {
 		t.Fatalf("%d %v", code, out)
 	}
-	if n := len(e.s.GetByID(t.Context(), id).SocialIdentities); n != 2 {
+	if n := len(userByID(t, e.s, id).SocialIdentities); n != 2 {
 		t.Errorf("%d identities, want 2", n)
 	}
 }
@@ -209,7 +215,7 @@ func TestSocial_LinkNeedsCode(t *testing.T) {
 	}
 	code, out = e.complete(ticket, map[string]any{"otp": wrong})
 	wantCode(t, "wrong code", code, out, 401, "")
-	if len(e.s.GetByID(t.Context(), "cust1").SocialIdentities) != 0 {
+	if len(userByID(t, e.s, "cust1").SocialIdentities) != 0 {
 		t.Fatal("linked without the code")
 	}
 
@@ -311,18 +317,95 @@ func TestSocial_ProviderDown(t *testing.T) {
 	wantCode(t, "provider down", code, out, 503, "")
 }
 
-func TestSocial_OnlyActiveCustomers(t *testing.T) {
+// The app decides the role of a new account, once: in the first step.
+func TestSocial_RoleFollowsApp(t *testing.T) {
 	e := setupSocial(t)
 	if e == nil {
 		return
 	}
-	e.addUser(t, "owner1", models.RoleOwner, "")
-	e.addUser(t, "staff22", models.RoleEmployee, "owner1")
-	for _, id := range []string{"owner1", "staff22"} {
-		code, out := e.signIn(social.Google, "g-"+id, id+"@example.com", nil)
-		wantCode(t, id, code, out, 403, errCodeSocialCustomersOnly)
+	for i, tc := range []struct {
+		app  string
+		role models.Role
+		kyc  models.KYCStatus
+	}{
+		{"", models.RoleUser, ""},
+		{"customer", models.RoleUser, ""},
+		{"console", models.RoleOwner, models.KYCPendingApproval},
+	} {
+		n := string(rune('1' + i))
+		e.app = tc.app
+		code, out := e.signIn(social.Google, "g"+n, "a"+n+"@gmail.com", nil)
+		if code != http.StatusOK || out["status"] != "signup_required" {
+			t.Fatalf("%q: %d %v", tc.app, code, out)
+		}
+		// Neither another app nor a field changes it afterwards.
+		e.app = "console"
+		code, out = e.complete(out["ticket"], map[string]any{"username": "Mona " + n, "phone": "+20100000000" + n, "role": "owner", "kyc_status": "approved"})
+		if code != http.StatusOK || out["role"] != string(tc.role) {
+			t.Fatalf("%q: %d %v", tc.app, code, out)
+		}
+		if kyc, _ := out["kyc_status"].(string); kyc != string(tc.kyc) {
+			t.Errorf("%q: kyc_status %q", tc.app, kyc)
+		}
+		u := userByID(t, e.s, out["user_id"].(string))
+		tenant := ""
+		if tc.role == models.RoleOwner {
+			tenant = u.ID
+		}
+		claims, err := jwtutil.ValidateToken(out["token"].(string))
+		if err != nil || u.Role != tc.role || u.KYCStatus != tc.kyc || u.TenantID != tenant || claims.Role != string(tc.role) || claims.TenantID != tenant {
+			t.Errorf("%q: stored %+v, session %+v, %v", tc.app, u, claims, err)
+		}
 	}
 
+	e.app = "employees"
+	code, out := e.signIn(social.Google, "g8", "a8@gmail.com", nil)
+	wantCode(t, "a stranger in the staff app", code, out, 403, errCodeSocialNoAccount)
+	for _, app := range []string{"admin", "Console"} {
+		e.app = app
+		code, out = e.signIn(social.Google, "g9", "a9@gmail.com", nil)
+		wantCode(t, app, code, out, 400, "")
+	}
+}
+
+// An existing account keeps its role in every app.
+func TestSocial_ExistingAccountKeepsRole(t *testing.T) {
+	e := setupSocial(t)
+	if e == nil {
+		return
+	}
+	e.addUser(t, "cust1", models.RoleUser, "")
+	e.addUser(t, "owner1", models.RoleOwner, "")
+	e.addUser(t, "staff22", models.RoleEmployee, "owner1")
+	for id, role := range map[string]string{"cust1": "user", "owner1": "owner", "staff22": "employee"} {
+		e.app = "employees"
+		code, out := e.signIn(social.Google, "g-"+id, id+"@example.com", nil)
+		if code != http.StatusOK || out["status"] != "code_required" {
+			t.Fatalf("%s: %d %v", id, code, out)
+		}
+		if code, out = e.complete(out["ticket"], map[string]any{"otp": out["dev_otp"]}); code != http.StatusOK || out["user_id"] != id || out["role"] != role {
+			t.Fatalf("%s: %d %v", id, code, out)
+		}
+		for _, app := range []string{"customer", "console", "employees"} {
+			e.app = app
+			if code, out = e.signIn(social.Google, "g-"+id, id+"@example.com", nil); code != http.StatusOK || out["role"] != role {
+				t.Errorf("%s in %s: %d %v", id, app, code, out)
+			}
+		}
+	}
+
+	if err := e.s.UpdateUser(t.Context(), "staff22", bson.M{"$set": bson.M{"is_active": false}}); err != nil {
+		t.Fatal(err)
+	}
+	code, out := e.signIn(social.Google, "g-staff22", "staff22@example.com", nil)
+	wantCode(t, "frozen by the owner", code, out, 403, "")
+}
+
+func TestSocial_OnlyActiveAccounts(t *testing.T) {
+	e := setupSocial(t)
+	if e == nil {
+		return
+	}
 	id, _ := e.signUp(t, social.Google, "g1", "mona@gmail.com", "Mona Ali", "+201000000001")
 	if _, err := e.s.SuspendUser(t.Context(), id, "test", "reviewer"); err != nil {
 		t.Fatal(err)
@@ -331,16 +414,21 @@ func TestSocial_OnlyActiveCustomers(t *testing.T) {
 	wantCode(t, "suspended, linked", code, out, 403, "")
 	code, out = e.signIn(social.Google, "g2", "mona@gmail.com", nil)
 	wantCode(t, "suspended, not linked", code, out, 403, "")
-	if len(e.s.GetByID(t.Context(), id).SocialIdentities) != 1 {
+	if len(userByID(t, e.s, id).SocialIdentities) != 1 {
 		t.Error("a suspended account was linked")
 	}
 }
 
-// call is post with any method.
-func (e *socialEnv) call(method, path, token string, body map[string]any) (int, map[string]any) {
+// call sends a request as the app e.app.
+func (e *socialEnv) call(method, path, token string, body any) (int, map[string]any) {
 	b, _ := json.Marshal(body)
 	req := httptest.NewRequest(method, path, strings.NewReader(string(b)))
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if e.app != "" {
+		req.Header.Set("X-App-Client", e.app)
+	}
 	rec := httptest.NewRecorder()
 	e.mux.ServeHTTP(rec, req)
 	var out map[string]any
@@ -422,13 +510,13 @@ func TestSocial_ConfirmsTwoFactorOff(t *testing.T) {
 			t.Errorf("%s: %d %v", name, code, out)
 		}
 	}
-	if !e.s.GetByID(t.Context(), id).Is2FAEnabled() {
+	if !userByID(t, e.s, id).Is2FAEnabled() {
 		t.Fatal("two-factor sign-in was switched off without proof")
 	}
 	if code, out := off(map[string]any{"social": e.proof(social.Google, "g1")}); code != http.StatusOK {
 		t.Errorf("with proof: %d %v", code, out)
 	}
-	if e.s.GetByID(t.Context(), id).Is2FAEnabled() {
+	if userByID(t, e.s, id).Is2FAEnabled() {
 		t.Error("two-factor sign-in is still on")
 	}
 }
@@ -448,12 +536,12 @@ func TestSocial_EraseRevokesApple(t *testing.T) {
 	}
 	e.p.SetStatus(http.StatusBadGateway)
 	e.a.purgeDueAccounts(ctx, afterDelay())
-	if e.s.GetByID(ctx, id) == nil {
+	if userByID(t, e.s, id) == nil {
 		t.Fatal("erased although Apple was down")
 	}
 	e.p.SetStatus(0)
 	e.a.purgeDueAccounts(ctx, afterDelay())
-	if e.s.GetByID(ctx, id) != nil || !slices.Equal(e.p.Revoked, []string{"refresh-a1"}) {
+	if userByID(t, e.s, id) != nil || !slices.Equal(e.p.Revoked, []string{"refresh-a1"}) {
 		t.Errorf("after the erase: revoked %v", e.p.Revoked)
 	}
 }

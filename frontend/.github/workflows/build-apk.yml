@@ -6,6 +6,12 @@ on:
       - main
   workflow_dispatch:
 
+env:
+  # PINNED to the version saas-core CI tests and renders goldens with
+  # (.github/workflows/ci.yml); bump both together, and flutter_version in
+  # shorebird.yaml.
+  FLUTTER_VERSION: '3.44.9'
+
 jobs:
   build-apk:
     name: Build Android APK
@@ -60,9 +66,21 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          # PINNED to the version saas-core CI tests and renders goldens with
-          # (.github/workflows/ci.yml); bump both together.
-          flutter-version: '3.44.9'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      # SHOREBIRD-1: with shorebird.yaml in the repo the universal APKs are
+      # Shorebird releases, so they can get patches (docs/SHOREBIRD.md).
+      - name: Shorebird on or off
+        id: shorebird
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: bash tool/shorebird_mode.sh
+
+      - name: Set up Shorebird
+        if: steps.shorebird.outputs.enabled == 'true'
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
 
       - name: Install Dependencies
         run: flutter pub get
@@ -101,9 +119,11 @@ jobs:
         run: |
           SHORT_SHA=$(git rev-parse --short HEAD)
           # pubspec `version: MAJOR.MINOR.PATCH+build`: the semver part is the
-          # release version (ADR-0018); the build number is this run's number.
+          # release version (ADR-0018). The build number is this run's number
+          # x 10: store-testing.yml uses run x 10 + attempt (1-9), so the two
+          # channels never make the same version, which Shorebird refuses.
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
-          BUILD_NUMBER=${{ github.run_number }}
+          BUILD_NUMBER=$(( GITHUB_RUN_NUMBER * 10 ))
           echo "short_sha=${SHORT_SHA}" >> $GITHUB_OUTPUT
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           echo "build_number=${BUILD_NUMBER}" >> $GITHUB_OUTPUT
@@ -130,22 +150,35 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
-          # Google sign-in in the customer app; off while empty (docs/SOCIAL_SIGN_IN.md).
+          # Google sign-in; off while empty (docs/SOCIAL_SIGN_IN.md).
           GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
+          SHOREBIRD: ${{ steps.shorebird.outputs.enabled }}
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
         run: |
           set -euo pipefail
           OUT=build/app/outputs/flutter-apk
           mkdir -p dist
           declare -A NAME=([customer]=waddify [console]=waddify-console [employees]=waddify-employees)
           for CLIENT in customer console employees; do
+            # The same defines as flutter_args in fastlane/Fastfile: Shorebird
+            # refuses a patch whose defines differ from its release.
             DEFINES=(--flavor "$CLIENT"
-              --build-number=${{ github.run_number }}
+              --build-number=${{ steps.vars.outputs.build_number }}
               --dart-define=APP_CLIENT="$CLIENT"
               --dart-define=API_BASE_URL="${API_BASE_URL}"
               --dart-define=MAPS_API_KEY="${MAPS_API_KEY}"
               --dart-define=GOOGLE_SERVER_CLIENT_ID="${GOOGLE_SERVER_CLIENT_ID}"
+              --dart-define=GOOGLE_IOS_CLIENT_ID=
+              --dart-define=APPLE_SIGN_IN=false
               --dart-define=APP_VERSION="${{ steps.vars.outputs.full_version }}")
-            flutter build apk --release "${DEFINES[@]}"
+            # The universal APK is the one everybody gets (one channel, below).
+            # Splits have other version codes, which Shorebird cannot release:
+            # they never get patches.
+            if [ "$SHOREBIRD" = true ]; then
+              shorebird release android --artifact apk "${DEFINES[@]}"
+            else
+              flutter build apk --release "${DEFINES[@]}"
+            fi
             cp "$OUT/app-$CLIENT-release.apk" "dist/${NAME[$CLIENT]}.apk"
             flutter build apk --release --split-per-abi "${DEFINES[@]}"
             for ABI in armeabi-v7a arm64-v8a x86_64; do
@@ -190,9 +223,9 @@ jobs:
           # installs only. Guarded by "Verify app-release.json channel" below
           # and scripts/test_apk_channel.sh in saas-core.
           echo "apk_url=${BASE}/app-release.apk" >> "$GITHUB_OUTPUT"
-          echo "apk_url_armeabi_v7a=${BASE}/app-armeabi-v7a-release.apk" >> "$GITHUB_OUTPUT"
-          echo "apk_url_arm64_v8a=${BASE}/app-arm64-v8a-release.apk" >> "$GITHUB_OUTPUT"
-          echo "apk_url_x86_64=${BASE}/app-x86_64-release.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_url_armeabi_v7a=${BASE}/waddify-armeabi-v7a.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_url_arm64_v8a=${BASE}/waddify-arm64-v8a.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_url_x86_64=${BASE}/waddify-x86_64.apk" >> "$GITHUB_OUTPUT"
           echo "apk_url_universal=${BASE}/app-release.apk" >> "$GITHUB_OUTPUT"
           echo "base=${BASE}" >> "$GITHUB_OUTPUT"
           SIZE_MB=$(du -m dist/waddify.apk | cut -f1)
@@ -287,6 +320,7 @@ jobs:
           echo "- **Commit**: \`${{ steps.vars.outputs.short_sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **API Base URL**: \`${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Push**: ${{ steps.firebase.outputs.push == 'enabled' && 'enabled' || 'push disabled in this build (GOOGLE_SERVICES_JSON_B64 not set)' }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Shorebird patches**: ${{ steps.shorebird.outputs.enabled == 'true' && 'on, for the universal APKs' || 'off in this build (docs/SHOREBIRD.md)' }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Download the APKs from the **Artifacts** section at the bottom of this workflow run page, or from the GitHub release." >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY

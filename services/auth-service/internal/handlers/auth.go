@@ -230,6 +230,7 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/auth/kyb-kye/user-documents", a.GetUserDocuments)
 	mux.HandleFunc("/auth/documents/view", a.ViewDocument)
 	mux.HandleFunc("/auth/accounts", a.GetAccounts)
+	mux.HandleFunc("/auth/accounts/{id}", a.GetAccountProfile)
 	mux.HandleFunc("/auth/accounts/{id}/suspend", a.SuspendAccount)
 	mux.HandleFunc("/auth/accounts/suspend", a.SuspendAccount)
 	mux.HandleFunc("/auth/accounts/{id}/reactivate", a.ReactivateAccount)
@@ -252,6 +253,10 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/approvals/{id}/reject", a.AdminRejectRequest)
 	mux.HandleFunc("POST /admin/approvals/{id}/cancel", a.AdminCancelRequest)
 	mux.HandleFunc("GET /admin/staff", a.AdminListStaff)
+	mux.HandleFunc("GET /admin/roles", a.AdminListRoles)
+	mux.HandleFunc("POST /admin/roles", a.AdminAddRole)
+	mux.HandleFunc("POST /admin/roles/{id}", a.AdminUpdateRole)
+	mux.HandleFunc("POST /admin/roles/{id}/delete", a.AdminDeleteRole)
 	mux.HandleFunc("GET /admin/team", a.AdminListTeam)
 	mux.HandleFunc("POST /admin/team", a.AdminAddTeamMember)
 	mux.HandleFunc("POST /admin/team/{id}/role", a.AdminSetTeamRole)
@@ -382,7 +387,11 @@ func (a *Auth) Signup(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Verify owner exists and has RoleOwner
-		owner := a.store.GetByID(ctx, req.OwnerID)
+		owner, err := a.store.GetByID(ctx, req.OwnerID)
+		if err != nil {
+			writeStoreUnavailable(w, r, err)
+			return
+		}
 		if owner == nil {
 			a.limiter.RecordFailure(clientIP)
 			handlerutil.ShipSecurityEvent(ctx, "UNAUTHORIZED_EMPLOYEE_PROVISION_BLOCKED", "auth-service", claims.UserID, req.OwnerID, fmt.Sprintf("attempted to provision employee %s: specified owner %s does not exist", req.Email, req.OwnerID), handlerutil.GetClientIP(r))
@@ -1138,7 +1147,11 @@ func (a *Auth) GetUser(w http.ResponseWriter, r *http.Request) {
 		lookupID = claims.UserID
 	}
 
-	user := a.store.GetByID(ctx, lookupID)
+	user, err := a.store.GetByID(ctx, lookupID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{
 			"error": "user not found",
@@ -1265,7 +1278,11 @@ func (a *Auth) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, userID)
+	user, err := a.store.GetByID(ctx, userID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
@@ -1529,7 +1546,15 @@ func (a *Auth) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updatedUser := a.store.GetByID(ctx, userID)
+	updatedUser, err := a.store.GetByID(ctx, userID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
+	if updatedUser == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		return
+	}
 	log.Printf("[AUTH] User profile updated: id=%s username=%s", updatedUser.ID, updatedUser.Username) // #nosec G706 -- updatedUser.ID and Username are loaded from DB record
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "profile updated successfully",
@@ -1687,7 +1712,11 @@ func (a *Auth) Refresh(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, claims.UserID)
+	user, err := a.store.GetByID(ctx, claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "user associated with token not found"})
 		return
@@ -1727,6 +1756,13 @@ func (a *Auth) Refresh(w http.ResponseWriter, r *http.Request) {
 // compared against on every user-not-found authentication path so response
 // timing is independent of account existence (cost 10).
 var dummyBcryptHash = []byte("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy")
+
+// writeStoreUnavailable answers a request whose database read failed. The
+// record may well exist, so the client must retry instead of treating it as
+// missing.
+func writeStoreUnavailable(w http.ResponseWriter, r *http.Request, err error) {
+	handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "service temporarily unavailable, please try again", err)
+}
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	handlerutil.WriteJSON(w, status, data)
@@ -1819,7 +1855,11 @@ func (a *Auth) UploadKYB(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, claims.UserID)
+	user, err := a.store.GetByID(ctx, claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil || user.Role != models.RoleOwner {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "access denied: owner role required"})
 		return
@@ -1893,8 +1933,12 @@ func (a *Auth) UploadKYB(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated := a.store.GetByID(ctx, user.ID)
-	if updated.IDFrontDoc != "" && updated.IDBackDoc != "" && updated.SelfieDoc != "" && updated.BusinessProofDoc != "" {
+	updated, err := a.store.GetByID(ctx, user.ID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
+	if updated != nil && updated.IDFrontDoc != "" && updated.IDBackDoc != "" && updated.SelfieDoc != "" && updated.BusinessProofDoc != "" {
 		if err := a.store.UpdateUser(ctx, user.ID, bson.M{"$set": bson.M{"kyc_status": models.KYCPendingApproval, "reviewer_id": "", "rejection_reason": ""}}); err != nil {
 			log.Printf("[KYB] failed to update status to pending: %v", err)
 		}
@@ -1917,7 +1961,11 @@ func (a *Auth) UploadKYE(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, claims.UserID)
+	user, err := a.store.GetByID(ctx, claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil || user.Role != models.RoleEmployee {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "access denied: employee role required"})
 		return
@@ -1985,8 +2033,12 @@ func (a *Auth) UploadKYE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated := a.store.GetByID(ctx, user.ID)
-	if updated.IDFrontDoc != "" && updated.IDBackDoc != "" && updated.SelfieDoc != "" {
+	updated, err := a.store.GetByID(ctx, user.ID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
+	if updated != nil && updated.IDFrontDoc != "" && updated.IDBackDoc != "" && updated.SelfieDoc != "" {
 		if err := a.store.UpdateUser(ctx, user.ID, bson.M{"$set": bson.M{"kye_status": models.KYCPendingApproval, "reviewer_id": "", "rejection_reason": ""}}); err != nil {
 			log.Printf("[KYE] failed to update status to pending: %v", err)
 		}
@@ -2002,7 +2054,7 @@ func (a *Auth) GetPendingKYBKYESubmissions(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsView)
 	if !ok {
 		return
 	}
@@ -2095,7 +2147,7 @@ func (a *Auth) ReviewKYBKYESubmissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsDecide)
 	if !ok {
 		return
 	}
@@ -2136,7 +2188,11 @@ func (a *Auth) ReviewKYBKYESubmissions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	targetUser := a.store.GetByID(ctx, req.UserID)
+	targetUser, err := a.store.GetByID(ctx, req.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if targetUser == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
@@ -2307,7 +2363,7 @@ func (a *Auth) GetUserDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsView)
 	if !ok {
 		return
 	}
@@ -2353,7 +2409,12 @@ func (a *Auth) GetUserDocuments(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var u *models.User
 	if userID != "" {
-		u = a.store.GetByID(ctx, userID)
+		var err error
+		u, err = a.store.GetByID(ctx, userID)
+		if err != nil {
+			writeStoreUnavailable(w, r, err)
+			return
+		}
 	} else {
 		u = a.store.GetByEmail(ctx, email)
 	}
@@ -2449,7 +2510,7 @@ func (a *Auth) ViewDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.DocumentsView)
 	if !ok {
 		return
 	}
@@ -2501,7 +2562,7 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleSupport)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.AccountsView)
 	if !ok {
 		return
 	}
@@ -2514,7 +2575,18 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 	page, limit := int(page64), int(limit64)
 
 	ctx := r.Context()
-	users, total, err := a.store.ListAccounts(ctx, search, role, status, page, limit)
+	var (
+		users []*models.User
+		total int
+		err   error
+	)
+	if ids := splitIDs(r.URL.Query().Get("ids")); len(ids) > 0 {
+		// The console puts names on the ids in its tables with this.
+		users, err = a.store.GetUsersByIDs(ctx, ids)
+		page, limit, total = 1, maxAccountIDs, len(users)
+	} else {
+		users, total, err = a.store.ListAccounts(ctx, search, role, status, page, limit)
+	}
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
@@ -2522,20 +2594,7 @@ func (a *Auth) GetAccounts(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]models.AccountDirectoryItem, 0, len(users))
 	for _, u := range users {
-		items = append(items, models.AccountDirectoryItem{
-			ID:               u.ID,
-			Email:            u.Email,
-			Username:         u.Username,
-			Role:             u.Role,
-			KYCStatus:        u.KYCStatus,
-			KYEStatus:        u.KYEStatus,
-			AccountStatus:    u.EffectiveAccountStatus(),
-			IsActive:         u.IsActive,
-			SuspensionReason: u.SuspensionReason,
-			SuspendedAt:      u.SuspendedAt,
-			ReactivatedAt:    u.ReactivatedAt,
-			CreatedAt:        u.CreatedAt,
-		})
+		items = append(items, accountItem(u))
 	}
 
 	handlerutil.ShipSecurityEvent(ctx, "ACCOUNTS_LISTED", "auth-service", reviewer.ID, "", fmt.Sprintf("listed accounts search=%q role=%q status=%q page=%d limit=%d total=%d", search, role, status, page, limit, total), handlerutil.GetClientIP(r))
@@ -2555,7 +2614,7 @@ func (a *Auth) SuspendAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.AccountsStop)
 	if !ok {
 		return
 	}
@@ -2593,7 +2652,11 @@ func (a *Auth) SuspendAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	targetUser := a.store.GetByID(ctx, targetUserID)
+	targetUser, err := a.store.GetByID(ctx, targetUserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if targetUser == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
@@ -2680,7 +2743,7 @@ func (a *Auth) ReactivateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reviewer, ok := a.requireReviewer(w, r, reviewerauth.RoleManager)
+	reviewer, ok := a.requireReviewer(w, r, reviewerauth.AccountsStop)
 	if !ok {
 		return
 	}
@@ -2714,7 +2777,11 @@ func (a *Auth) ReactivateAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	targetUser := a.store.GetByID(ctx, targetUserID)
+	targetUser, err := a.store.GetByID(ctx, targetUserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if targetUser == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
@@ -2833,11 +2900,6 @@ func (a *Auth) dispatchAccountStatusNotification(targetUser *models.User, newSta
 	}()
 }
 
-func hashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
-
 func hashTokenPrefix(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	hexStr := hex.EncodeToString(sum[:])
@@ -2925,17 +2987,16 @@ func (a *Auth) authenticateReviewer(r *http.Request) (*models.Reviewer, error) {
 	return a.authenticateReviewerFrom(r)
 }
 
-// requireReviewer authenticates the reviewer and checks that they hold
-// minimum or a higher level (ADR-0033). When it returns false it has already
-// answered the request.
-func (a *Auth) requireReviewer(w http.ResponseWriter, r *http.Request, minimum reviewerauth.Role) (*models.Reviewer, bool) {
+// requireReviewer authenticates the reviewer and checks that they may do what
+// p covers (ADR-0033). When it returns false it has already answered the
+// request.
+func (a *Auth) requireReviewer(w http.ResponseWriter, r *http.Request, p reviewerauth.Permission) (*models.Reviewer, bool) {
 	reviewer, err := a.authenticateReviewer(r)
 	if err != nil {
 		writeReviewerAuthError(w, err)
 		return nil, false
 	}
-	id := reviewerauth.Identity{ID: reviewer.ID, Name: reviewer.Name, Role: reviewer.Role}
-	return reviewer, reviewerauth.Allow(w, r, "auth-service", id, minimum)
+	return reviewer, reviewerauth.Allow(w, r, "auth-service", reviewer.Identity(), p)
 }
 
 // authenticateReviewerFrom is authenticateReviewer where, besides the
@@ -3040,6 +3101,10 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 		}
 	}
 
+	if err := a.store.LoadReviewerRole(ctx, rev); err != nil {
+		return nil, err
+	}
+
 	// Reset failure counter on successful authentication
 	a.limiter.ResetReviewer(clientIP)
 	a.limiter.ResetReviewer(tokenPrefixKey)
@@ -3061,10 +3126,15 @@ func (a *Auth) VerifyReviewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	id := reviewer.Identity()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id":   reviewer.ID,
-		"name": reviewer.Name,
-		"role": string(reviewer.Role.Normalize()),
+		"id":        id.ID,
+		"name":      id.Name,
+		"role":      string(id.Role),
+		"role_name": reviewer.RoleName(),
+		// What they can do, for every level: the console and the weft chat
+		// service go by it.
+		"permissions": id.Granted(),
 		// The console warns its user before the token runs out.
 		"token_expires_at": reviewer.TokenExpiresAt(),
 	})
@@ -3632,7 +3702,11 @@ func (a *Auth) GetPublicProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, targetID)
+	user, err := a.store.GetByID(ctx, targetID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{
 			"error": "user not found",
@@ -3685,7 +3759,11 @@ func (a *Auth) GetEmployees(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	owner := a.store.GetByID(ctx, claims.UserID)
+	owner, err := a.store.GetByID(ctx, claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if owner == nil || owner.Role != models.RoleOwner {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "access denied: owner role required"})
 		return
@@ -3843,7 +3921,11 @@ func (a *Auth) RequestEmailChange(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, claims.UserID)
+	user, err := a.store.GetByID(ctx, claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{
 			"error": "user not found",
@@ -4002,7 +4084,11 @@ func (a *Auth) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	user := a.store.GetByID(ctx, claims.UserID)
+	user, err := a.store.GetByID(ctx, claims.UserID)
+	if err != nil {
+		writeStoreUnavailable(w, r, err)
+		return
+	}
 	if user == nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{
 			"error": "user not found",
@@ -4097,7 +4183,11 @@ func (a *Auth) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updatedUser := a.store.GetByID(ctx, user.ID)
+	updatedUser, err := a.store.GetByID(ctx, user.ID)
+	if err != nil || updatedUser == nil {
+		handlerutil.WriteSafeError(w, r, http.StatusServiceUnavailable, handlerutil.ErrCodeUnavailable, "email updated, please sign in again", err)
+		return
+	}
 	amr := claims.AMR
 	if len(amr) == 0 {
 		amr = []string{"pwd", "otp"}
@@ -4164,12 +4254,16 @@ func (a *Auth) GetInternalOverviewStats(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]int64{
-		"pending_kyb_kye":    pendingKYC,
-		"new_accounts_today": newToday,
-		"new_accounts_7d":    new7d,
-		"suspended_accounts": suspended,
-	})
+	stats, err := a.store.AccountTrends(r.Context(), time.Now().UTC())
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to get overview stats", err)
+		return
+	}
+	stats["pending_kyb_kye"] = pendingKYC
+	stats["new_accounts_today"] = newToday
+	stats["new_accounts_7d"] = new7d
+	stats["suspended_accounts"] = suspended
+	writeJSON(w, http.StatusOK, stats)
 }
 
 // GetUserByPhone looks up a user by phone number for internal service calls.

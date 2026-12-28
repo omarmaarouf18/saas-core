@@ -69,7 +69,7 @@ func TestTwoFactor_DisablePasswordVerification(t *testing.T) {
 		}
 
 		// Verify DB unchanged
-		dbUser := s.GetByID(ctx, user.ID)
+		dbUser := userByID(t, s, user.ID)
 		if !dbUser.Is2FAEnabled() {
 			t.Errorf("Expected 2FA to remain enabled in DB on missing password")
 		}
@@ -96,7 +96,7 @@ func TestTwoFactor_DisablePasswordVerification(t *testing.T) {
 		}
 
 		// Verify DB unchanged
-		dbUser := s.GetByID(ctx, user.ID)
+		dbUser := userByID(t, s, user.ID)
 		if !dbUser.Is2FAEnabled() {
 			t.Errorf("Expected 2FA to remain enabled in DB on wrong password")
 		}
@@ -120,7 +120,7 @@ func TestTwoFactor_DisablePasswordVerification(t *testing.T) {
 		}
 
 		// Verify DB updated
-		dbUser := s.GetByID(ctx, user.ID)
+		dbUser := userByID(t, s, user.ID)
 		if dbUser.Is2FAEnabled() {
 			t.Errorf("Expected 2FA to be disabled in DB on correct password")
 		}
@@ -143,7 +143,7 @@ func TestTwoFactor_DisablePasswordVerification(t *testing.T) {
 		}
 
 		// Verify DB updated
-		dbUser := s.GetByID(ctx, user.ID)
+		dbUser := userByID(t, s, user.ID)
 		if !dbUser.Is2FAEnabled() {
 			t.Errorf("Expected 2FA to be enabled in DB without password")
 		}
@@ -205,7 +205,7 @@ func TestTwoFactor_DisableTimingParityForUserWithoutPassword(t *testing.T) {
 	t.Logf("Dummy bcrypt comparison elapsed: %v", elapsed)
 
 	// Verify DB state remains 2FA enabled
-	dbUser := s.GetByID(ctx, userNoPwd.ID)
+	dbUser := userByID(t, s, userNoPwd.ID)
 	if !dbUser.Is2FAEnabled() {
 		t.Errorf("Expected 2FA to remain enabled in DB")
 	}
@@ -283,7 +283,7 @@ func TestTwoFactor_DisableRateLimitingLockout(t *testing.T) {
 	}
 
 	// Verify DB state remains 2FA enabled
-	dbUser := s.GetByID(ctx, user.ID)
+	dbUser := userByID(t, s, user.ID)
 	if !dbUser.Is2FAEnabled() {
 		t.Errorf("Expected 2FA to remain enabled in DB after locked-out attempt")
 	}

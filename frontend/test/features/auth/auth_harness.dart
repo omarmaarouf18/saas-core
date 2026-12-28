@@ -462,8 +462,10 @@ class AuthTestDeps {
 
 /// The app around an auth page: the app theme (redesign A, as in
 /// main.dart), providers, the nav scope, and the locale from the
-/// locale provider when one was set (language switch), else [locale].
-Widget authApp(AuthTestDeps deps, Widget home, {Locale locale = en}) {
+/// locale provider when one was set (language switch), else [locale]. [nav]
+/// replaces the recording one.
+Widget authApp(AuthTestDeps deps, Widget home,
+    {Locale locale = en, AuthNav? nav}) {
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<AuthProvider>.value(value: deps.auth),
@@ -472,7 +474,7 @@ Widget authApp(AuthTestDeps deps, Widget home, {Locale locale = en}) {
       ...deps.extra,
     ],
     child: AuthNavScope(
-      nav: deps.nav,
+      nav: nav ?? deps.nav,
       child: Consumer2<LocaleProvider, ThemeProvider>(
         builder: (context, l, t, _) => MaterialApp(
           debugShowCheckedModeBanner: false,

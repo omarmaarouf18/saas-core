@@ -284,7 +284,7 @@ func TestAdminSubscription_ActivationAndRevocationLifecycle(t *testing.T) {
 			t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
 		}
 
-		updated := mongoStore.GetSubscription(ctx, "tenant-activate-1")
+		updated := must(mongoStore.GetSubscription(ctx, "tenant-activate-1"))
 		if updated == nil || updated.Tier != models.PlanPaid {
 			t.Fatalf("expected tier paid, got %+v", updated)
 		}
@@ -356,7 +356,7 @@ func TestAdminSubscription_ActivationAndRevocationLifecycle(t *testing.T) {
 			t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
 		}
 
-		updated := mongoStore.GetSubscription(ctx, "tenant-activate-1")
+		updated := must(mongoStore.GetSubscription(ctx, "tenant-activate-1"))
 		if updated == nil || updated.Tier != models.PlanCancelled {
 			t.Fatalf("expected tier cancelled, got %+v", updated)
 		}

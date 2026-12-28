@@ -91,7 +91,7 @@ func TestLedger_ConcurrentDepositNoIDCollision(t *testing.T) {
 	}
 
 	// Page size caps at 500; the fixture seeds 400 deposits — page fully.
-	entries := s.GetLedger(ctx, tenant, 500, 0)
+	entries := must(s.GetLedger(ctx, tenant, 500, 0))
 	depositEntries := 0
 	for _, e := range entries {
 		if e.Type == models.TxDeposit && strings.HasPrefix(e.ID, "tx-") {

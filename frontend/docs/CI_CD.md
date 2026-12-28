@@ -25,7 +25,7 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
      │  1. `subosito/flutter-action` (Flutter 3.44.9, pinned)
      │  2. For customer, console and employees: `flutter build apk --release`
      │     (universal) and `--split-per-abi`, with `--flavor`, APP_CLIENT,
-     │     `--build-number=<run number>`, API_BASE_URL and APP_VERSION
+     │     `--build-number=<run number x 10>`, API_BASE_URL and APP_VERSION
      │  3. `actions/upload-artifact@v4` + GitHub release + app-release.json
      ▼
 [Artifact app-release-<sha>: waddify.apk, waddify-console.apk,
@@ -72,10 +72,11 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
    - **Signing key (required)**: `Require the signing key` stops the run when `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` or `ANDROID_KEY_PASSWORD` is missing. Every APK is signed with the upload key, so a new version installs over the old one.
    - **Firebase config (push)**: decodes the repository secret `GOOGLE_SERVICES_JSON_B64` into `android/app/google-services.json` (never committed) and checks it matches the Waddify application IDs. Without the secret the build still succeeds with push disabled, and the run summary says "push disabled in this build". See [PUSH.md](PUSH.md).
 3. **Version** (ADR-0018):
-   - `version` = the semver part of `pubspec.yaml` `version:`; `build_number` = `github.run_number`; `full_version` = `<version>+<build_number>` (e.g. `3.0.0+57`).
+   - `version` = the semver part of `pubspec.yaml` `version:`; `build_number` = `github.run_number` × 10 (store builds use the numbers between, see [SHOREBIRD.md](SHOREBIRD.md#4-publishing)); `full_version` = `<version>+<build_number>` (e.g. `3.0.0+570`).
    - `full_version` is compiled in with `--dart-define=APP_VERSION=...` and sent by the app as `X-App-Version` (`lib/core/app_version.dart`). The api-gateway gate strips the `+build` part, so only the semver is compared with `minimum_supported_version`.
-4. **Release Compilation**, once per app (`--flavor X --dart-define=APP_CLIENT=X` for `customer`, `console`, `employees`), each with `--build-number=${{ github.run_number }}`, `API_BASE_URL`, `APP_VERSION`, `MAPS_API_KEY` and `GOOGLE_SERVER_CLIENT_ID`. The files go to `dist/`:
+4. **Release Compilation**, once per app (`--flavor X --dart-define=APP_CLIENT=X` for `customer`, `console`, `employees`), each with `--build-number=<build_number>`, `API_BASE_URL`, `APP_VERSION`, `MAPS_API_KEY` and `GOOGLE_SERVER_CLIENT_ID`. The files go to `dist/`:
    - `flutter build apk --release`: the **universal** APK (all three ABIs): `waddify.apk`, `waddify-console.apk`, `waddify-employees.apk`. `app-release.apk` is a copy of `waddify.apk`.
+   - With `shorebird.yaml` in the repo the universal APK is built by `shorebird release android` instead, so it can be patched without a new release; split APKs never can. See [SHOREBIRD.md](SHOREBIRD.md).
    - `flutter build apk --release --split-per-abi`: one APK per ABI, `<app>-armeabi-v7a.apk`, `<app>-arm64-v8a.apk` (most phones) and `<app>-x86_64.apk` (emulators, x86 Chromebooks).
    - `API_BASE_URL` defaults to `https://api.logiclinkeg.tech/api/v1` if the repository variable `vars.API_BASE_URL` is not set.
    - **Version-code rule**: the universal APK's Android version code is the build number `n`; Flutter gives each split APK an ABI offset (armeabi-v7a `1000 + n`, arm64-v8a `2000 + n`, x86_64 `4000 + n`). Android refuses to install a lower version code over a higher one ("App not installed"), so a phone that installed a split cannot take the universal APK of any earlier, current or (until `n` passes the offset) later run.
@@ -86,14 +87,14 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
    ```json
    {
      "version": "3.0.0",
-     "full_version": "3.0.0+57",
-     "build_number": "57",
+     "full_version": "3.0.0+570",
+     "build_number": "570",
      "build_sha": "<short_sha>",
      "apk_url": "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/app-release-<sha>/app-release.apk",
      "apk_urls": {
-       "armeabi-v7a": ".../app-armeabi-v7a-release.apk",
-       "arm64-v8a": ".../app-arm64-v8a-release.apk",
-       "x86_64": ".../app-x86_64-release.apk",
+       "armeabi-v7a": ".../waddify-armeabi-v7a.apk",
+       "arm64-v8a": ".../waddify-arm64-v8a.apk",
+       "x86_64": ".../waddify-x86_64.apk",
        "universal": ".../app-release.apk"
      },
      "apps": {
@@ -111,7 +112,6 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
    }
    ```
    `apk_url` is the universal `app-release.apk`, the same file as `apk_urls.universal` and the in-app update (see the version-code rule in step 4); the per-ABI `apk_urls` are optional smaller downloads for manual install. Use `apps` for the download links of each app.
-   > Known problem: the three per-ABI links in the top-level `apk_urls` use the old names (`app-<abi>-release.apk`), which are no longer uploaded, so they answer 404. The links under `apps` and the universal links are right.
 8. **Job Summary**: version, artifact name, short commit SHA, target API Base URL, and the one-channel note for the website team.
 
 ---

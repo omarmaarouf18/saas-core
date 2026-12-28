@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
+import '../motion.dart';
 import '../tokens.dart';
 
 enum QdButtonVariant {
@@ -137,26 +138,28 @@ class QdButton extends StatelessWidget {
       side: side,
     );
 
-    Widget button = Material(
-      color: fill,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _enabled ? onPressed : null,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: isTextLike ? QdSize.minTouch : height,
-            minWidth: QdSize.minTouch,
-          ),
-          child: Padding(
-            padding: EdgeInsetsDirectional.symmetric(
-              horizontal: isTextLike ? QdSpace.x2 : QdSpace.x4,
-            ),
-            child: Center(widthFactor: 1, child: content),
-          ),
-        ),
-      ),
-    );
+    Widget button = QdPressScale(
+        builder: (context, onPressed) => Material(
+              color: fill,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _enabled ? this.onPressed : null,
+                onHighlightChanged: onPressed,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: isTextLike ? QdSize.minTouch : height,
+                    minWidth: QdSize.minTouch,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.symmetric(
+                      horizontal: isTextLike ? QdSpace.x2 : QdSpace.x4,
+                    ),
+                    child: Center(widthFactor: 1, child: content),
+                  ),
+                ),
+              ),
+            ));
 
     if (fullWidth) {
       button = SizedBox(width: double.infinity, child: button);

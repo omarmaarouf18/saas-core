@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../motion.dart';
 import '../tokens.dart';
 
 /// Bordered 16-radius container. Never a shadow. [subtle] uses the
@@ -27,20 +28,23 @@ class QdCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(QdRadius.card),
       side: BorderSide(color: c.border),
     );
-    Widget body = Padding(padding: padding, child: child);
-    if (onTap != null) {
-      body = InkWell(onTap: onTap, child: body);
-    }
+    final body = Padding(padding: padding, child: child);
+    Widget surface(Widget child) => Material(
+          color: subtle ? c.fillSubtle : c.surface,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        );
     return Semantics(
       container: true,
       button: onTap != null,
       label: semanticLabel,
-      child: Material(
-        color: subtle ? c.fillSubtle : c.surface,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: body,
-      ),
+      child: onTap == null
+          ? surface(body)
+          : QdPressScale(
+              builder: (context, onPressed) => surface(InkWell(
+                  onTap: onTap, onHighlightChanged: onPressed, child: body)),
+            ),
     );
   }
 }

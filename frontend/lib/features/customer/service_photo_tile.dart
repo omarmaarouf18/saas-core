@@ -94,6 +94,11 @@ class _ServicePhotoTileState extends State<ServicePhotoTile> {
 
   Widget _image(Uint8List data) {
     final c = QdColors.of(context);
+    // Decode near the size of the tile: a full photo (up to 1600 px a side)
+    // takes about 10 MB of memory per card. Twice the tile, so the short side
+    // of a photo up to 2:1 still covers it sharply.
+    final decodeSide =
+        (widget.size * 2 * MediaQuery.devicePixelRatioOf(context)).ceil();
     return ExcludeSemantics(
       child: ClipRRect(
         key: const Key('service_photo_image'),
@@ -102,8 +107,13 @@ class _ServicePhotoTileState extends State<ServicePhotoTile> {
           width: widget.size,
           height: widget.size,
           color: c.fillMuted,
-          child: Image.memory(
-            data,
+          child: Image(
+            image: ResizeImage(
+              MemoryImage(data),
+              width: decodeSide,
+              height: decodeSide,
+              policy: ResizeImagePolicy.fit,
+            ),
             fit: BoxFit.cover,
             gaplessPlayback: true,
             errorBuilder: (_, __, ___) => QdIconTile.initialOf(widget.name,
