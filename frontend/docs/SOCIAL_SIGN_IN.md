@@ -1,6 +1,8 @@
 # Sign in with Google and Apple
 
-Customer app only (issue #12). The server side is in
+Customer app only (issue #12). The flow, the data, the current IDs and what is
+left are in [docs/runbooks/SOCIAL-SIGN-IN.md](../../docs/runbooks/SOCIAL-SIGN-IN.md)
+(repository `saas-core`), the server side in
 [docs/DEPLOYMENT.md, Step 9.5](../../docs/DEPLOYMENT.md). Turn the server on
 first: a button in front of a server that answers `503 social_disabled` only
 shows an error.
