@@ -11,7 +11,7 @@
 - `PushNotificationService` and `NotificationTapRouter` wait for Firebase themselves (`ready`). The permission prompt also works when push becomes available after the shell opened.
 - `MyApp` rebuilds, and opens the notification stream, only when the session changes, not on every `AuthProvider` notification.
 - The home screen reuses the profile request of the restored session (`AuthProvider.refreshProfileOnOpen`), and asks again if it failed.
-- Service photos are decoded near their tile size, and chat photos at their shown height. At most 40 service photos stay in memory.
+- At most 40 service photos stay in memory. Decoding photos near their shown size was also done here, but `logic-exploitation` got the same change first; the merge keeps that version.
 - The owner's orders list builds only the rows near the screen. Five `own_orders*` goldens change by about 120 pixels in the rounded corners.
 
 ## Changes per commit (message only — NO SHAs)
@@ -22,7 +22,6 @@
 - Measured in tests, before and after:
   - First frame with Firebase simulated at 4 s: 4000 ms before, 0 ms after.
   - Requests in the first 6 s of a restored session: profile 2 before, 1 after; notification history 2 before, 1 after.
-  - A 1600 x 1600 service photo on the booking page: 10,240,000 bytes decoded whole (calculated), 30,976 bytes after.
   - Owner orders, 100 in the list: the old layout built all 100 rows (read in the code), 13 after.
 - All goldens regenerated with the CI Flutter version: only the five `own_orders*` files changed, by at most 7 of 255 per colour in the one compared.
 

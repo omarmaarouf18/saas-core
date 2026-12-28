@@ -22,9 +22,14 @@ void main() {
 
   test('build-apk.yml: three apps, pinned Flutter, per-ABI + universal', () {
     final wf = File('.github/workflows/build-apk.yml').readAsStringSync();
-    expect(wf, contains("flutter-version: '3.44.9'"));
+    expect(wf, contains("FLUTTER_VERSION: '3.44.9'"));
+    expect(wf, contains(r'flutter-version: ${{ env.FLUTTER_VERSION }}'));
     expect(wf, contains('--split-per-abi'));
-    expect(wf, contains(r'--build-number=${{ github.run_number }}'));
+    // Run number x 10: the store channel uses the numbers between
+    // (SHOREBIRD-1), so the two channels never make the same version.
+    expect(wf, contains(r'BUILD_NUMBER=$(( GITHUB_RUN_NUMBER * 10 ))'));
+    expect(
+        wf, contains(r'--build-number=${{ steps.vars.outputs.build_number }}'));
     expect(wf, contains('--dart-define=APP_VERSION='));
     // SPLIT-APPS (ADR-0030): one build per flavor, each with its APP_CLIENT.
     expect(wf, contains('for CLIENT in customer console employees'));

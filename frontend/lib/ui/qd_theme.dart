@@ -2,11 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'tokens.dart';
 
-/// Redesign A [ThemeData] built from [QdColors] / [QdText] (FE-DS).
-///
-/// NOT wired into the app yet: `main.dart` still uses the legacy
-/// `quickDeliveryTheme`. The screen rebuild tasks (FE-CUST-1 onward) switch
-/// over; until then this theme is used by the debug gallery and tests only.
+/// The app [ThemeData], built from [QdColors] / [QdText] (FE-DS).
 ThemeData buildQdTheme({Brightness brightness = Brightness.light}) {
   final c = brightness == Brightness.dark ? QdColors.dark : QdColors.light;
 

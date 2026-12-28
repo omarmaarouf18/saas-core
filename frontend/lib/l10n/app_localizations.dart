@@ -1925,42 +1925,6 @@ abstract class AppLocalizations {
   /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
   ///
   /// In en, this message translates to:
-  /// **'Who are you?'**
-  String get authRoleQuestion;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'Customer'**
-  String get authRoleCustomer;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'I want to send orders'**
-  String get authRoleCustomerHint;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'Business owner'**
-  String get authRoleOwner;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'I have a company and couriers'**
-  String get authRoleOwnerHint;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
-  /// **'Couriers get their accounts from their business owner.'**
-  String get authCourierNote;
-
-  /// FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens.
-  ///
-  /// In en, this message translates to:
   /// **'Name'**
   String get authNameLabel;
 
@@ -7003,12 +6967,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.'**
   String get custPriceApproxDisclaimer;
-
-  /// ROAD-DISTANCE: label for the distance & ETA line on booking and order views.
-  ///
-  /// In en, this message translates to:
-  /// **'Trip distance'**
-  String get custDistanceLabel;
 
   /// ACCOUNT-DELETE: in-app account deletion (issue #61).
   ///

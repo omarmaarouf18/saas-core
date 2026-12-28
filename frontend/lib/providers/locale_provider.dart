@@ -4,7 +4,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 class LocaleProvider extends ChangeNotifier {
   final FlutterSecureStorage _storage;
   Locale? _locale;
-  bool _isInitialized = false;
 
   LocaleProvider({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage() {
@@ -12,7 +11,6 @@ class LocaleProvider extends ChangeNotifier {
   }
 
   Locale? get locale => _locale;
-  bool get isInitialized => _isInitialized;
 
   Future<void> _loadPersistedLocale() async {
     try {
@@ -28,7 +26,6 @@ class LocaleProvider extends ChangeNotifier {
       debugPrint('Error loading language code: $e');
       _locale = null;
     } finally {
-      _isInitialized = true;
       notifyListeners();
     }
   }

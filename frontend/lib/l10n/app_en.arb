@@ -1165,30 +1165,6 @@
   "@authSignupTitle": {
     "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
   },
-  "authRoleQuestion": "Who are you?",
-  "@authRoleQuestion": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleCustomer": "Customer",
-  "@authRoleCustomer": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleCustomerHint": "I want to send orders",
-  "@authRoleCustomerHint": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleOwner": "Business owner",
-  "@authRoleOwner": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authRoleOwnerHint": "I have a company and couriers",
-  "@authRoleOwnerHint": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
-  "authCourierNote": "Couriers get their accounts from their business owner.",
-  "@authCourierNote": {
-    "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
-  },
   "authNameLabel": "Name",
   "@authNameLabel": {
     "description": "FE-AUTH-ACCOUNT redesigned sign-in, sign-up and code screens."
@@ -5169,10 +5145,6 @@
   "custPriceApproxDisclaimer": "Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.",
   "@custPriceApproxDisclaimer": {
     "description": "ROAD-DISTANCE: footnote when quote fails and client falls back to straight-line estimate."
-  },
-  "custDistanceLabel": "Trip distance",
-  "@custDistanceLabel": {
-    "description": "ROAD-DISTANCE: label for the distance & ETA line on booking and order views."
   },
   "authAccountRestored": "Welcome back. Your account won't be deleted.",
   "@authAccountRestored": {

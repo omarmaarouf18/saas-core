@@ -90,7 +90,7 @@ func TestSocial_NewCustomer(t *testing.T) {
 	}
 
 	e.addUser(t, "other1", models.RoleUser, "")
-	taken := e.s.GetByID(t.Context(), "other1").Phone
+	taken := userByID(t, e.s, "other1").Phone
 	for _, tc := range []struct {
 		username, phone, errCode string
 		status                   int
@@ -113,7 +113,7 @@ func TestSocial_NewCustomer(t *testing.T) {
 	if err != nil || claims.UserID != out["user_id"] {
 		t.Fatalf("the session is not valid: %v", err)
 	}
-	u := e.s.GetByID(t.Context(), claims.UserID)
+	u := userByID(t, e.s, claims.UserID)
 	if u == nil || u.Role != models.RoleUser || u.Phone != "+201000000001" || u.Password != "" || u.SocialIdentity("google:g1") == nil {
 		t.Fatalf("stored user: %+v", u)
 	}
@@ -146,7 +146,7 @@ func TestSocial_HiddenAppleAddress(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("complete: %d %v", code, out)
 	}
-	u := e.s.GetByID(t.Context(), out["user_id"].(string))
+	u := userByID(t, e.s, out["user_id"].(string))
 	if u.Email != relay || strings.Contains(u.SocialIdentities[0].RefreshToken, "refresh-a1") {
 		t.Errorf("stored user: %+v", u)
 	}
@@ -189,7 +189,7 @@ func TestSocial_LinksOwnedAddress(t *testing.T) {
 	if code != http.StatusOK || out["status"] != "success" || out["user_id"] != id {
 		t.Fatalf("%d %v", code, out)
 	}
-	if n := len(e.s.GetByID(t.Context(), id).SocialIdentities); n != 2 {
+	if n := len(userByID(t, e.s, id).SocialIdentities); n != 2 {
 		t.Errorf("%d identities, want 2", n)
 	}
 }
@@ -215,7 +215,7 @@ func TestSocial_LinkNeedsCode(t *testing.T) {
 	}
 	code, out = e.complete(ticket, map[string]any{"otp": wrong})
 	wantCode(t, "wrong code", code, out, 401, "")
-	if len(e.s.GetByID(t.Context(), "cust1").SocialIdentities) != 0 {
+	if len(userByID(t, e.s, "cust1").SocialIdentities) != 0 {
 		t.Fatal("linked without the code")
 	}
 
@@ -347,7 +347,7 @@ func TestSocial_RoleFollowsApp(t *testing.T) {
 		if kyc, _ := out["kyc_status"].(string); kyc != string(tc.kyc) {
 			t.Errorf("%q: kyc_status %q", tc.app, kyc)
 		}
-		u := e.s.GetByID(t.Context(), out["user_id"].(string))
+		u := userByID(t, e.s, out["user_id"].(string))
 		tenant := ""
 		if tc.role == models.RoleOwner {
 			tenant = u.ID
@@ -414,7 +414,7 @@ func TestSocial_OnlyActiveAccounts(t *testing.T) {
 	wantCode(t, "suspended, linked", code, out, 403, "")
 	code, out = e.signIn(social.Google, "g2", "mona@gmail.com", nil)
 	wantCode(t, "suspended, not linked", code, out, 403, "")
-	if len(e.s.GetByID(t.Context(), id).SocialIdentities) != 1 {
+	if len(userByID(t, e.s, id).SocialIdentities) != 1 {
 		t.Error("a suspended account was linked")
 	}
 }
@@ -510,13 +510,13 @@ func TestSocial_ConfirmsTwoFactorOff(t *testing.T) {
 			t.Errorf("%s: %d %v", name, code, out)
 		}
 	}
-	if !e.s.GetByID(t.Context(), id).Is2FAEnabled() {
+	if !userByID(t, e.s, id).Is2FAEnabled() {
 		t.Fatal("two-factor sign-in was switched off without proof")
 	}
 	if code, out := off(map[string]any{"social": e.proof(social.Google, "g1")}); code != http.StatusOK {
 		t.Errorf("with proof: %d %v", code, out)
 	}
-	if e.s.GetByID(t.Context(), id).Is2FAEnabled() {
+	if userByID(t, e.s, id).Is2FAEnabled() {
 		t.Error("two-factor sign-in is still on")
 	}
 }
@@ -536,12 +536,12 @@ func TestSocial_EraseRevokesApple(t *testing.T) {
 	}
 	e.p.SetStatus(http.StatusBadGateway)
 	e.a.purgeDueAccounts(ctx, afterDelay())
-	if e.s.GetByID(ctx, id) == nil {
+	if userByID(t, e.s, id) == nil {
 		t.Fatal("erased although Apple was down")
 	}
 	e.p.SetStatus(0)
 	e.a.purgeDueAccounts(ctx, afterDelay())
-	if e.s.GetByID(ctx, id) != nil || !slices.Equal(e.p.Revoked, []string{"refresh-a1"}) {
+	if userByID(t, e.s, id) != nil || !slices.Equal(e.p.Revoked, []string{"refresh-a1"}) {
 		t.Errorf("after the erase: revoked %v", e.p.Revoked)
 	}
 }

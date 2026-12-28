@@ -37,14 +37,14 @@
 #
 # Settings (environment): RESTORE_IMAGE (mongo:7), RESTORE_TMP (${TMPDIR:-/tmp}),
 # EXPECTED_VOLUMES (saas_platform_documents_data saas_platform_attachments_data
-# saas_platform_service_photos_data).
+# saas_platform_weft_chat_data saas_platform_service_photos_data).
 set -euo pipefail
 export LC_ALL=C
 umask 077
 
 RESTORE_IMAGE="${RESTORE_IMAGE:-mongo:7}"
 RESTORE_TMP="${RESTORE_TMP:-${TMPDIR:-/tmp}}"
-EXPECTED_VOLUMES="${EXPECTED_VOLUMES-saas_platform_documents_data saas_platform_attachments_data saas_platform_service_photos_data}"
+EXPECTED_VOLUMES="${EXPECTED_VOLUMES-saas_platform_documents_data saas_platform_attachments_data saas_platform_weft_chat_data saas_platform_service_photos_data}"
 
 # One line per collection, sorted: "<db>.<collection> <count>". System
 # databases (admin, config, local) and system.* collections are skipped;

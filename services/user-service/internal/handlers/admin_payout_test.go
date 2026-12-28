@@ -275,7 +275,7 @@ func TestAdminPayout_RejectSuccessAndCASProtection(t *testing.T) {
 	}
 
 	// 6. Verify ledger transaction recorded
-	ledgerEntries := mongoStore.GetLedger(ctx, tenantID, 100, 0)
+	ledgerEntries := must(mongoStore.GetLedger(ctx, tenantID, 100, 0))
 	var foundRefund bool
 	for _, entry := range ledgerEntries {
 		if entry.Type == models.TxPayoutRefund && entry.Amount == 200.0 {

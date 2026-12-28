@@ -124,7 +124,7 @@ func TestRepro_Q4_LedgerBalanceAtomicReturnDocument(t *testing.T) {
 	}
 	wg.Wait()
 
-	txs := s.GetLedger(ctx, tenantID, 50, 0)
+	txs := must(s.GetLedger(ctx, tenantID, 50, 0))
 	// Sort by timestamp or verify continuity
 	// With pre-read: multiple txs record BalanceBefore=1000.0 instead of chaining 1000->900, 900->800, etc.
 	balanceBeforeCounts := make(map[float64]int)
@@ -226,7 +226,7 @@ func TestRepro_Q9_ConcurrentUpsertSubscription_NoDuplicateKey(t *testing.T) {
 		t.Logf("PASS: All concurrent UpsertSubscription calls succeeded")
 	}
 
-	sub := s.GetSubscription(ctx, tenantID)
+	sub := must(s.GetSubscription(ctx, tenantID))
 	if sub == nil {
 		t.Fatalf("Failed to retrieve subscription: not found")
 	}

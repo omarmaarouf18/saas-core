@@ -93,7 +93,7 @@ func TestMongoDB_UserCRUD(t *testing.T) {
 		t.Fatalf("GetByEmail returned unexpected user: %v", byEmail)
 	}
 
-	byID := s.GetByID(ctx, "usr-1")
+	byID := userByID(t, s, "usr-1")
 	if byID == nil || byID.Email != "testcrud@example.com" {
 		t.Fatalf("GetByID returned unexpected user: %v", byID)
 	}
@@ -102,7 +102,7 @@ func TestMongoDB_UserCRUD(t *testing.T) {
 	if s.GetByEmail(ctx, "nonexistent@example.com") != nil {
 		t.Errorf("Expected nil for non-existent email")
 	}
-	if s.GetByID(ctx, "nonexistent-id") != nil {
+	if userByID(t, s, "nonexistent-id") != nil {
 		t.Errorf("Expected nil for non-existent ID")
 	}
 
@@ -115,7 +115,7 @@ func TestMongoDB_UserCRUD(t *testing.T) {
 		t.Fatalf("UpdateUser failed: %v", err)
 	}
 
-	updated := s.GetByID(ctx, "usr-1")
+	updated := userByID(t, s, "usr-1")
 	if updated.KYCStatus != models.KYCApproved || updated.Phone != "+123456789" {
 		t.Errorf("Update verification failed: status=%s, phone=%s", updated.KYCStatus, updated.Phone)
 	}
@@ -141,7 +141,7 @@ func TestMongoDB_UserCRUD(t *testing.T) {
 	if err := s.DeleteUser(ctx, "usr-1"); err != nil {
 		t.Fatalf("DeleteUser failed: %v", err)
 	}
-	if s.GetByID(ctx, "usr-1") != nil {
+	if userByID(t, s, "usr-1") != nil {
 		t.Errorf("Expected user usr-1 to be deleted")
 	}
 }
@@ -250,7 +250,7 @@ func TestMongoDB_EmployeesAndAudit(t *testing.T) {
 	if err := s.ToggleEmployeeActive(ctx, "emp1@example.com", ownerID, false); err != nil {
 		t.Fatalf("ToggleEmployeeActive failed: %v", err)
 	}
-	updatedEmp := s.GetByID(ctx, "emp-store-1")
+	updatedEmp := userByID(t, s, "emp-store-1")
 	if updatedEmp.IsActive {
 		t.Errorf("Expected employee to be deactivated")
 	}

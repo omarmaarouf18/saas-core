@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/features/customer/booking_page.dart';
 import 'package:frontend/features/customer/customer_location.dart';
 import 'package:frontend/features/customer/market_page.dart';
+import 'package:frontend/features/customer/service_photo_tile.dart';
+import 'package:frontend/ui/qd_theme.dart';
 
 import '../../helpers/fake_service_photos.dart';
 import 'customer_harness.dart';
@@ -82,23 +84,27 @@ void main() {
     expect(find.byKey(const Key('service_photo_placeholder')), findsOneWidget);
   });
 
-  testWidgets('a large photo is decoded near its tile size (PERF-START)',
+  // Runs outside the fake clock: the image is really decoded.
+  testWidgets('a large photo is decoded near the size of its tile',
       (tester) async {
-    usePhone(tester);
-    imageCache.clear();
-    final photos =
-        FakeServicePhotoStore(photos: {'svc-1': solidPng(1600, 40, 90, 160)});
-    await tester.pumpWidget(customerApp(
-      CustomerTestDeps(photos: photos),
-      CustomerBookingPage(
-          service: service(photoUrl: 'services/svc-1/photo.png'),
-          pickup: _pickup),
-    ));
-    await tester.pumpAndSettle();
-    await precacheShownImages(tester);
-    debugPrint('MEASURE decoded photo: ${imageCache.currentSizeBytes} bytes '
-        '(whole: ${1600 * 1600 * 4})');
-    expect(imageCache.currentSizeBytes, greaterThan(0));
-    expect(imageCache.currentSizeBytes, lessThan(400 * 1024));
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildQdTheme(),
+        home: Center(
+          child: ServicePhotoTile(
+              serviceId: 'svc-1',
+              photoUrl: null,
+              bytes: solidPng(600, 40, 90, 160),
+              name: 'Nile'),
+        ),
+      ));
+      final image = tester.widget<Image>(find.byType(Image)).image;
+      await precacheImage(image, tester.element(find.byType(Image)));
+      await tester.pump();
+    });
+    final decoded = tester.widget<RawImage>(find.byType(RawImage)).image!;
+    expect((decoded.width, decoded.height), (160, 160)); // 40 × 2 × 2
   });
 }

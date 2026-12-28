@@ -175,7 +175,7 @@ func TestListServices_ExcludesClosedTenants(t *testing.T) {
 	}
 
 	// Unfiltered store path still returns all four (kept for owner/debug use).
-	if got := s.ListServices(ctx, "none", false, 30.0444, 31.2357, 50, 50, 0); len(got) != 4 {
+	if got := must(s.ListServices(ctx, "none", false, 30.0444, 31.2357, 50, 50, 0)); len(got) != 4 {
 		t.Fatalf("expected unfiltered ListServices to return 4, got %d", len(got))
 	}
 

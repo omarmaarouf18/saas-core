@@ -324,7 +324,7 @@ func TestRestoreKey_AccountState(t *testing.T) {
 	// Opening the app on a new phone must not cancel a deletion.
 	set("owner1", bson.M{"delete_after": time.Now().Add(time.Hour)})
 	e.mustRefuse(t, owner, "owner1")
-	if u := e.s.GetByID(ctx, "owner1"); u.DeleteAfter == nil {
+	if u := userByID(t, e.s, "owner1"); u.DeleteAfter == nil {
 		t.Error("the restore key reopened a closed account")
 	}
 	if code, out := e.restore(t, emp, "emp22222"); code != http.StatusForbidden || out["token"] != nil {

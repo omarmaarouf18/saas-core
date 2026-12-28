@@ -44,6 +44,10 @@ func TestChat_GetInternalOverviewStats(t *testing.T) {
 	_ = t1
 	_ = t2
 
+	// MongoDB keeps milliseconds, and the figures stop just before the moment
+	// they are read. Leave the millisecond in which ticket 4 was resolved.
+	time.Sleep(2 * time.Millisecond)
+
 	// 1. Unauthorized without internal token
 	reqNoAuth := httptest.NewRequest(http.MethodGet, "/chat/internal/overview-stats", nil)
 	recNoAuth := httptest.NewRecorder()

@@ -48,7 +48,7 @@ func TestRemoveDeviceTokenFromAnyUser_RemovesTokenFromEveryHolder(t *testing.T) 
 	}
 
 	for _, u := range users {
-		refreshed := s.GetByID(ctx, u.ID)
+		refreshed := userByID(t, s, u.ID)
 		if refreshed == nil {
 			t.Fatalf("user %s not found after the token removal", u.ID)
 		}

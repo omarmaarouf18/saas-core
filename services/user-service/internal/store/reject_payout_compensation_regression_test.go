@@ -87,7 +87,7 @@ func TestRejectPayoutRequest_FailedRejectStaysRetryable(t *testing.T) {
 		t.Fatalf("restored withdrawable = %.2f, want 100.00 (0 recreated balance + 100 refund)", w.WithdrawableBalance)
 	}
 	refunds := 0
-	for _, e := range s.GetLedger(ctx, tenant, 500, 0) {
+	for _, e := range must(s.GetLedger(ctx, tenant, 500, 0)) {
 		if e.Type == models.TxPayoutRefund && e.Amount == 100 {
 			refunds++
 		}

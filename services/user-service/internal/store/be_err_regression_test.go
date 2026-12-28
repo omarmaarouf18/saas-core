@@ -31,7 +31,7 @@ func beErrMongoURI() string {
 }
 
 // beErrRawDB connects a plain client to a fresh database name, or skips.
-func beErrRawDB(t *testing.T) (*mongo.Database, string) {
+func beErrRawDB(t testing.TB) (*mongo.Database, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -52,7 +52,7 @@ func beErrRawDB(t *testing.T) (*mongo.Database, string) {
 	return db, dbName
 }
 
-func beErrStore(t *testing.T) *MongoDB {
+func beErrStore(t testing.TB) *MongoDB {
 	t.Helper()
 	_, dbName := beErrRawDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

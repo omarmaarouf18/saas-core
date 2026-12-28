@@ -67,7 +67,6 @@ class CourierController extends ChangeNotifier {
     notifyListeners();
   }
 
-  int get otherCurrent => otherCurrentCount(jobs);
   bool get activeJobLock => hasActiveJob(jobs);
 
   /// Re-reads the jobs and re-syncs location sharing. Joins a refresh

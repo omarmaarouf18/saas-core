@@ -54,6 +54,8 @@ flutter:
 
   assets:
     - assets/fonts/
+    # App IDs the Shorebird updater reads (docs/SHOREBIRD.md).
+    - shorebird.yaml
 
   # Waddify type family (ADR-0029, REBRAND-THEME). Bundled, never fetched at runtime;
   # SIL OFL 1.1, license in assets/fonts/ReadexPro-OFL.txt.

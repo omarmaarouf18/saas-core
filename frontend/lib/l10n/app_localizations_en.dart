@@ -1045,25 +1045,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authSignupTitle => 'New account';
 
   @override
-  String get authRoleQuestion => 'Who are you?';
-
-  @override
-  String get authRoleCustomer => 'Customer';
-
-  @override
-  String get authRoleCustomerHint => 'I want to send orders';
-
-  @override
-  String get authRoleOwner => 'Business owner';
-
-  @override
-  String get authRoleOwnerHint => 'I have a company and couriers';
-
-  @override
-  String get authCourierNote =>
-      'Couriers get their accounts from their business owner.';
-
-  @override
   String get authNameLabel => 'Name';
 
   @override
@@ -3960,9 +3941,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get custPriceApproxDisclaimer =>
       'Approximate estimate by straight-line distance — road distance unavailable. Final price is calculated by road distance at booking.';
-
-  @override
-  String get custDistanceLabel => 'Trip distance';
 
   @override
   String get authAccountRestored =>

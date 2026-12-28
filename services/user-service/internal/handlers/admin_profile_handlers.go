@@ -109,7 +109,9 @@ func (u *UserService) accountActivity(ctx context.Context, id string, reviewer *
 		}
 	}
 	if reviewer.Can(reviewerauth.SubscriptionsView) {
-		a.Subscription = u.store.GetSubscription(ctx, id)
+		if a.Subscription, err = u.store.GetSubscription(ctx, id); err != nil {
+			return nil, err
+		}
 	}
 	if a.Ratings.Average, a.Ratings.Count, err = u.store.RatingAverage(ctx, id); err != nil {
 		return nil, err
@@ -171,7 +173,12 @@ func (u *UserService) AdminServiceDetail(w http.ResponseWriter, r *http.Request)
 		detail.Jobs = &jobs
 	}
 	if reviewer.Can(reviewerauth.SubscriptionsView) {
-		detail.Subscription = u.store.GetSubscription(ctx, service.TenantID)
+		subscription, err := u.store.GetSubscription(ctx, service.TenantID)
+		if err != nil {
+			handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "failed to load the owner's subscription", err)
+			return
+		}
+		detail.Subscription = subscription
 	}
 	handlerutil.ShipSecurityEvent(ctx, "ADMIN_SERVICE_VIEWED", "user-service", reviewer.ID, service.TenantID, "viewed service "+service.ID, handlerutil.GetClientIP(r))
 	writeJSON(w, http.StatusOK, detail)

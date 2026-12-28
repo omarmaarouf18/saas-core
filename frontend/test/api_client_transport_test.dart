@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/api_client.dart';
@@ -140,7 +141,7 @@ void main() {
     var authFailures = 0;
     installMockHttp((req) {
       if (req.uri.path.endsWith('/auth/refresh')) {
-        return MockHttpResponse(500, jsonBody: {'error': 'redis down'});
+        return MockHttpResponse(401, jsonBody: {'error': 'invalid session'});
       }
       return MockHttpResponse(401, jsonBody: {'error': 'expired'});
     });
@@ -155,6 +156,38 @@ void main() {
     );
     expect(authFailures, 1);
   });
+
+  for (final (name, refresh, matcher) in [
+    (
+      'a server that is down',
+      () => MockHttpResponse(503, jsonBody: {'error': 'try again'}),
+      isA<ApiClientException>().having((e) => e.statusCode, 'statusCode', 503),
+    ),
+    (
+      'no connection',
+      () => throw const SocketException('offline'),
+      isA<ApiClientException>().having((e) => e.statusCode, 'statusCode', null),
+    ),
+  ]) {
+    test('a refresh that meets $name keeps the session', () async {
+      var authFailures = 0;
+      installMockHttp((req) => req.uri.path.endsWith('/auth/refresh')
+          ? refresh()
+          : MockHttpResponse(401, jsonBody: {'error': 'expired'}));
+      final api = ApiClient(baseUrl: 'https://ci.local/api/v1', appVersion: 't')
+        ..setToken('jwt-old')
+        ..onAuthFailed = () async => authFailures++;
+
+      // Two calls at once share the refresh and both get its error.
+      await Future.wait([
+        for (final path in ['/users/wallet', '/users/ledger'])
+          expectLater(api.get(path), throwsA(matcher)),
+      ]);
+
+      expect(authFailures, 0);
+      expect(api.currentToken, 'jwt-old');
+    });
+  }
 
   test('401 without a stored token fails fast — no refresh attempted',
       () async {
