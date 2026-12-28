@@ -32,6 +32,7 @@
 3. `fix(AUTH-FLIGHT): name lands on staff home screens, no icon before the app`
 4. `fix(AUTH-FLIGHT): the circle fits the screen by itself`
 5. `fix(AUTH-FLIGHT): the keyboard does not resize the circle`
+6. `refactor(AUTH-FLIGHT): the drawing size rule is in the design system` (`qdArtScale` in `frontend/lib/ui/art_fit.dart`; same sizes, no golden image changed)
 
 ## Verification
 - `SCOPE_BASE=origin/logic-exploitation make check` — PASS before the commit
