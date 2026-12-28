@@ -4,9 +4,10 @@ SHOREBIRD-1. [Shorebird](https://docs.shorebird.dev) replaces the Dart code of a
 app that is already on the phone. A bug in a screen, a text or an animation can
 be fixed in minutes instead of waiting for a store release.
 
-**State: wired, off.** The workflows are ready, but `frontend/shorebird.yaml` does
-not exist yet. Until section 2 is done, every build is a plain Flutter build and
-prints a warning.
+**State: on.** The account, the three apps and the GitHub key exist since 2026-12-28.
+From the first build on `main` of `quick-delivery-mobile` that has `shorebird.yaml`, each
+build is also uploaded to Shorebird and can be patched. To turn it off, remove
+`shorebird.yaml` and its line in `pubspec.yaml`: builds are then plain Flutter builds.
 
 - **Only builds made after the setup can be patched.** A phone with an older
   version has to update from the store (or the APK link) once first.
@@ -43,6 +44,9 @@ Both stores allow this as long as a patch does not change what the app is for
 
 ## 2. First-time setup (once)
 
+> Steps 1 to 4 were done on 2026-12-28. **Step 5 is still open.** The steps stay here in case
+> the account has to be set up again.
+
 The account and its terms belong to the owner. Nobody else can do steps 1 and 3.
 
 1. Create an account on [console.shorebird.dev](https://console.shorebird.dev). The free plan is
@@ -60,6 +64,9 @@ The account and its terms belong to the owner. Nobody else can do steps 1 and 3.
    ```yaml
    flutter_version: 3.44.9
    ```
+   `init` needs `android/gradlew`, which is not in git: build the Android app once first.
+   It also edits the main `AndroidManifest.xml` (the INTERNET permission, which our plugins
+   already add) and the macOS entitlements. Neither edit was kept: we ship no macOS app.
 3. Create the key for GitHub: Shorebird console → organization **Settings** →
    **Service accounts** → **Create service account**, name `GitHub Actions`, role
    **Developer** → **Create key** (it expires after a year unless you choose otherwise).
@@ -186,8 +193,8 @@ is tied to the user. Add them when the first Shorebird build goes to a store
 ([details](https://docs.shorebird.dev/system/store-privacy-declarations/)):
 
 - **App Store Connect, App Privacy** (three apps): *Device ID* and *Crash Data*, both not
-  linked, not used for tracking, for App Functionality and Analytics. Add the same two
-  to `ios/Runner/PrivacyInfo.xcprivacy` in the change that adds `shorebird.yaml`.
+  linked, not used for tracking, for App Functionality and Analytics. `ios/Runner/PrivacyInfo.xcprivacy`
+  already lists both.
 - **Play Console, Data safety** (three apps): *Device or other IDs* and *Crash logs*,
   collected, not shared, required, for App functionality and Analytics.
 
