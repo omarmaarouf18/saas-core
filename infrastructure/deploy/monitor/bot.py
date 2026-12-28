@@ -19,6 +19,7 @@ The token is a secret: it is part of every API URL, so no URL and no
 exception text is ever logged.
 """
 
+import http.client
 import json
 import os
 import re
@@ -102,7 +103,7 @@ def api(token, method, payload, timeout=20):
             return json.load(response)["result"]
     except urllib.error.HTTPError as err:
         raise ApiError(f"HTTP {err.code}") from None
-    except (OSError, ValueError, KeyError) as err:
+    except (OSError, http.client.HTTPException, ValueError, KeyError) as err:
         raise ApiError(type(err).__name__) from None
 
 

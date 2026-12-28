@@ -16,9 +16,10 @@
 
 ## Changes per commit (message only — NO SHAs)
 1. `feat(MONITOR-BOT): private Telegram bot for alerts and server status`
+2. `fix(MONITOR-BOT): survive a broken Telegram answer and a failed re-pairing`
 
 ## Verification
-- `scripts/test_monitor_bot.sh` — 10 tests, OK (the real process against a fake Telegram API)
+- `scripts/test_monitor_bot.sh` — 11 tests, OK (the real process against a fake Telegram API)
 - `infrastructure/deploy/monitor/test/hostcheck-local.sh` — HOSTCHECK RESULT: PASS
 
 ## Unverified

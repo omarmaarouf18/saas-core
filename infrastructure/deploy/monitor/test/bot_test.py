@@ -24,7 +24,7 @@ OWNER, STRANGER = 1001, 2002
 
 class FakeTelegram:
     def __init__(self):
-        self.sent, self.updates, self.next_id, self.fail = [], [], 1, 0
+        self.sent, self.updates, self.next_id, self.fail, self.garbage = [], [], 1, 0, 0
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -32,6 +32,11 @@ class FakeTelegram:
                 payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 prefix, _, method = self.path.rpartition("/")
                 result, code = True, 200
+                if fake.garbage:
+                    fake.garbage -= 1
+                    self.wfile.write(b"not http\r\n\r\n")
+                    self.close_connection = True
+                    return
                 if prefix != f"/bot{TOKEN}":
                     code = 401
                 elif fake.fail:
@@ -198,6 +203,15 @@ class BotTest(unittest.TestCase):
 
     def test_survives_telegram_errors(self):
         self.telegram.fail = 1
+        self.start()
+        self.telegram.message("/status")
+        deadline = time.time() + 8
+        while not self.telegram.sent and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertEqual(len(self.telegram.sent), 1)
+
+    def test_survives_an_answer_that_is_not_http(self):
+        self.telegram.garbage = 1
         self.start()
         self.telegram.message("/status")
         deadline = time.time() + 8

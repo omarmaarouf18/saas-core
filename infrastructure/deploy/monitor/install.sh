@@ -82,7 +82,11 @@ if [ "${1:-}" = "--set-bot" ]; then
 	IFS= read -r -s token
 	printf '\n'
 	token="$(printf '%s' "$token" | tr -d '\r\n\t ')"
-	owner="$(printf '%s\n' "$token" | python3 -I "$SRC/bot.py" --pair)" || die "bot not set up"
+	owner="$(printf '%s\n' "$token" | python3 -I "$SRC/bot.py" --pair)" || {
+		# An earlier pairing still works: do not leave its bot stopped.
+		[ ! -f "$BOT_FILE" ] || systemctl start quickdelivery-monitor-bot.service || true
+		die "bot not set up"
+	}
 	printf '%s\n%s\n' "$token" "$owner" >"$BOT_FILE.new"
 	unset token
 	chown root:root "$BOT_FILE.new"
