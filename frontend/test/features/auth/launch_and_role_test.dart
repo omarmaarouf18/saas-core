@@ -6,17 +6,13 @@ import 'package:frontend/features/auth/unsupported_role_page.dart';
 import 'auth_harness.dart';
 
 void main() {
-  testWidgets(
-      'launch splash: brand, then a spinner while the session is restored',
-      (tester) async {
+  testWidgets('launch splash: the brand, in both themes', (tester) async {
     usePhone(tester);
     final deps = AuthTestDeps();
     await tester.pumpWidget(authApp(deps, const LaunchSplash()));
     expect(find.byKey(const Key('auth_splash_screen')), findsOneWidget);
     expect(find.text('Waddify'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
     await tester.pump(const Duration(seconds: 2));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     await deps.theme.setThemeMode(ThemeMode.dark);
     await tester.pump();

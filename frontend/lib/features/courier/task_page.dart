@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/l10n.dart';
 import '../../ui/qd_ui.dart';
+import '../auth/flight/arrival.dart';
 import 'active_job_page.dart';
 import 'courier_controller.dart';
 import 'courier_widgets.dart';
@@ -41,9 +42,32 @@ class _Loading extends StatelessWidget {
     return Scaffold(
       key: const Key('courier_task_loading'),
       backgroundColor: QdColors.of(context).surface,
-      body: const Center(child: CircularProgressIndicator()),
+      // The header of the waiting state, so that the name has its place from
+      // the first frame.
+      body: const SafeArea(
+        child: Column(children: [
+          Padding(padding: _headerPadding, child: _Header()),
+          Expanded(child: Center(child: CircularProgressIndicator())),
+        ]),
+      ),
     );
   }
+}
+
+const _headerPadding =
+    EdgeInsetsDirectional.fromSTEB(QdSpace.gutter, 28, QdSpace.gutter, 0);
+
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ArrivalName(),
+          CourierHeader(title: context.l10n.courNavTask),
+        ],
+      );
 }
 
 /// No offer and no current job.
@@ -65,10 +89,9 @@ class _IdleView extends StatelessWidget {
         child: RefreshIndicator(
           onRefresh: ctl.refresh,
           child: ListView(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-                QdSpace.gutter, 28, QdSpace.gutter, QdSpace.x4),
+            padding: _headerPadding.copyWith(bottom: QdSpace.x4),
             children: [
-              CourierHeader(title: l10n.courNavTask),
+              const _Header(),
               const SizedBox(height: QdSpace.x3),
               const CourierKyeBanner(),
               if (error != null) ...[
