@@ -137,7 +137,7 @@ Searches jobs across tenants, newest first.
   - `job_id` (aliases `id`, `search`): Exact job ID.
   - `customer_id` (alias `user_id`), `owner_id` (alias `tenant_id`), `courier_id` (alias `employee_id`), `service_id`.
   - `phone`: Exact match on the customer's phone (looked up in auth-service) or the recipient phone.
-  - `status`: A job status: `pending`, `pending_dispatch`, `unavailable`, `awaiting_price_response`, `active`, `completed`, `cancelled`, `escrow_reconciliation_required`. Courier progress (picked up, in transit, ...) is in `sub_status`, not `status`.
+  - `status`: A job status: `pending`, `pending_dispatch`, `unavailable`, `awaiting_price_response`, `active`, `completed`, `cancelled`, `escrow_reconciliation_required`. Courier progress (`heading_to_pickup`, `picked_up`) is in `sub_status`, not `status`.
   - `from` (alias `start_date`), `to` (alias `end_date`): RFC 3339 or `YYYY-MM-DD`, on `created_at`.
   - `page` (default 1), `limit` (default 20, 1-100; other values fall back to 20).
 
@@ -148,13 +148,13 @@ Searches jobs across tenants, newest first.
     {
       "id": "job-98712",
       "status": "active",
-      "sub_status": "in_transit",
+      "sub_status": "picked_up",
       "owner_id": "tenant-xyz",
       "user_id": "usr-101",
       "employee_id": "usr-202",
       "service_id": "svc-555",
-      "location": {"lat": 30.0444, "lng": 31.2357, "address": "..."},
-      "destination": {"lat": 30.0500, "lng": 31.2400, "address": "..."},
+      "location": {"latitude": 30.0444, "longitude": 31.2357, "address": "..."},
+      "destination": {"latitude": 30.0500, "longitude": 31.2400, "address": "..."},
       "payment_method": "cod",
       "suggested_price": 85.5,
       "customer_name": "Mona",
@@ -188,48 +188,50 @@ Returns the complete V2 job model including full status history, customer, couri
 ```json
 {
   "id": "job-98712",
-  "tenant_id": "tenant-xyz",
+  "status": "active",
+  "sub_status": "picked_up",
+  "status_history": [
+    {"status": "pending_dispatch", "at": "2026-10-29T08:15:00Z", "actor_role": "customer"},
+    {"status": "active", "sub_status": "heading_to_pickup", "at": "2026-10-29T08:18:22Z", "actor_role": "employee"},
+    {"status": "active", "sub_status": "picked_up", "at": "2026-10-29T08:30:10Z", "actor_role": "employee"}
+  ],
+  "location": {"latitude": 29.9602, "longitude": 31.2569, "address": "15 Nile Corniche, Maadi, Cairo"},
+  "destination": {"latitude": 30.0385, "longitude": 31.2118, "address": "44 El-Tahrir St, Dokki, Giza"},
+  "recipient": {"name": "Nour Mahmoud", "phone": "+201123456789"},
+  "package_details": {"size": "small", "notes": "Laptop charger"},
+  "price": {
+    "suggested_price": 85.5,
+    "agreed_price": null,
+    "actual_cash_amount": null,
+    "locked_escrow_amount": 0,
+    "payment_method": "cod"
+  },
+  "suggested_price": 85.5,
+  "payment_method": "cod",
+  "tenant": "tenant-xyz",
+  "owner_id": "tenant-xyz",
+  "courier": "usr-202",
+  "employee_id": "usr-202",
+  "courier_phone": "+201098765432",
   "customer_id": "usr-101",
+  "user_id": "usr-101",
   "customer_name": "Ahmed Mansour",
   "customer_phone": "+201012345678",
-  "courier_id": "usr-202",
-  "courier_name": "Tariq Courier",
-  "courier_phone": "+201098765432",
-  "status": "arrived_at_dropoff",
-  "sub_status": "waiting_for_customer",
-  "status_history": [
-    {"status": "pending", "timestamp": "2026-10-29T08:15:00Z"},
-    {"status": "assigned", "timestamp": "2026-10-29T08:18:22Z"},
-    {"status": "picked_up", "timestamp": "2026-10-29T08:30:10Z"},
-    {"status": "arrived_at_dropoff", "timestamp": "2026-10-29T08:52:00Z"}
-  ],
-  "pickup_address": "15 Nile Corniche, Maadi, Cairo",
-  "dropoff_address": "44 El-Tahrir St, Dokki, Giza",
-  "recipient": {
-    "name": "Nour Mahmoud",
-    "phone": "+201123456789"
-  },
-  "package": {
-    "description": "Electronics - Laptop charger",
-    "weight_kg": 0.8
-  },
-  "price": 85.50,
-  "payment_method": "cod",
-  "rating": {
-    "score": 5,
-    "feedback": "Fast delivery"
-  },
-  "reconciliation": {
-    "stuck_cod": false,
-    "gps_dispute": false
-  },
-  "notifications_sent": [
+  "phones_masked": false,
+  "ratings": [],
+  "reconciliation_flags": {},
+  "notifications": [
     {
       "id": "notif-1",
-      "type": "job_assigned",
-      "sent_at": "2026-10-29T08:18:22Z"
+      "type": "job_accepted",
+      "title": "Courier Assigned",
+      "body": "...",
+      "user_id": "usr-101",
+      "timestamp": "2026-10-29T08:18:22Z"
     }
-  ]
+  ],
+  "created_at": "2026-10-29T08:15:00Z",
+  "updated_at": "2026-10-29T08:30:10Z"
 }
 ```
 
@@ -465,7 +467,7 @@ Retrieves pending subscription upgrade requests awaiting manual verification of 
       "subscription_id": "sub-771",
       "tenant_id": "tenant-cairo-express",
       "tenant_name": "Cairo Express Logistics",
-      "requested_plan": "pro",
+      "requested_plan": "paid",
       "requested_at": "2026-10-28T14:30:00Z",
       "owner_contact": {
         "username": "mkamel",
@@ -474,7 +476,7 @@ Retrieves pending subscription upgrade requests awaiting manual verification of 
         "email": "moustafa@cairoexpress.com",
         "phone": "+201001122334"
       },
-      "tier": "pro",
+      "tier": "pending_payment",
       "status": "pending_payment",
       "started_at": "2026-10-28T14:30:00Z"
     }
@@ -506,9 +508,16 @@ Activates a `pending_payment` subscription upon verifying offline payment receip
 ```json
 {
   "message": "subscription activated successfully",
-  "tenant_id": "tenant-cairo-express",
-  "plan": "enterprise",
-  "status": "active"
+  "subscription": {
+    "id": "sub-771",
+    "tenant_id": "tenant-cairo-express",
+    "tier": "paid",
+    "started_at": "2026-10-29T09:00:00Z",
+    "expires_at": "2026-11-28T09:00:00Z",
+    "reason": "Bank transfer receipt #TRX-998812 verified via CIB account",
+    "activated_by": "rev-sarah-1",
+    "updated_at": "2026-10-29T09:00:00Z"
+  }
 }
 ```
 **Audit**: `admin_audit` `subscription.activate` (with the reason) and `ShipSecurityEvent` `ADMIN_SUBSCRIPTION_ACTIVATED`.
@@ -532,8 +541,15 @@ Revokes or cancels a subscription with an operator justification.
 ```json
 {
   "message": "subscription revoked successfully",
-  "tenant_id": "tenant-cairo-express",
-  "status": "inactive"
+  "subscription": {
+    "id": "sub-771",
+    "tenant_id": "tenant-cairo-express",
+    "tier": "cancelled",
+    "started_at": "2026-10-29T09:00:00Z",
+    "reason": "Merchant requested downgrade to free tier",
+    "revoked_by": "rev-sarah-1",
+    "updated_at": "2026-10-30T10:00:00Z"
+  }
 }
 ```
 **Audit**: `admin_audit` `subscription.revoke` and `ShipSecurityEvent` `ADMIN_SUBSCRIPTION_REVOKED`.
@@ -550,20 +566,26 @@ Retrieves jobs flagged for GPS discrepancy, delivery dispute, or stuck COD. Retu
 - **Response `200 OK`**:
 ```json
 {
-  "items": [
+  "disputes": [
     {
-      "job_id": "job-10928",
+      "id": "job-10928",
       "tenant_id": "tenant-xyz",
+      "owner_id": "tenant-xyz",
       "employee_id": "EMP-401",
-      "category": "parcel_express",
+      "customer_id": "usr-101",
+      "service_id": "svc-555",
+      "category": "delivery",
       "pickup_address": "Building 12, Smart Village, Giza",
       "dropoff_address": "Villa 4, Palm Hills, 6th of October",
-      "dispute_type": "gps_discrepancy",
-      "distance_meters": 820.5,
-      "flagged_at": "2026-10-29T07:20:00Z"
+      "status": "escrow_reconciliation_required",
+      "payment_method": "cod",
+      "created_at": "2026-10-29T06:40:00Z",
+      "updated_at": "2026-10-29T07:20:00Z"
     }
   ],
-  "total": 1
+  "total": 1,
+  "page": 1,
+  "limit": 20
 }
 ```
 
@@ -578,17 +600,21 @@ Resolves an active delivery reconciliation dispute.
 ```json
 {
   "job_id": "job-10928",
-  "resolution": "approved_override",
+  "decision": "release_to_employee",
   "reason": "Courier parked at gate due to compound security restrictions."
 }
 ```
 
+`decision` is `release_to_employee` or `refund_to_customer`; `reason` is required (1-1000 characters).
+
 **Response `200 OK`**:
 ```json
 {
-  "message": "reconciliation dispute resolved",
+  "message": "dispute resolved successfully",
   "job_id": "job-10928",
-  "resolution": "approved_override"
+  "status": "completed",
+  "decision": "release_to_employee",
+  "reconciliation_note": "..."
 }
 ```
 **Audit**: `admin_audit` `reconciliation.resolve` and `ShipSecurityEvent` `ADMIN_ESCROW_RECONCILIATION_RESOLVED`.
@@ -598,7 +624,7 @@ Resolves an active delivery reconciliation dispute.
 ## 7. Payouts Management
 
 ### `GET /admin/payouts`
-Lists requested payouts across courier partners.
+Lists the payout requests of business owners.
 
 - **Service**: `user-service`
 - **Permissions**: Reviewer Token (level: manager) & `X-Internal-Token`
@@ -634,9 +660,8 @@ Rejects a requested payout with mandatory operator reason.
 **Response `200 OK`**:
 ```json
 {
-  "message": "payout rejected successfully",
-  "payout_id": "pay-881",
-  "status": "rejected"
+  "message": "payout request rejected",
+  "payout_id": "pay-881"
 }
 ```
 **Audit**: `admin_audit` `payout.reject` and `ShipSecurityEvent` `ADMIN_PAYOUT_REJECTED`.
@@ -718,7 +743,7 @@ Reviewer WebSocket upgrades (`/chat/ws`) accept credentials without exposing tok
 ## 9. Accounts & KYB/KYE Document Review
 
 ### `GET /auth/accounts`
-Lists registered accounts with filters for role (`client`, `business`, `courier`), status (`active`, `suspended`), and keyword search.
+Lists registered accounts with filters for role (`user`, `owner`, `employee`), status (`active`, `suspended`), and keyword search.
 
 - **Service**: `auth-service`
 - **Permissions**: Reviewer Token (level: support) & `X-Internal-Token`
@@ -802,7 +827,7 @@ Retrieves pre-signed secure URLs to inspect encrypted KYB/KYE identity documents
   "email": "owner@example.com",
   "username": "owner101",
   "role": "owner",
-  "kyc_status": "pending",
+  "kyc_status": "pending_super_admin_approval",
   "id_front_url": "<signed short-lived URL for GET /auth/documents/view>",
   "id_back_url": "<signed short-lived URL for GET /auth/documents/view>",
   "selfie_url": "<signed short-lived URL for GET /auth/documents/view>",
@@ -938,7 +963,7 @@ Returns the active minimum supported version, latest release version, and mandat
   "latest_version": "1.5.2",
   "minimum_supported_version": "1.4.0",
   "enforce_minimum_version": false,
-  "download_url": "https://play.google.com/store/apps/details?id=tech.logiclinkeg.app",
+  "download_url": "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/app-release.apk",
   "revision": 7,
   "updated_at": "2026-10-29T08:30:15Z"
 }
@@ -956,7 +981,7 @@ Updates the mobile client version policy. `reason` is required (1-1000 character
 {
   "minimum_supported_version": "1.5.0",
   "latest_version": "1.5.2",
-  "download_url": "https://play.google.com/store/apps/details?id=tech.logiclinkeg.app",
+  "download_url": "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/app-release.apk",
   "reason": "Deprecating API v1 endpoints; requiring security patch in v1.5.0"
 }
 ```
@@ -970,7 +995,7 @@ Updates the mobile client version policy. `reason` is required (1-1000 character
     "latest_version": "1.5.2",
     "minimum_supported_version": "1.5.0",
     "enforce_minimum_version": false,
-    "download_url": "https://play.google.com/store/apps/details?id=tech.logiclinkeg.app",
+    "download_url": "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/app-release.apk",
     "revision": 8,
     "updated_at": "2026-10-29T09:00:00Z"
   }

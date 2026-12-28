@@ -85,7 +85,8 @@ Create an account and one HTTPS monitor, every 5 minutes, with email alerts:
 | `qd-api-health` | `https://api.logiclinkeg.tech/health` | HTTP 200 |
 
 There is no monitor for the console (`kyc.logiclinkeg.tech`), by owner
-decision: it sits behind a password, so a plain request does not get HTTP 200.
+decision: it sits behind a password. Asked by hand, its healthy answer is HTTP
+401; `503` means that the login is not configured.
 The free plan cannot send to Telegram.
 
 ### 4. Install on the VM
@@ -364,7 +365,7 @@ is one line, `host not healthy: <reasons joined with "; ">`), then:
 | `container <name> health=unhealthy` | `docker inspect <name> --format '{{json .State.Health.Log}}'` (the last entries show what failed), `docker logs --tail 100 <name>`. Often a dependency (Mongo/Redis) just restarted — wait one run; otherwise restart the container: `docker restart <name>` |
 | `container <name> is exited` | `docker logs --tail 100 <name>`; if the logs look stale rather than crashing, `docker start <name>`; if the compose service is broken: `docker compose -p saas-core-deploy up -d <service>` from the deploy dir |
 | `container <name> RestartCount a -> b (restart loop?)` | `docker events --since -10m --filter container=<name>`, `docker logs` between those times; a crash loop usually needs an app-level fix (env/config/dependency). If the loop has been building for minutes, restart once and watch |
-| `no containers found for compose project saas-core-deploy` | Docker daemon gone or the whole stack being removed: `systemctl status docker`, then `docker compose -p saas-core-deploy up -d` from `infrastructure/deploy/` (the deploy flow) |
+| `no containers found for compose project saas-core-deploy` | Docker daemon gone or the whole stack being removed: `systemctl status docker`, then `docker compose up -d` from `/home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy` |
 | `OTP emails: N failed, …` | Users cannot get sign-in codes. `docker logs --since 1h saas-auth-service 2>&1 \| grep RESEND` shows the reason: an invalid key, the Resend quota, or an unverified sender domain. Check the Resend dashboard. These lines hold customer emails: do not paste them anywhere |
 | `gateway answered N requests with 5xx …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '→ 5[0-9][0-9]'` shows the routes; then the log of the service behind them |
 | `certificate of <host> expires in less than 10 days` / `could not be read` | Caddy renews by itself well before that, so renewal is failing: `docker logs --since 24h saas-caddy 2>&1 \| grep -i -E 'renew\|obtain\|error'`. Usual causes: DNS no longer points to the VM, or port 80/443 is closed |

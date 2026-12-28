@@ -45,13 +45,15 @@ class DevHttpOverrides extends HttpOverrides {
 /// one navigator instance.
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+void main() {
+  final binding = WidgetsFlutterBinding.ensureInitialized();
 
   // Push (PUSH-FCM): Firebase from the build's google-services.json. A
   // build without it, or any Firebase error, logs one line and runs with
-  // push off; nothing else changes.
-  await initPushFirebase();
+  // push off; nothing else changes. It starts after the first frame and
+  // nothing on screen waits for it (PERF-START): on a slow phone it can
+  // take seconds. Whatever needs push waits for [pushReady] itself.
+  final pushReady = binding.endOfFrame.then((_) => initPushFirebase());
 
   // Wire HTTP certificate overrides in debug mode for self-signed certificates.
   if (kDebugMode) {
@@ -72,7 +74,8 @@ Future<void> main() async {
   // Push (PUSH-FCM): the qd_default notification channel, in the app
   // language; the token and permission, shared by sign-in and the pages.
   final localNotifier = PluginLocalNotifier();
-  final pushService = PushNotificationService(apiClient: apiClient);
+  final pushService =
+      PushNotificationService(apiClient: apiClient, ready: pushReady);
   // Created here so a foreground push reaches the in-app list and badge.
   final notifications = NotificationsProvider(apiClient);
 
@@ -108,6 +111,7 @@ Future<void> main() async {
             router: NotificationTapRouter(
               display: localNotifier,
               onForeground: notifications.addFromPush,
+              ready: pushReady,
             )..start(),
             child: MyApp(localNotifier: localNotifier),
           ),
@@ -117,28 +121,50 @@ Future<void> main() async {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key, this.localNotifier});
 
   /// Creates the push notification channel (PUSH-FCM); none in tests.
   final LocalNotifier? localNotifier;
 
   @override
-  Widget build(BuildContext context) {
-    final auth = Provider.of<AuthProvider>(context);
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final localeProvider = Provider.of<LocaleProvider>(context);
-    final notifications =
-        Provider.of<NotificationsProvider>(context, listen: false);
+  State<MyApp> createState() => _MyAppState();
+}
 
+class _MyAppState extends State<MyApp> {
+  /// The token the notification stream was last opened with; null when it
+  /// is closed.
+  String? _streamToken;
+  bool _streamSet = false;
+
+  /// Opens, reopens or closes the notification stream when the session
+  /// changed, and only then (PERF-START): opening also loads the history.
+  void _syncStream(String? token) {
+    if (_streamSet && token == _streamToken) return;
+    _streamSet = true;
+    _streamToken = token;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // SPLIT-APPS: no notification stream for a user on the wrong-app page.
-      if (auth.isAuthenticated && AppClient.current.allows(auth.user?.role)) {
-        notifications.initSse(auth.token!);
+      if (!mounted || token != _streamToken) return;
+      final notifications = context.read<NotificationsProvider>();
+      if (token != null) {
+        notifications.initSse(token);
       } else {
         notifications.unsubscribe();
       }
     });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Only the session: this builds the whole app, and AuthProvider also
+    // notifies for every request's loading state and error.
+    // SPLIT-APPS: no notification stream for a user on the wrong-app page.
+    _syncStream(context.select<AuthProvider, String?>((auth) =>
+        auth.isAuthenticated && AppClient.current.allows(auth.user?.role)
+            ? auth.token
+            : null));
+    final themeProvider = Provider.of<ThemeProvider>(context);
+    final localeProvider = Provider.of<LocaleProvider>(context);
 
     return MaterialApp(
       navigatorKey: appNavigatorKey,
@@ -174,7 +200,7 @@ class MyApp extends StatelessWidget {
             child: child,
           ),
         );
-        final notifier = localNotifier;
+        final notifier = widget.localNotifier;
         return notifier == null
             ? host
             : PushChannelSync(notifier: notifier, child: host);

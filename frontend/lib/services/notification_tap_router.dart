@@ -96,6 +96,7 @@ class NotificationTapRouter extends ChangeNotifier {
     PushTapSource source = const FirebasePushTapSource(),
     this.display,
     this.onForeground,
+    this.ready,
   }) : _source = source;
 
   final PushTapSource _source;
@@ -107,6 +108,10 @@ class NotificationTapRouter extends ChangeNotifier {
 
   /// Every foreground push, as it arrives (the in-app list and badge).
   final void Function(NotificationModel n)? onForeground;
+
+  /// Completes when Firebase started or failed to (`initPushFirebase`);
+  /// null when there is nothing to wait for.
+  final Future<void>? ready;
   NotificationModel? _pendingTap;
   NotificationModel? _pendingForeground;
   bool _started = false;
@@ -115,6 +120,7 @@ class NotificationTapRouter extends ChangeNotifier {
   Future<void> start() async {
     if (_started) return;
     _started = true;
+    if (ready != null) await ready;
     _source.listen(onOpened: deliverTap, onForeground: deliverForeground);
     final initial = await _source.initialTap();
     if (initial != null) deliverTap(initial);

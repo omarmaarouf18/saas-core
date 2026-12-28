@@ -129,6 +129,10 @@ class ServicePhotoStore {
   final ApiClient apiClient;
   final Map<String, Future<Uint8List?>> _cache = {};
 
+  /// Photos kept in memory; the ones not used for longest go first. More
+  /// than the companies on a few screens (PERF-START).
+  static const int maxCached = 40;
+
   /// `photo_version` per stored key, as the server sent it (a function of
   /// the key, so it never goes stale).
   final Map<String, String> _versionOfKey = {};
@@ -153,7 +157,12 @@ class ServicePhotoStore {
     if (v.isNotEmpty) _versionOfKey[photoUrl!] = v;
     final version = versionOf(photoUrl);
     final key = _cacheKey(serviceId, photoUrl!, version);
-    return _cache.putIfAbsent(key, () async {
+    final cached = _cache.remove(key);
+    if (cached != null) return _cache[key] = cached; // now the newest
+    while (_cache.length >= maxCached) {
+      _cache.remove(_cache.keys.first);
+    }
+    return _cache[key] = () async {
       try {
         final bytes = await apiClient.getBytes(
             '/users/services/${Uri.encodeComponent(serviceId)}/photo',
@@ -164,7 +173,7 @@ class ServicePhotoStore {
         _cache.remove(key);
         return null;
       }
-    });
+    }();
   }
 
   /// Uploads [bytes] and returns the stored key (`photo_url`). With a

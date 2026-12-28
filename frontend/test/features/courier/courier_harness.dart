@@ -69,6 +69,9 @@ class FakeCourierAuth extends ChangeNotifier implements AuthProvider {
   UserProfile? nextUser;
 
   @override
+  Future<void> refreshProfileOnOpen() => fetchUserProfile();
+
+  @override
   Future<void> fetchUserProfile() async {
     profileCalls++;
     if (nextUser != null) {

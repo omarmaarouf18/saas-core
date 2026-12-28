@@ -211,6 +211,9 @@ class FakeAuthFlow extends ChangeNotifier implements AuthProvider {
   }
 
   @override
+  Future<void> refreshProfileOnOpen() => fetchUserProfile();
+
+  @override
   Future<bool> updateOwnProfile({
     String? username,
     String? phone,

@@ -143,6 +143,46 @@ void main() {
       expect(api.registered.where((t) => t == 't9'), hasLength(1));
     });
 
+    test('sign-in before Firebase started: the token is sent once it has',
+        () async {
+      final api = _Api();
+      final adapter = FakePushAdapter(available: false);
+      final ready = Completer<void>();
+      final push = PushNotificationService(
+          apiClient: api,
+          adapter: adapter,
+          promptMemory: MemoryPromptMemory(),
+          ready: ready.future);
+      final done = push.onSignedIn();
+      await _settle();
+      expect(api.registered, isEmpty);
+
+      adapter.available = true;
+      ready.complete();
+      await done;
+      expect(api.registered, ['fcm-token-1']);
+      expect(adapter.listensForRefresh, isTrue);
+    });
+
+    test('signed out before Firebase started: nothing is sent, the token goes',
+        () async {
+      final api = _Api();
+      final adapter = FakePushAdapter(available: false);
+      final ready = Completer<void>();
+      final push = PushNotificationService(
+          apiClient: api,
+          adapter: adapter,
+          promptMemory: MemoryPromptMemory(),
+          ready: ready.future);
+      final signIn = push.onSignedIn();
+      final signOut = push.forgetLocalToken();
+      adapter.available = true;
+      ready.complete();
+      await Future.wait([signIn, signOut]);
+      expect(api.registered, isEmpty);
+      expect(adapter.deleteTokenCalls, 1);
+    });
+
     test('unavailable (no Firebase config): nothing is called', () async {
       final api = _Api();
       final adapter = FakePushAdapter(available: false);

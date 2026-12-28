@@ -23,7 +23,8 @@ bool get pushPlatformSupported =>
 @pragma('vm:entry-point')
 Future<void> pushBackgroundHandler(RemoteMessage message) async {}
 
-/// Starts Firebase for push before the app runs (PUSH-FCM). Returns
+/// Starts Firebase for push (PUSH-FCM), in the background of the app's start:
+/// nothing on screen may wait for it (PERF-START). Returns
 /// whether push can work in this build.
 ///
 /// Guarded: a build without `google-services.json` (or, on iOS,
@@ -35,7 +36,7 @@ Future<bool> initPushFirebase({
   Future<Object?> Function()? initializeApp,
   void Function()? registerBackgroundHandler,
   bool? supported,
-  Duration timeout = const Duration(seconds: 5),
+  Duration timeout = const Duration(seconds: 20),
 }) async {
   if (!(supported ?? pushPlatformSupported)) {
     debugPrint('[PUSH] push disabled: not supported on this platform');

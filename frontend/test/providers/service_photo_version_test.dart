@@ -62,6 +62,24 @@ void main() {
       expect(server.photoGets.last.queryParameters, {'v': 'bbbb2222'});
     });
 
+    test('keeps the photos used last, not every photo seen (PERF-START)',
+        () async {
+      final server = _Server();
+      final store = ServicePhotoStore(server.client());
+      const max = ServicePhotoStore.maxCached;
+      Future<void> load(int i) => store.load('s$i', 'services/s$i/photo.jpg');
+      for (var i = 0; i < max; i++) {
+        await load(i);
+      }
+      await load(0); // used again: s1 is now the oldest
+      await load(max);
+      expect(server.photoGets, hasLength(max + 1));
+      await load(0);
+      expect(server.photoGets, hasLength(max + 1), reason: 'still cached');
+      await load(1);
+      expect(server.photoGets, hasLength(max + 2), reason: 'was dropped');
+    });
+
     test('the same key with a new version is not served from the cache',
         () async {
       final server = _Server();

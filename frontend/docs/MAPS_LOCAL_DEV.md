@@ -2,7 +2,7 @@
 
 This guide explains how to run and test Google Maps, server-proxied address search (`/users/geo/*`), and road-distance pricing locally across all three Waddify apps.
 
-See also: [docs/adr/0032-google-maps-platform.md](../../docs/adr/0032-google-maps-platform.md) and [frontend/README.md](../README.md).
+See also: [ADR-0032](https://github.com/omarmaarouf18/saas-core/blob/main/docs/adr/0032-google-maps-platform.md) and [frontend/README.md](../README.md).
 
 ---
 
@@ -74,7 +74,7 @@ flutter run --flavor customer \
   -PMAPS_API_KEY="YOUR_ANDROID_MAPS_SDK_KEY"
 ```
 
-Add `--dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1` (or your local gateway URL / `adb reverse` setup; see [CONNECTING_TO_BACKEND.md](CONNECTING_TO_BACKEND.md)) when pointing at a local backend.
+Add `--dart-define=API_BASE_URL=https://10.0.2.2:8080/api/v1` (or your local gateway URL / `adb reverse` setup; see [CONNECTING_TO_BACKEND.md](../CONNECTING_TO_BACKEND.md)) when pointing at a local backend.
 
 ---
 

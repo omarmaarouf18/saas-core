@@ -41,6 +41,36 @@ void main() {
     'user_kyc': 'unverified',
   };
 
+  test("the home screen joins the restored session's profile request",
+      () async {
+    var gets = 0;
+    MockHttpResponse answer(TestHttpRequest req, int status) {
+      if (req.uri.path.endsWith('/auth/user')) gets++;
+      return MockHttpResponse(status, jsonBody: {
+        'id': 'u-s',
+        'email': 's@x.dev',
+        'username': 'seeded',
+        'role': 'customer',
+      });
+    }
+
+    final (auth, _) = makeAuth(
+        seededSession: seededSession, handler: (req) => answer(req, 200));
+    await pump();
+    await auth.refreshProfileOnOpen();
+    expect(gets, 1);
+    await auth.refreshProfileOnOpen();
+    expect(gets, 2, reason: 'opened again: a fresh request');
+
+    // The launch request failed: the home screen tries again.
+    gets = 0;
+    final (offline, _) = makeAuth(
+        seededSession: seededSession, handler: (req) => answer(req, 500));
+    await pump();
+    await offline.refreshProfileOnOpen();
+    expect(gets, 2);
+  });
+
   test('auto-login hydrates a session from secure storage', () async {
     late MockHttpOverrides o;
     AuthProvider? auth;

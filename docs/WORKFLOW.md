@@ -304,7 +304,7 @@ whose GitHub CI is green. One-time setup on GitHub (owner):
    checks to pass before merging**). Click **Add checks** and add every job
    of the `CI Gate` workflow, typing each name (a check only appears in the
    list after it has run once on GitHub):
-   `Lint & Formatting`, `Secret Scan (gitleaks)`, `API Contract Tests`,
+   `Lint & Formatting`, `Secret Scan (gitleaks)`, `API Contract Tests`, `Hermetic E2E`,
    `Flutter Lint & Test`, and the six `Build & Test` matrix entries —
    `Build & Test (services/api-gateway, api-gateway)`,
    `Build & Test (services/auth-service, auth-service)`,
@@ -316,14 +316,14 @@ whose GitHub CI is green. One-time setup on GitHub (owner):
    differ.
 5. Enable **Block force pushes** (classic: leave **Allow force pushes** off)
    and **Restrict deletions**.
-6. Leave **Require a pull request before merging** off if you fast-forward
-   `main` from your machine with `make push`; a ruleset with required status
+6. Leave **Require a pull request before merging** off: `make release`
+   fast-forwards `main` from your machine. A ruleset with required status
    checks still rejects a push to `main` whose head commit has no green
    checks. The commit must therefore have been pushed (to
    `logic-exploitation`) and gone green first.
 7. **Bypass list**: leave it empty. The production CD hotfix procedure in
    CLAUDE.md is then "push the fix to `logic-exploitation`, wait for green,
-   fast-forward `main`"; if you ever need to skip that, add yourself to the
+   `make release`"; if you ever need to skip that, add yourself to the
    bypass list temporarily and remove yourself afterwards.
 8. **Create**.
 

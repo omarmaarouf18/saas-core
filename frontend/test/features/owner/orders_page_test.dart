@@ -171,4 +171,25 @@ void main() {
     expect(row('on-price-003'), findsOneWidget);
     expect(row('on-offer-002'), findsNothing);
   });
+
+  testWidgets('a long list builds only the rows near the screen (PERF-START)',
+      (tester) async {
+    usePhone(tester);
+    final deps = OwnerTestDeps();
+    deps.owner.nextJobs = [
+      for (var i = 0; i < 100; i++)
+        ownerJob(id: 'job-${'$i'.padLeft(4, '0')}'),
+    ];
+    deps.owner.nextEmployees = [staff('emp-1', 'Karim')];
+    await pumpOwner(tester, deps, const Scaffold(body: OwnerOrdersPage()));
+
+    final built = find.byType(OwnerOrderRow, skipOffstage: false).evaluate();
+    debugPrint('MEASURE owner rows built: ${built.length} of 100');
+    expect(built.length, inInclusiveRange(1, 30));
+    await tester.drag(
+        find.byKey(const Key('own_orders_list')), const Offset(0, -20000));
+    await tester.pumpAndSettle();
+    expect(row('job-0000'), findsNothing);
+    expect(find.byType(OwnerOrderRow), findsWidgets);
+  });
 }

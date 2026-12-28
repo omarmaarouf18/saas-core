@@ -64,6 +64,9 @@ class FakeAuth extends ChangeNotifier implements AuthProvider {
   String? error;
 
   @override
+  Future<void> refreshProfileOnOpen() => fetchUserProfile();
+
+  @override
   Future<void> fetchUserProfile() async {}
 
   @override

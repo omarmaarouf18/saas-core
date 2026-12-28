@@ -34,7 +34,6 @@ Free-tier owner accounts retain read-only access to browse the platform, inspect
 | Endpoint | HTTP Method | Purpose | Free Tier Status | Test Covering Read Access |
 |---|---|---|---|---|
 | `/users/services` | `GET` | List catalog services / categories | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
-| `/users/profile` | `GET` | Retrieve owner profile details | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
 | `/users/ratings` | `GET` | View user / employee ratings | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
 | `/users/ledger` | `GET` | View transaction history | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |
 | `/users/subscription` | `GET` | Inspect current tier and expiration | **Allowed** (`200 OK`) | `paid_tier_gating_matrix_test.go` |

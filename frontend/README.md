@@ -22,7 +22,7 @@ The application communicates with the backend via the API Gateway REST and WebSo
 ## 2. Local Development Setup
 
 ### Prerequisites
-* **Flutter SDK**: `>=3.0.0 <4.0.0` (Recommended: Flutter stable channel)
+* **Flutter SDK**: 3.44.9, the version pinned in CI (another version renders different goldens)
 * **Java JDK**: JDK 17 (e.g. Eclipse Temurin 17)
 * **Android Development**: Android Studio with Android SDK Platform 36 and Android SDK Command-line Tools installed.
 * **iOS Development**: macOS with Xcode and CocoaPods (for iOS targets).
@@ -68,13 +68,13 @@ The mobile client uses compile-time environment configuration (`String.fromEnvir
 flutter run --flavor customer --dart-define=APP_CLIENT=customer --dart-define=API_BASE_URL=https://10.0.2.2:8080/api/v1
 
 # Genymotion Emulator loopback
-flutter run --dart-define=API_BASE_URL=https://10.0.3.2:8080/api/v1
+flutter run --flavor customer --dart-define=APP_CLIENT=customer --dart-define=API_BASE_URL=https://10.0.3.2:8080/api/v1
 
 # Physical Device on local network
-flutter run --dart-define=API_BASE_URL=https://192.168.1.50:8080/api/v1
+flutter run --flavor customer --dart-define=APP_CLIENT=customer --dart-define=API_BASE_URL=https://192.168.1.50:8080/api/v1
 
 # Custom Staging Environment
-flutter run --dart-define=API_BASE_URL=https://staging.yourdomain.com/api/v1
+flutter run --flavor customer --dart-define=APP_CLIENT=customer --dart-define=API_BASE_URL=https://staging.yourdomain.com/api/v1
 ```
 
 For detailed per-platform networking setups (including `adb reverse` port forwarding, iOS simulator loops, and dev-mode HTTPS certificate overrides), consult [CONNECTING_TO_BACKEND.md](CONNECTING_TO_BACKEND.md).
@@ -93,7 +93,7 @@ against PNGs produced by one specific Skia/engine build + OS font environment. A
 baseline rendered under Flutter X fails under Flutter Y with small constant pixel
 diffs (glyph anti-aliasing/hinting changes) even when no code changed — this was
 the root cause of every historical "Flutter Lint & Test" failure (see
-`docs/frontend/STATUS.md`). Matching the comparing environment to the generating
+[STATUS.md](https://github.com/omarmaarouf18/saas-core/blob/main/docs/frontend/STATUS.md)). Matching the comparing environment to the generating
 environment is what keeps them green; the rule keeps them matched permanently.
 
 Regeneration procedure (CI-rendered, preferred):
@@ -111,14 +111,10 @@ Locally (same Flutter version): `flutter test --update-goldens test/features tes
 This repository includes a continuous integration workflow (`.github/workflows/build-apk.yml`) that automatically compiles release APKs:
 
 1. **Trigger**: Executes automatically whenever new commits land on `main` (via automated sync from `saas-core`).
-2. **Build Configuration**: Flutter pinned to 3.44.9. Builds a universal release APK (`flutter build apk --release`, published as `app-release.apk`) and one APK per ABI (`--split-per-abi`: armeabi-v7a, arm64-v8a, x86_64), both with `--build-number=<run number x 10>`, `API_BASE_URL` from the repository variable `vars.API_BASE_URL` (default `https://api.logiclinkeg.tech/api/v1`) and `APP_VERSION=<pubspec version>+<build number>` (sent as `X-App-Version`).
-   > [!WARNING]
-   > Since ADR-0030 every Android build needs `--flavor`. Until `build-apk.yml` builds the three apps (`--flavor X --dart-define=APP_CLIENT=X` for `customer`, `console`, `employees`), this workflow fails.
+2. **Build Configuration**: Flutter pinned to 3.44.9. For each of the three apps it builds a universal release APK and one APK per ABI (armeabi-v7a, arm64-v8a, x86_64), with `--build-number=<run number x 10>`, `API_BASE_URL` from the repository variable `vars.API_BASE_URL` (default `https://api.logiclinkeg.tech/api/v1`) and `APP_VERSION=<pubspec version>+<build number>` (sent as `X-App-Version`). The build stops when the signing secrets or `MAPS_API_KEY` are missing.
 3. **Downloading Built APKs**:
-   - Navigate to the **Actions** tab in this GitHub repository.
-   - Click on the latest **Build Android APK** workflow run.
-   - Scroll down to the **Artifacts** section to download `app-release-<short_sha>` (the three per-ABI APKs and the universal `app-release.apk`; most phones need `app-arm64-v8a-release.apk`).
-   - Production tagged releases are also published under **Releases**.
+   - The **Releases** page has every build, or open the latest **Build Release APKs** run in the **Actions** tab and download the artifact `app-release-<short_sha>`.
+   - Files: `waddify.apk`, `waddify-console.apk`, `waddify-employees.apk` (universal, work on any phone), and the same names with `-<abi>`. `app-release.apk` is a copy of `waddify.apk`, kept for the in-app update link.
 
 Detailed CI/CD pipeline mechanics and sync architecture are documented in [docs/CI_CD.md](docs/CI_CD.md).
 
@@ -145,9 +141,9 @@ Every Android build names one of the three apps (ADR-0030); repeat with `console
   ```bash
   flutter build appbundle --release --flavor customer --dart-define=APP_CLIENT=customer
   ```
-* **iOS IPA (macOS only)**: not split yet; iOS schemes for the three apps come later (ADR-0030).
+* **iOS IPA (macOS only)**, one per app (schemes `customer`, `console`, `employees`):
   ```bash
-  flutter build ipa --release
+  flutter build ipa --release --flavor customer --dart-define=APP_CLIENT=customer
   ```
 
 ---
@@ -160,5 +156,5 @@ The app is redesign A (2.0.0): pages per role in `lib/features/` (`auth`, `custo
 * `lib/ui/components/`: the `Qd*` widgets (buttons, fields, cards, lists, chips, banners, bottom nav, sheets, money, route and map pieces). Import them through `lib/ui/qd_ui.dart`.
 * Debug builds have a component gallery at the `/qd-gallery` route.
 
-Full specification: **[`docs/design/DESIGN_SYSTEM.md`](../docs/design/DESIGN_SYSTEM.md)**; the approved mockups and old → new screen map are in [`docs/design/redesign-a/`](../docs/design/redesign-a/).
+Full specification: **[`docs/design/DESIGN_SYSTEM.md`](https://github.com/omarmaarouf18/saas-core/blob/main/docs/design/DESIGN_SYSTEM.md)**; the approved mockups and old → new screen map are in [`docs/design/redesign-a/`](https://github.com/omarmaarouf18/saas-core/tree/main/docs/design/redesign-a).
 

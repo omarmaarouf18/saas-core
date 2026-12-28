@@ -4,6 +4,8 @@
 
 The Quick Delivery Staging Environment provides a high-fidelity replica of the production deployment topology. Its primary objective is catching bugs that occur at the seams between components—such as proxy buffering, TLS handshake mismatches, WebSocket upgrade failures, and multi-service event cascades—which pass unit and mock integration tests undetected.
 
+One known difference: staging runs the chat service from `services/chat-service`, production runs the weft chat image. A green staging run says nothing about the weft image; its own tests live in the `weft` repository (`ports/saas-chat`).
+
 ### Why Staging Parity Exists
 Historical production-only incidents motivated this environment:
 1. **API Gateway Reverse-Proxy SSE Buffering**: Unit and integration tests passed in isolation, yet clients received zero notifications in production because the gateway/proxy buffered Server-Sent Events without flushing.
@@ -16,13 +18,14 @@ The staging stack runs identical production container build targets (`target: pr
 
 ## 2. Environment Comparison Matrix
 
-| Dimension | Local Dev (`infrastructure/`) | Staging (`infrastructure/staging/`) | Production (`infrastructure/prod/`) |
+| Dimension | Local Dev (`infrastructure/`) | Staging (`infrastructure/staging/`) | Production (`infrastructure/deploy/`) |
 | :--- | :--- | :--- | :--- |
-| **Orchestration** | Docker Compose (`air` hot reload) | Docker Compose (`target: prod` binaries) | Docker Compose / Swarm / K8s |
-| **Ingress Proxy** | Direct API Gateway port mapping (`8080`) | **Caddy** Reverse Proxy (`8088`, `8091`) | Caddy / Cloud Edge Ingress |
-| **Console Edge** | Direct port mapping | Host/port routed via Caddy (`:8091`) | Domain-routed (`kyc.domain.com`) |
-| **Datastores** | Dev MongoDB (`27017`), Redis (`6380`) | **Isolated** Mongo (`27018`), Redis (`6381`) | Production Cluster |
+| **Orchestration** | Docker Compose (`air` hot reload) | Docker Compose (`target: prod` binaries) | Docker Compose on one VM (images from GHCR) |
+| **Ingress Proxy** | Direct API Gateway port mapping (`8080`) | **Caddy** Reverse Proxy (`8088`, `8091`) | **Caddy** (`80`/`443`) |
+| **Console Edge** | Direct port mapping | Host/port routed via Caddy (`:8091`) | `kyc.logiclinkeg.tech`, with HTTP basic auth |
+| **Datastores** | Dev MongoDB (`27017`), Redis (`6380`) | **Isolated** Mongo (`27018`), Redis (`6381`) | MongoDB and Redis containers on the same VM |
 | **TLS / mTLS** | Optional / Self-signed | **Enforced mTLS** between all services | Enforced mTLS + Public CA Edge |
+| **Chat** | `services/chat-service` | `services/chat-service` | weft image (`weft-saas-chat`) |
 | **Build Target** | Debug / Hot-reload | `prod` (Multi-stage `CGO_ENABLED=0`) | `prod` (Multi-stage `CGO_ENABLED=0`) |
 | **Lifecycle** | Ephemeral or long-running | Automated via `staging_up.sh` / `staging_down.sh` | Continuous deployment |
 
@@ -47,8 +50,8 @@ The staging stack runs identical production container build targets (`target: pr
           |         api-gateway         |  |   kyc-reviewer-console    |
           +-----------------------------+  +---------------------------+
              |         |         |                       |
-     mTLS    |  mTLS   |  mTLS   |  mTLS                 | Direct Auth DB
-     :3002   |  :3001  |  :3003  |  :3004                | (Review Queue)
+     mTLS    |  mTLS   |  mTLS   |  mTLS                 | mTLS          
+     :3002   |  :3001  |  :3003  |  :3004                | :3001-:3004   
              v         v         v         v             v
        +----------+ +-------+ +-------+ +--------------+ |
        |   auth   | |  chat | | user  | | notification | |
@@ -73,7 +76,7 @@ The staging stack runs identical production container build targets (`target: pr
    - Applies global rate limiting, edge validation, and CORS.
 3. **Reviewer Console (`staging-saas-kyc-reviewer-console`)**:
    - Runs `ghcr.io/omarmaarouf18/kyc-reviewer-console:latest`.
-   - Connects directly to `staging_auth_db` for fast queue inspection and reviewer token verification.
+   - Calls the services over mTLS with `INTERNAL_SERVICE_TOKEN` and the reviewer's token. It has no database access.
 4. **Core Services**:
    - `auth-service` (`:3002`): Tenant registration, JWT issuance, OTP, user lifecycle.
    - `chat-service` (`:3001`): WebSocket message hub, location tracking broadcasts.
@@ -89,7 +92,7 @@ The staging stack runs identical production container build targets (`target: pr
 
 ### Prerequisites
 - Docker Engine 24.0+ and Docker Compose v2.20+
-- Go 1.26.12+ (for test execution)
+- Go, the version in `tools/versions.env` (for test execution)
 - OpenSSL (for certificate generation)
 - Curl
 
@@ -99,7 +102,7 @@ To stand up the complete staging stack with automated cert checks and health ver
 ./scripts/staging_up.sh
 ```
 What this script does automatically:
-1. Copies `infrastructure/staging/.env.staging.example` to `.env.staging` if missing.
+1. If `.env.staging` is missing, creates it (mode 600) from `.env.staging.example` with freshly generated passwords and keys.
 2. Checks for TLS certificates under `infrastructure/certs/` and invokes `generate-certs.sh` if needed.
 3. Fixes certificate permissions (`chmod 644 infrastructure/certs/*.key`).
 4. Builds and starts containers via `docker compose -f infrastructure/staging/docker-compose.staging.yml`.
@@ -140,11 +143,11 @@ To open an interactive shell inside a running staging container:
 # Inspect API Gateway
 docker exec -it staging-saas-api-gateway sh
 
-# Inspect Staging MongoDB via mongosh
-docker exec -it staging-saas-mongo mongosh -u staging_root -p staging_secret123 --authenticationDatabase admin
+# Inspect Staging MongoDB via mongosh (the passwords are generated per machine)
+docker exec -it staging-saas-mongo sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin'
 
-# Inspect Staging Redis
-docker exec -it staging-saas-redis redis-cli -a staging_secret123
+# Inspect Staging Redis (password: REDIS_PASSWORD in infrastructure/staging/.env.staging)
+docker exec -it staging-saas-redis redis-cli --askpass
 ```
 
 ### Common Issues & Remedies
@@ -161,7 +164,7 @@ docker exec -it staging-saas-redis redis-cli -a staging_secret123
 
 ## 6. CI Pipeline Integration
 
-The E2E Release Gate workflow is defined in `.github/workflows/release-gate-e2e.yml`. It runs automatically on pushes to `main` and on manual `workflow_dispatch`. It executes:
+The E2E Release Gate workflow is defined in `.github/workflows/release-gate-e2e.yml`. It runs automatically on pushes to `main` and `logic-exploitation`, and on manual `workflow_dispatch`. It executes:
 1. Fresh staging stack standup via `scripts/staging_up.sh`.
 2. Live test execution with `go test -v -count=1 ./tests/e2e/...`.
 3. Stack teardown and volume purge via `scripts/staging_down.sh`.

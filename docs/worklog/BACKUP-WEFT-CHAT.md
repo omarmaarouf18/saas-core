@@ -30,7 +30,11 @@
 - The certificate step of deploy.yml, run in an empty directory: the reviewer-console certificate verifies against the CA
 
 ## Unverified
-- The VM: whether `backup.env` overrides `VOLUMES`, and which backup.sh is installed (needs production access).
+- A restore of a production run that holds the chat volume.
+
+## Checked on the VM later (2026-12-26, reported by the backup thread)
+- `backup.env` did not exist, and the installed backup.sh lacked the chat volume. After `install.sh`, the 17:50 UTC
+  run backed up and uploaded `saas_platform_weft_chat_data`.
 
 ## Follow-ups / out-of-lane findings
 - The certificate step of deploy.yml leaves the generated private keys at mode 600, which the
