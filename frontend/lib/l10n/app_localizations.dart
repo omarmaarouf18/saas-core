@@ -6905,7 +6905,7 @@ abstract class AppLocalizations {
   /// SPLIT-APPS (ADR-0030): three apps from one codebase; role gating and per-app signup.
   ///
   /// In en, this message translates to:
-  /// **'Staff accounts are created by your company. Ask your manager for your sign-in details.'**
+  /// **'No account? Your company creates it.'**
   String get authStaffAccountsNote;
 
   /// MAPS-SDK: shown in the map area when the Maps SDK API key is missing.
@@ -7243,18 +7243,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your account has no password, and {provider} sign-in isn\'t available on this phone. Sign out and use \"Forgot your password?\" to set a password first.'**
   String socialConfirmUnavailable(String provider);
-
-  /// SMOOTH-UX.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in to run your company\'s orders and team'**
-  String get authLoginSubtitleConsole;
-
-  /// SMOOTH-UX.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in to receive orders and deliver them'**
-  String get authLoginSubtitleEmployees;
 
   /// SMOOTH-UX.
   ///

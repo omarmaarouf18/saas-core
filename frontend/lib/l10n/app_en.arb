@@ -5086,7 +5086,7 @@
       }
     }
   },
-  "authStaffAccountsNote": "Staff accounts are created by your company. Ask your manager for your sign-in details.",
+  "authStaffAccountsNote": "No account? Your company creates it.",
   "@authStaffAccountsNote": {
     "description": "SPLIT-APPS (ADR-0030): three apps from one codebase; role gating and per-app signup."
   },
@@ -5394,14 +5394,6 @@
         "type": "String"
       }
     }
-  },
-  "authLoginSubtitleConsole": "Sign in to run your company's orders and team",
-  "@authLoginSubtitleConsole": {
-    "description": "SMOOTH-UX."
-  },
-  "authLoginSubtitleEmployees": "Sign in to receive orders and deliver them",
-  "@authLoginSubtitleEmployees": {
-    "description": "SMOOTH-UX."
   },
   "custLocationOffLastPickup": "We couldn't get your location, so these companies are near your last pickup place. Pick another area if you're somewhere else.",
   "@custLocationOffLastPickup": {

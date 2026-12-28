@@ -132,9 +132,7 @@ void main() {
       expect(find.text('Create one'), findsNothing);
       expect(find.byKey(const Key('login_staff_note')), findsOneWidget);
       expect(
-          find.text('Staff accounts are created by your company. '
-              'Ask your manager for your sign-in details.'),
-          findsOneWidget);
+          find.text('No account? Your company creates it.'), findsOneWidget);
     });
 
     for (final (app, role) in [

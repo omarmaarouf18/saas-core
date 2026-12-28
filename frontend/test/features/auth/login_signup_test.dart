@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/app_client.dart';
+import 'package:frontend/features/auth/flight/auth_stage.dart';
 import 'package:frontend/features/auth/login_page.dart';
 import 'package:frontend/features/auth/otp_page.dart';
 import 'package:frontend/features/auth/signup_page.dart';
@@ -140,15 +141,14 @@ void main() {
       expect(find.text('new@example.com'), findsOneWidget);
     });
 
-    testWidgets('the staff apps say what signing in is for', (tester) async {
+    testWidgets('the staff apps start at the form, with no line above it',
+        (tester) async {
       addTearDown(() => AppClient.debugOverride = null);
-      for (final (client, text) in [
-        (AppClient.console, "Sign in to run your company's orders and team"),
-        (AppClient.employees, 'Sign in to receive orders and deliver them'),
-      ]) {
+      for (final client in [AppClient.console, AppClient.employees]) {
         AppClient.debugOverride = client;
         await _pump(tester, AuthTestDeps(), LoginPage(key: ValueKey(client)));
-        expect(find.text(text), findsOneWidget);
+        expect(find.byType(AuthNote), findsNothing);
+        expect(find.byKey(const Key('login_email')), findsOneWidget);
       }
     });
 

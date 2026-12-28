@@ -3847,8 +3847,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get authStaffAccountsNote =>
-      'حسابات الموظفين بتعملها الشركة. اسأل مديرك على بيانات الدخول.';
+  String get authStaffAccountsNote => 'معندكش حساب؟ شركتك هي اللي بتعمله.';
 
   @override
   String get mapUnavailableTitle => 'الخريطة مش متاحة دلوقتي';
@@ -4072,14 +4071,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String socialConfirmUnavailable(String provider) {
     return 'حسابك مفيهوش كلمة سر، والدخول بحساب $provider مش متاح على الموبايل ده. اخرج من الحساب واعمل كلمة سر من \"نسيت كلمة السر؟\" الأول.';
   }
-
-  @override
-  String get authLoginSubtitleConsole =>
-      'ادخل على حسابك عشان تدير طلبات شركتك وفريقك';
-
-  @override
-  String get authLoginSubtitleEmployees =>
-      'ادخل على حسابك عشان تستلم الطلبات وتوصّلها';
 
   @override
   String get custLocationOffLastPickup =>
