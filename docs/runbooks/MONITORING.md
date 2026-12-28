@@ -7,21 +7,15 @@ The scripts and units live in
 backup's own dead-man section is in
 [BACKUP-RESTORE.md](BACKUP-RESTORE.md#dead-man-ping-obs-min).
 
-> [!NOTE]
-> The agent that wrote this had no access to the VM, to Azure or to the
-> third-party dashboards (healthchecks.io, UptimeRobot/Better Stack). The
-> commands follow the behaviour verified in the local tests
-> (`infrastructure/deploy/backup/test/e2e-local.sh`,
-> `infrastructure/deploy/monitor/test/hostcheck-local.sh`); the portal steps
-> follow the services' documented menus but nobody has clicked through each
-> screen for this runbook yet. If a label differs, look for the nearest
-> equivalent; when unsure, stop and ask before continuing.
+Setting it up on a new server or with new accounts:
+[Set up from zero](#set-up-from-zero). An alert arrived:
+[What to do when each alert fires](#what-to-do-when-each-alert-fires).
 
 ## The three layers
 
 | Layer | Watches | Where it lives | Catches |
 | :--- | :--- | :--- | :--- |
-| 1. External uptime | public endpoints from outside the VM | UptimeRobot or Better Stack (free tier), poll every 5 min | VM/network down, TLS broken, Caddy dead — the whole site unreachable even while the inside "looks fine" |
+| 1. External uptime | public endpoints from outside the VM | UptimeRobot (free tier), poll every 5 min | VM/network down, TLS broken, Caddy dead — the whole site unreachable even while the inside "looks fine" |
 | 2. Backup dead-man | the daily backup run | healthchecks.io check, pinged by `backup.sh` on /start, success and /fail | backup that never runs, hangs or dies: VM fine but backups silently broken |
 | 3. Host health | the VM from the inside every 5 min | two healthchecks.io checks (critical and warning), pinged by `hostcheck.sh` on success /fail | see *Critical and warning alerts* |
 
@@ -42,139 +36,230 @@ each, so that a full night's sleep is only interrupted by the first kind:
 Without a warning ping URL the warnings go to `qd-critical` too, so an
 install from before this split keeps working.
 
-## Accounts and checks to create
+## Set up from zero
 
-Two free accounts are enough. Create them with a password manager entry and a
-dedicated email alias if possible. **Ping URLs and monitor URLs are secrets:
-never paste them into the repository, a chat or a ticket. They are stored on
-the VM only, root-only, by the install scripts.**
+Do the steps in this order. Everything is free. `<you>@<vm>` is the SSH login.
 
-### healthchecks.io (free: 20 checks)
+> [!IMPORTANT]
+> Ping URLs, the bot token and the pairing code are secrets. They go into the
+> password manager and into the prompts below, never into the repository, a
+> chat or a ticket. The same goes for the output of any command that prints a
+> URL with the token in it. [Where each secret lives](#where-each-secret-lives) lists
+> them all.
 
-Create three checks:
+### 1. The Telegram bot
 
-1. **Check `qd-backup`** — *Settings* → Period **1 day**, Grace period
-   **2 h**. The backup runs daily at 03:30 Africa/Cairo with up to 20 min
-   random delay, so any day without a success ping (and without a /fail)
-   alerts you within grace after ~26 h. Alternative: set the schedule as cron
-   `30 3 * * *`, timezone Africa/Cairo; keep grace 1-2 h.
-2. **Check `qd-critical`** — Period **5 min**, Grace **10 min**. hostcheck
-   runs every 5 minutes (+30 s jitter) and pings the bare URL on success and
-   `/fail` when a check fails, so most host problems alert within minutes;
-   the grace covers missed runs while the VM reboots. (An existing
-   `qd-hostcheck` check can be renamed to this.)
-3. **Check `qd-warning`** — same period and grace.
+The owner's bot is called زاجل. It is used for monitoring only.
 
-For each check open the check's **ping URL** page (the plain `https://hc-ping.com/<uuid>`
-line, no suffix and no trailing slash — the scripts append `/start` and
-`/fail` themselves). Note the URLs in the password manager as "backup ping",
-"critical ping" and "warning ping".
+1. Turn on *Settings → Privacy and Security → Two-Step Verification* in
+   Telegram. Whoever takes over the account takes over the bot.
+2. Send `/newbot` to [@BotFather](https://t.me/BotFather). The name can be
+   Arabic. The username must be in English letters and end in `bot`.
+3. Keep the token it answers with in the password manager.
+4. Send `/setjoingroups` to @BotFather, choose the bot, then **Disable**. The
+   bot is for one private chat. To check, open the bot's profile: it offers
+   no *Add to Group*.
 
-Alert delivery (owner decision): a private Telegram bot, set up in
-*The Telegram bot* below. Email is configured on signup.
-There is no SMTP on the VM, which is exactly why the delivery is external.
+### 2. healthchecks.io
 
-### UptimeRobot or Better Stack (free tier)
+Create an account and three checks:
 
-Two HTTPS monitors, each with a 5-minute interval:
+| Check | Period | Grace | Pinged by |
+| :--- | :--- | :--- | :--- |
+| `qd-critical` | 5 minutes | 10 minutes | `hostcheck.sh`, every 5 minutes |
+| `qd-warning` | 5 minutes | 10 minutes | `hostcheck.sh`, every 5 minutes |
+| `qd-backup` | 1 day | 2 hours | `backup.sh`, daily at 03:30 Africa/Cairo |
+
+The grace of the first two covers a VM reboot. Note each check's ping URL in
+the password manager: `https://hc-ping.com/<uuid>`, without a suffix or a
+trailing slash. The scripts add `/start` and `/fail` themselves.
+
+The webhooks to Telegram come in step 5, because step 4 prints their text.
+
+### 3. UptimeRobot
+
+Create an account and one HTTPS monitor, every 5 minutes, with email alerts:
 
 | Monitor | URL | Expected |
 | :--- | :--- | :--- |
 | `qd-api-health` | `https://api.logiclinkeg.tech/health` | HTTP 200 |
-| `qd-kyc` | `https://kyc.logiclinkeg.tech/` | HTTP 200 |
 
-UptimeRobot's free tier has no Telegram: alerts come by email and its phone app.
+There is no monitor for the console (`kyc.logiclinkeg.tech`), by owner
+decision: it sits behind a password, so a plain request does not get HTTP 200.
+The free plan cannot send to Telegram.
 
-## The Telegram bot
+### 4. Install on the VM
 
-One private bot, only for this. It answers one Telegram account and ignores
-everyone else, and it has no command that changes anything on the server.
+On the laptop, take a clean clone, so that nothing depends on the state of a
+working folder, and copy the two directories over:
 
-- **First alert**: healthchecks.io sends it through the bot, by a webhook to
-  the Telegram API. It arrives even when the VM is dead. Critical alerts make
-  a sound, the others are silent.
+```bash
+git clone --depth 1 --branch logic-exploitation https://github.com/omarmaarouf18/saas-core ~/qd-monitor-src
+git -C ~/qd-monitor-src archive HEAD infrastructure/deploy/backup infrastructure/deploy/monitor | ssh <you>@<vm> 'mkdir -p qd-monitor && tar -x -C qd-monitor'
+ssh <you>@<vm>
+```
+
+Everything from here runs on the VM: the prompt must start with `<you>@<vm>`.
+**Paste one command at a time and wait for it to finish.** Most of them ask
+for a secret, and a second pasted line would be read as the answer.
+
+```bash
+cd ~/qd-monitor/infrastructure/deploy/monitor
+```
+
+```bash
+sudo ./install.sh --set-ping
+```
+
+Paste the `qd-critical` ping URL. Input is not shown.
+
+```bash
+sudo ./install.sh --set-ping-warning
+```
+
+Paste the `qd-warning` ping URL.
+
+```bash
+sudo ./install.sh --set-bot
+```
+
+Paste the bot token. The command shows a 6-digit code: send it to the bot in
+Telegram, from the account that should get the alerts. The code works once,
+for 10 minutes, and is void after 5 wrong codes. Pressing Start alone
+registers nobody. The command then prints the two webhooks for step 5.
+
+```bash
+sudo ./install.sh
+```
+
+This installs the 5-minute check, runs it once and starts the bot.
+
+The backup reports to its own check, from its own directory:
+
+```bash
+sudo ../backup/install.sh --set-ping
+```
+
+Paste the `qd-backup` ping URL. If the backup is not installed yet, follow
+[BACKUP-RESTORE.md](BACKUP-RESTORE.md) first. The next daily run pings it.
+
+### 5. Connect healthchecks.io to the bot
+
+In healthchecks.io, *Integrations → Webhook*, add two webhooks with the texts
+that `--set-bot` printed. For both, and for *down* as well as *up*: method
+**POST**, the printed URL with the real token in place of `<TOKEN>`, and the
+request header `Content-Type: application/json`. Leave `$NAME` as it is,
+healthchecks.io fills it in.
+
+Then switch on exactly one webhook on each check's page:
+
+| Check | Webhook | In Telegram |
+| :--- | :--- | :--- |
+| `qd-critical` | *Critical* | with sound, repeated until acknowledged |
+| `qd-warning` | *Normal* | silent |
+| `qd-backup` | *Normal* | silent |
+
+To see the texts again: `sudo ./install.sh --set-bot` pairs again and prints
+them.
+
+### 6. Check that it works
+
+1. `journalctl -n 5 -o cat _SYSTEMD_UNIT=quickdelivery-monitor.service` shows
+   a line that starts with `hostcheck: ok:`, and no `ping disabled` line.
+   `mem` in it is the memory still available. It warns at 80 MB or less.
+2. `systemctl list-timers "quickdelivery-*"` lists the monitor and the backup.
+3. The pages of `qd-critical` and `qd-warning` show pings. `qd-backup` shows
+   one after the next daily backup.
+4. `/status` to the bot answers with services, disk, memory and last backup.
+5. `/status` from another Telegram account gets no answer at all.
+6. A critical alert arrives: test 1 in
+   [Test each alert on purpose](#test-each-alert-on-purpose).
+
+## How the bot behaves
+
+It answers one Telegram account, ignores everyone else, and has no command
+that changes anything on the server.
+
+- **First alert**: healthchecks.io sends it through the bot. It arrives even
+  when the VM is dead.
 - **Repeats**: `bot.py` on the VM repeats a critical alert on every host check
-  (5 min) until the owner presses *استلمت*. A dead VM cannot repeat, so then
+  (5 min) until the owner presses *Acknowledge*. A dead VM cannot repeat, so then
   there is only the first alert.
-- **`/status`**: services, disk, memory and last backup, as of the last host
-  check.
+- **`/status`**: the result of the last host check, at most 5 minutes old:
+  every service, disk and memory next to their alert limits, the 5xx errors and
+  OTP emails of the 15 minutes before that check, the last good backup, and the
+  days left on each certificate. Times are Cairo time. The alerts count over
+  their own windows (`HTTP_WINDOW`, `OTP_WINDOW` in `hostcheck.sh`).
 
-The token is stored on the VM (`/etc/quickdelivery-monitor/bot`, root, mode
-600) and in the healthchecks.io webhooks, nowhere else. Whoever has it can
-write to the owner as the bot and read what is sent to it, but cannot reach
-the server. If it leaks: `/revoke` in @BotFather, `install.sh --set-bot`, and
-replace it in both webhooks.
+## Where each secret lives
 
-Setup, once:
+Values are never written here. Every file is root-only, mode 600. The
+password manager holds a copy of each.
 
-1. In Telegram, `/newbot` at @BotFather. Keep the token in the password manager.
-2. On the VM: `sudo ~/quickdelivery-monitor/install.sh --set-bot`. Paste the
-   token, then send the code it shows to the bot. This pairs the bot with
-   that account. The code works once, for 10 minutes, and is void after 5
-   wrong codes. Pressing Start alone registers nobody.
-3. The command then prints two webhooks. Add both in healthchecks.io
-   (*Integrations → Webhook*) with the token in the URL. On each check's page
-   switch on only the right one: *Critical* for `qd-critical`, *Normal* for
-   `qd-warning` and `qd-backup`.
-4. `sudo ~/quickdelivery-monitor/install.sh` starts the bot. Send it `/status`.
+| Secret | Where | If it leaks |
+| :--- | :--- | :--- |
+| Bot token | VM `/etc/quickdelivery-monitor/bot`, and the URLs of both webhooks | Someone can write to the owner as the bot and read what is sent to it, but cannot reach the server. `/revoke` at @BotFather, `sudo ./install.sh --set-bot` with the new token, `sudo ./install.sh`, then replace it in both webhooks (down and up) |
+| `qd-critical` ping URL | VM `/etc/quickdelivery-monitor/ping` | Someone can fake a healthy or failing server. Create a new check with the same settings and webhook, `sudo ./install.sh --set-ping`, delete the old check |
+| `qd-warning` ping URL | VM `/etc/quickdelivery-monitor/ping-warning` | The same, with `--set-ping-warning` |
+| `qd-backup` ping URL | VM `/etc/quickdelivery-backup/ping` | The same, with `sudo ../backup/install.sh --set-ping` |
+| Pairing code | Only on the screen, for 10 minutes | Stop the command with Ctrl+C and run it again |
 
-The bot does not answer: `systemctl status quickdelivery-monitor-bot.service`
-and `journalctl -u quickdelivery-monitor-bot.service`. `HTTP 401` there means
-the token was revoked, `HTTP 409` that something else reads the same bot.
+A plain `install.sh` never touches these files, so it is safe to re-run after
+every update of the scripts. To switch pings off, delete the ping file: one
+`ping disabled` line appears in the journal and nothing fails.
 
-## Install on the VM
+### Move the bot to another Telegram account
 
-From a checkout of this repo on your machine (`<you>@<vm>` is the SSH login):
+The bot knows one account at a time. Run `sudo ./install.sh --set-bot`, paste
+the same token, and send the code from the new account. Then run
+`sudo ./install.sh`, and replace the `chat_id` in all four webhook texts with
+the ones just printed. The old account stops getting answers at once, but
+keeps getting first alerts until the webhooks are changed.
 
-```bash
-rsync -a infrastructure/deploy/backup/ <you>@<vm>:quickdelivery-backup/
-rsync -a infrastructure/deploy/monitor/ <you>@<vm>:quickdelivery-monitor/
-```
+## Setup problems
 
-(If `rsync` is unavailable and the target directory already exists from an
-earlier install, remove it first: `ssh <you>@<vm> 'rm -r
-quickdelivery-monitor'`, then `scp -r` it again — never `scp -r` into an
-existing directory, it nests.)
-
-On the VM (whole copy; everything as root):
-
-```bash
-sudo ~/quickdelivery-backup/install.sh --set-ping    # paste the backup ping URL
-sudo ~/quickdelivery-backup/install.sh              # installs/updates and runs one backup now
-sudo ~/quickdelivery-monitor/install.sh --set-ping          # paste the critical ping URL
-sudo ~/quickdelivery-monitor/install.sh --set-ping-warning  # paste the warning ping URL
-sudo ~/quickdelivery-monitor/install.sh --set-bot           # the Telegram bot, see above
-sudo ~/quickdelivery-monitor/install.sh             # installs/updates, enables the timer, runs one check
-```
-
-Both `install.sh` scripts store the URL root-only (mode 600) in
-`/etc/quickdelivery-backup/ping`, `/etc/quickdelivery-monitor/ping` and
-`/etc/quickdelivery-monitor/ping-warning`, and are idempotent: re-run them after every repo update. The ping files are
-never touched by a plain install: an existing one stays.
-
-Confirm each one worked — each journal shows one outcome line:
-
-```bash
-journalctl -n 5 -o cat _SYSTEMD_UNIT=quickdelivery-backup.service    # BACKUP OK ... and ok: ping ... lines
-journalctl -n 5 -o cat _SYSTEMD_UNIT=quickdelivery-monitor.service   # hostcheck: ok: ... line
-systemctl list-timers quickdelivery-backup.timer quickdelivery-monitor.timer
-```
-
-The healthchecks.io pages of the checks now show pings. In the backup
-check a successful run appears as a *latest ping* of the plain URL
-preceded by a `/start` line; in the other two the bare URL is the
-ping of every passing 5-min run.
-
-To switch the dead-man feature off on either side, delete the ping file:
-`sudo rm /etc/quickdelivery-backup/ping` (or the monitor's). One "ping
-disabled" line appears in the journal; nothing fails.
+| What you see | Why, and what to do |
+| :--- | :--- |
+| `sudo: ./install.sh: command not found` | The copied file is not executable. Run it as `sudo bash ./install.sh …`, with the same options |
+| `fatal: not a git repository` on the laptop | The working folder is not a clone. Use the clean clone in step 4 |
+| A command is refused, or a secret "does not look like" one | Several lines were pasted at once, and one was read as the answer. Paste one command at a time |
+| `No such file or directory`, or `systemctl` knows no `quickdelivery-*` unit | The command ran on the laptop. The prompt must start with `<you>@<vm>` |
+| The code is refused or nothing happens | It expired, or five wrong codes voided it. Run `--set-bot` again |
+| The bot does not answer the owner | `systemctl status quickdelivery-monitor-bot.service` and `journalctl -u quickdelivery-monitor-bot.service`. `HTTP 401`: the token was revoked. `HTTP 409`: something else reads the same bot. After `--set-bot`, the bot runs again only once `sudo ./install.sh` has run |
+| A webhook test in healthchecks.io fails with 404 | The URL is wrong. The word `bot` comes right before the token, without a space or a slash: `…telegram.org/bot<TOKEN>/sendMessage` |
+| `/status` works but alerts do not arrive | The webhook: check the token in its URL, the header, and that it is switched on for that check. healthchecks.io has a *Test* button per integration |
 
 ## Test each alert on purpose
 
 Do each of these once after the install, then whenever you feel a layer got
 rusty.
 
-1. **Backup /fail (the exact alert path).** Break the SAS the way a real
+1. **A critical alert, without stopping anything.** Lower one threshold, so
+   that the check calls the current disk usage critical:
+
+   ```bash
+   echo DISK_CRIT_PCT=1 | sudo tee -a /etc/quickdelivery-monitor/hostcheck.env
+   ```
+
+   ```bash
+   sudo systemctl start quickdelivery-monitor.service
+   ```
+
+   Expected: `qd-critical` turns red and the alert arrives in Telegram with
+   sound. The bot repeats it on every following check, until *Acknowledge* is
+   pressed. Then undo it:
+
+   ```bash
+   sudo sed -i '/^DISK_CRIT_PCT=1$/d' /etc/quickdelivery-monitor/hostcheck.env
+   ```
+
+   ```bash
+   sudo systemctl start quickdelivery-monitor.service
+   ```
+
+   Expected: the check turns green and the bot says the problem is solved.
+
+2. **Backup /fail (the exact alert path).** Break the SAS the way a real
    expiry would — on the VM, in the root-only config dir only:
 
    ```bash
@@ -186,8 +271,8 @@ rusty.
    Expected: the upload fails with `HTTP 403 <Code>AuthenticationFailed</Code>`
    in `journalctl -u quickdelivery-backup.service`, backup.sh pings
    `<backup-url>/fail`, the healthchecks.io check page turns **red
-   immediately** (a /fail does not wait for grace) and the alert (email +
-   push) arrives. Then restore:
+   immediately** (a /fail does not wait for grace) and the alert
+   (Telegram, silent) arrives. Then restore:
 
    ```bash
    sudo mv /etc/quickdelivery-backup/sas.good /etc/quickdelivery-backup/sas
@@ -197,7 +282,7 @@ rusty.
    The run succeeds, pings the plain URL and the check turns green. In this
    whole test the broken SAS never travels beyond the VM.
 
-2. **Hostcheck fails (a real container problem, not staged).** Stop one
+3. **Hostcheck fails (a real container problem, not staged).** Stop one
    service container for one grace window:
 
    ```bash
@@ -221,26 +306,26 @@ rusty.
    quickdelivery-monitor.service`, confirm the alert on `qd-warning`, then delete the line
    and run the check again.
 
-3. **Backup dead-man (the silence detector).** In healthchecks.io UI,
+4. **Backup dead-man (the silence detector).** In healthchecks.io UI,
    temporarily set the `qd-backup` check's Period to **1 min** with grace
    **1 min**: after ~2 min it turns red and emits the same alert pipeline
    without touching the VM. Restore Period 1 day / grace 2 h afterwards.
 
-4. **External monitors.** The realistic test is the same one layer 2 uses —
+5. **External monitors.** The realistic test is the same one layer 2 uses —
    briefly stop the edge: `docker stop saas-caddy`, wait for a ping cycle (≤
-   5 min), confirm both UptimeRobot monitors alert, then `docker start
+   5 min), confirm that the UptimeRobot monitor alerts, then `docker start
    saas-caddy`. Do this at a low-traffic hour; until Caddy returns, every
    public request sees TLS/refused errors. Alternatively confirm delivery
    from the monitor dashboards' test/confirm buttons.
 
 ## What to do when each alert fires
 
-### External uptime monitor is down (`qd-api-health` / `qd-kyc`)
+### External uptime monitor is down (`qd-api-health`)
 
 1. `ssh <you>@<vm>`; `docker ps --format '{{.Names}} {{.Status}}'`.
 2. Caddy is the public edge: `docker logs --tail 50 saas-caddy`. If Caddy is
    dead/restarting, `docker restart saas-caddy` and watch TLS renewal logs —
-   if the ACL/KYC monitor still fails, follow the renewal troubleshooting in
+   if the monitor still fails, follow the renewal troubleshooting in
    the deployment docs.
 3. `systemctl status docker` for a Docker daemon problem.
 4. If a service container is unhealthy follow the hostcheck section below.
@@ -295,7 +380,7 @@ in `/etc/quickdelivery-monitor/hostcheck.env` only after confirming with
 ## Cost
 
 All three layers are on free tiers: healthchecks.io free = 20 checks (3
-used), UptimeRobot free = 50 monitors (2 used), Better Stack free = 10
-monitors. Keep it that way for now; if you ever outgrow them, self-hosting
+used), UptimeRobot free = 50 monitors (1 used), and the Telegram bot costs
+nothing. Keep it that way for now; if you ever outgrow them, self-hosting
 healthchecks.io on the tiny VM costs more RAM than it is worth — the free
 tier is fine at this scale.
