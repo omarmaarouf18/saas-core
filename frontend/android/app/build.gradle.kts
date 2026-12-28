@@ -20,10 +20,10 @@ if (file("google-services.json").exists()) {
 // (local, never committed) or from the environment (CI writes the keystore
 // from a secret). Keys: storeFile, storePassword, keyAlias, keyPassword /
 // ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
-// ANDROID_KEY_PASSWORD. Without them, release builds keep the debug key, so
-// the GitHub-release APK channel (build-apk.yml) is unchanged. Store builds
-// set WADDIFY_REQUIRE_UPLOAD_KEY=true and fail instead of shipping a
-// debug-signed bundle (frontend/docs/STORE_TESTING.md).
+// ANDROID_KEY_PASSWORD. Without them, a local release build keeps the debug
+// key. CI (build-apk.yml and the store lanes) sets
+// WADDIFY_REQUIRE_UPLOAD_KEY=true and fails instead of shipping a
+// debug-signed build (frontend/docs/STORE_TESTING.md).
 val uploadKey: Map<String, String?> = run {
     val props = Properties()
     val file = rootProject.file("key.properties")
@@ -104,7 +104,7 @@ android {
     buildTypes {
         release {
             // STORE-PIPELINE: upload key when configured (see above), else the
-            // debug key so `flutter run --release` and the APK channel work.
+            // debug key so a local `flutter run --release` works.
             signingConfig = if (hasUploadKey) {
                 signingConfigs.getByName("upload")
             } else {

@@ -2,6 +2,20 @@
 
 This file tracks historical entries for the primary category: **Refactoring Changelog**.
 
+## Platform Commission Removed (NO-COMMISSION, ADR-0017)
+
+- **Implementation Detail**: The rate was already 0%, and settlement never read it, so every amount stays the same. `GET /users/platform/config` returns only `digital_payments_enabled`, and completing a job no longer returns fee fields. Old `platform_fee` ledger rows stay and keep their label.
+- **Commit SHA**: ``06cf721f79db41e783a1271580c0450d01ee86b5``
+- **Verification**: per worklog (`make check`; the production database was not opened).
+- **Worklog**: [docs/worklog/NO-COMMISSION.md](../worklog/NO-COMMISSION.md)
+
+## jobs_handlers.go Split by Domain (SPLIT-JOBS, #43)
+
+- **Implementation Detail**: Booking stays in `jobs_handlers.go`; reading, dispatch, location, negotiation, settlement, cancellation and notifications each have a `jobs_*` file in `services/user-service/internal/handlers/`. Pure move, no behaviour change.
+- **Commit SHA**: ``f11498ece0213f87f345edb08a0f5d854ed8a452``
+- **Verification**: per worklog (the sorted lines of the old file and the new files are identical).
+- **Worklog**: [docs/worklog/SPLIT-JOBS.md](../worklog/SPLIT-JOBS.md)
+
 ## Shared Pagination Parser and Reviewer Verification (SHARED-INFRA, #41, #42)
 
 - **Implementation Detail**: `shared/infra/handlerutil/pagination.go` parses `page` and `limit` for the list handlers that share one rule, and `shared/infra/reviewerauth` holds the call to `GET /auth/reviewer/verify` for user, chat and notification. Limits and status codes are kept. A huge `page` on `GET /admin/audit` no longer panics, and chat and notification forward `X-Console-Client-IP`, so their reviewers no longer share one lockout.

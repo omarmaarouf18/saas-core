@@ -46,12 +46,14 @@ end
 
 def maps_api_key
   value = ENV["MAPS_API_KEY"].to_s.strip
-  UI.user_error!('MAPS_API_KEY is not set; release builds would show "Map unavailable"') if value.empty?
+  if value.empty? && ENV["ALLOW_BUILD_WITHOUT_MAPS"] != "true"
+    UI.user_error!('MAPS_API_KEY is not set; release builds would show "Map unavailable"')
+  end
   value
 end
 
-# SOCIAL-SIGN-IN: Google and Apple sign-in, customer app only, off while the
-# values are empty. They are IDs, not secrets (frontend/docs/SOCIAL_SIGN_IN.md).
+# SOCIAL-SIGN-IN: Google and Apple sign-in, off while the values are empty. On
+# iPhone the customer app only; the server client ID goes into every app. They are IDs, not secrets (frontend/docs/SOCIAL_SIGN_IN.md).
 def social_id(app, name)
   app == "customer" ? ENV[name].to_s.strip : ""
 end
@@ -78,7 +80,7 @@ def flutter_args(app)
     "--dart-define=API_BASE_URL=#{api}",
     "--dart-define=MAPS_API_KEY=#{maps_api_key}",
     "--dart-define=APP_VERSION=#{build_name}+#{build_number}",
-    "--dart-define=GOOGLE_SERVER_CLIENT_ID=#{social_id(app, "GOOGLE_SERVER_CLIENT_ID")}",
+    "--dart-define=GOOGLE_SERVER_CLIENT_ID=#{ENV["GOOGLE_SERVER_CLIENT_ID"].to_s.strip}",
     "--dart-define=GOOGLE_IOS_CLIENT_ID=#{social_id(app, "GOOGLE_IOS_CLIENT_ID")}",
     "--dart-define=APPLE_SIGN_IN=#{apple_sign_in?(app)}",
   ]

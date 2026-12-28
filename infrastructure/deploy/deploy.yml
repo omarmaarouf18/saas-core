@@ -32,6 +32,33 @@ jobs:
           clean: false
           fetch-depth: 2
 
+      # A job that GitHub delayed can start after the same or a newer release was
+      # deployed without GitHub (docs/runbooks/GITHUB-DOWN.md in saas-core). Wait
+      # for such a deploy to finish, and never replace it with an older commit.
+      # Only the automatic sync commits are checked: a revert is deliberate.
+      - name: Refuse to Replace a Newer Release
+        run: |
+          STATE=/home/deploybot/.continuity
+          if [ "${CONTINUITY_DEPLOY:-0}" = "1" ]; then exit 0; fi
+          if [ -e /home/deploybot/.continuity-deploy.lock ]; then
+            flock -w 2700 /home/deploybot/.continuity-deploy.lock true || {
+              echo "::error::a deploy without GitHub is still running"
+              exit 1
+            }
+          fi
+          case "$(git log -1 --format=%s)" in
+            "deploy: sync full structure"*) ;;
+            *) exit 0 ;;
+          esac
+          LIVE=$(docker inspect --format '{{.Config.Image}}' saas-api-gateway 2>/dev/null | sed 's/.*://') || true
+          NEW=$(sed -n 's|.*/saas-core-api-gateway:\([0-9a-f]*\)$|\1|p' docker-compose.yml)
+          if [ -n "$NEW" ] && [ "$NEW" != "$LIVE" ] && [ "$LIVE" = "$(cat "$STATE/sha" 2>/dev/null)" ] &&
+            grep -qx "$NEW" "$STATE/ancestors"; then
+            cp "$STATE/tree/docker-compose.yml" "$STATE/tree/Caddyfile" .
+            echo "::error::$NEW is older than the running $LIVE; nothing was changed. The next release deploys normally."
+            exit 1
+          fi
+
       - name: Unify Production Environment File (Symlink)
         run: |
           # ADR-0015 / ADR-0012: /home/deploybot/.env is the SOLE canonical
@@ -134,16 +161,25 @@ jobs:
 
             echo "Pre-flight check: $svc ($IMAGE)"
 
+            # The weft chat port also checks the variables compose sets for it
+            # and reads its certificate files, so it gets both from compose:
+            # the values the container will really start with (CHAT-WEFT-UPGRADE).
+            case "$IMAGE" in
+              */weft-saas-chat:*)
+                if docker compose run --rm --no-deps -T "$svc" -check-env 2>&1; then
+                  echo "PREFLIGHT OK: $svc"
+                else
+                  echo "::error::PREFLIGHT FAILED: $svc config validation failed."
+                  PREFLIGHT_FAILED=1
+                fi
+                continue
+                ;;
+            esac
+
             # TLS cert paths are hardcoded literals in docker-compose.yml (not from .env),
             # so we pass dummy values. config.Load() only checks non-empty strings, not
             # file existence — actual file reads happen later in main() via tlsutil.
-            # The weft chat port (CHAT-WEFT2) refuses to start while the
-            # removed shared secrets are set; compose blanks them for it, so
-            # the preflight does too.
             EXTRA_ENV=()
-            case "$IMAGE" in
-              */weft-saas-chat:*) EXTRA_ENV=(-e JWT_SECRET= -e INTERNAL_SERVICE_TOKEN= -e GATEWAY_SECRET=) ;;
-            esac
             # JWT_SIGNING_KEYS (the Ed25519 seed) reaches only the auth-service in
             # compose; every verifier refuses it, so the preflight blanks it for
             # the others exactly like compose does (DEPLOY-SIGNKEY).

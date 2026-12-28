@@ -498,6 +498,12 @@ Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one.
 3. **saas-core services**: auth-service first or together with the others, because they ask it who may do what.
 4. **Chat (weft)**: publish the weft image, then pin its tag in `infrastructure/deploy/docker-compose.prod.yml`. It reads the level from auth-service and counts a missing one as `support`, so before step 3 nobody could resolve another person's ticket. Until step 4, ticket transfer answers with an error and the old ticket rules stay.
 
+   The first weft image newer than `sha-c01e05a` treats a Redis without its generation marker as one that lost its data, and refuses every token issued until then. Set the marker once, before that deploy, so nobody has to sign in again. `NX` keeps a marker that is already there:
+
+   ```bash
+   docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning set jwt:store_generation 1 NX'
+   ```
+
 ##### Console service URLs (internal network)
 The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
 
@@ -744,7 +750,10 @@ notification channel `qd_default`, which the app creates.
 
 ### Step 9.5: Sign in with Google and Apple
 
-`auth-service` lets customers sign in with Google and Apple once these are in
+How the sign-in works, the data it gets and what is set today:
+[runbooks/SOCIAL-SIGN-IN.md](runbooks/SOCIAL-SIGN-IN.md).
+
+`auth-service` lets users sign in with Google and Apple once these are in
 `/home/deploybot/.env`. Each provider is off, and its endpoint answers `503
 social_disabled`, while its variables are empty. A malformed value stops the
 service at startup, so the CD pre-flight catches it before the switch.
@@ -764,12 +773,13 @@ service at startup, so the CD pre-flight catches it before the switch.
    scp ~/Downloads/AuthKey_<key id>.p8 <you>@<vm>:/tmp/apple.p8
    ```
 
-2. On the VM, append everything to `.env` without the key ever reaching the
-   screen, the shell history or a command line, then destroy the copy:
+2. On the VM, append the values to `.env` without the key ever reaching the
+   screen, the shell history or a command line, then destroy the copy. Leave out
+   the `GOOGLE` line if the first command lists it:
 
    ```bash
    chmod 600 /tmp/apple.p8
-   sudo grep -cE '^(GOOGLE|APPLE)_SIGN_IN_' /home/deploybot/.env   # must print 0; else delete those lines first (sudoedit)
+   sudo grep -oE '^(GOOGLE|APPLE)_SIGN_IN_[A-Z0-9_]+' /home/deploybot/.env   # names only; delete old APPLE lines first (sudoedit)
    {
      echo 'GOOGLE_SIGN_IN_CLIENT_IDS=<web client id>'
      echo 'APPLE_SIGN_IN_BUNDLE_ID=app.waddify'

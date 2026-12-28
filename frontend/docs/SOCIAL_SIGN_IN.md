@@ -1,6 +1,8 @@
 # Sign in with Google and Apple
 
-Customer app only (issue #12). The server side is in
+Issue #12. On Android in all three apps, on iPhone in the customer app. The flow, the data, the current IDs and what is
+left are in [docs/runbooks/SOCIAL-SIGN-IN.md](../../docs/runbooks/SOCIAL-SIGN-IN.md)
+(repository `saas-core`), the server side in
 [docs/DEPLOYMENT.md, Step 9.5](../../docs/DEPLOYMENT.md). Turn the server on
 first: a button in front of a server that answers `503 social_disabled` only
 shows an error.
@@ -19,10 +21,11 @@ secrets). While they are empty the buttons do not exist.
 On an iPhone Google shows only together with Apple (App Review 4.8). Android
 offers Google only.
 
-**Android.** Google recognises the app by package name and signing key, so
-every key that signs a build needs its own Android client in the Google Cloud
-project: the debug or upload key of side-loaded APKs, and Play's app-signing
-key. The client ID itself is not used anywhere. If a key is missing, Google
+**Android.** Google recognises the app by package name and signing key, so for each
+of the three apps every key that signs a build needs its own Android client in the Google Cloud
+project: the upload key (the APKs of `build-apk.yml`), Play's app-signing keys
+(Play Console → App signing, different for each app, the current and the previous one), and the debug
+key of a local build. The client ID itself is not used anywhere. If a key is missing, Google
 closes its sheet as if the user had cancelled; `adb logcat` shows why.
 
 **iOS.** Enable *Sign In with Apple* on the App ID `app.waddify`, then run
@@ -31,9 +34,10 @@ void. Fastlane adds the entitlement (`ios/Runner/Runner-customer.entitlements`)
 and Google's URL scheme only to a customer build with these variables, so other
 builds sign as before.
 
-**Google Cloud.** While the consent screen is in *Testing*, Google may let only
-the listed test users in. *Publish app* needs a home page and a privacy policy
-link under Branding.
+**Google Cloud.** The app asks only for the name and email, so any Google account
+can sign in while the consent screen is in *Testing*; the test user list is not
+needed (<https://support.google.com/cloud/answer/15549945>). *Publish app* needs
+a home page and a privacy policy link under Branding.
 
 ## On a phone from your computer
 
@@ -60,3 +64,6 @@ Widget tests replace the Google and Apple sheets, so try these by hand:
 5. An account made with Google: turn 2-step verification off, change the email,
    delete the account. Each asks for Google again.
 6. Close the Google or Apple sheet: nothing happens, no error.
+7. Console with a new Google account: an owner whose business waits for approval.
+8. Console with the Google account of a customer: "This account is for another app".
+9. Employees: a courier's address signs in, an unknown one is told to ask the company.

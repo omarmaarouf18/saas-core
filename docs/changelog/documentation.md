@@ -4,6 +4,14 @@ This file tracks historical entries for the primary category: **Documentation Ch
 
 ---
 
+## Shared Docs Catch-Up to 2026-12-26 (DOCS-FOLD-3, DOCS-FOLD-4, CONSOLE-RELEASE-ORDER)
+
+- **Implementation Detail**: 41 worklogs folded on 2026-12-25 (#5) and the 17 that were still missing after it. The console release order is one numbered list in `docs/DEPLOYMENT.md`. `docs/frontend/ARCHITECTURE.md`, the sync troubleshooting table and the README runbooks describe the current app and console.
+- **Commit SHA**: ``2faf3731eb55327ce12a1c50bb932d8267a3507c``
+- **Related Commit SHAs**: ``30fdfc6285f4f47c23c968074d03b7ecef5ab76d`` (console release order)
+- **Verification**: per worklog (`make check`).
+- **Worklog**: [docs/worklog/DOCS-FOLD-3.md](../worklog/DOCS-FOLD-3.md), [docs/worklog/DOCS-FOLD-4.md](../worklog/DOCS-FOLD-4.md), [docs/worklog/CONSOLE-RELEASE-ORDER.md](../worklog/CONSOLE-RELEASE-ORDER.md)
+
 ## Every Endpoint Described in the Application Map (DOCGEN-KNOWN, #11)
 
 - **Implementation Detail**: 15 endpoints had TODO cells in `docs/APPLICATION_MAP.md`; all are described, and `TestNoTODOCells` fails when a new route has no description. The generator follows a method check into a helper of the same package. The stale unregister flow and the website repository name in `docs/REPOSITORY_MAP.md` were fixed.
