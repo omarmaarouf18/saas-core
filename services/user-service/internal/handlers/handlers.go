@@ -450,6 +450,8 @@ func (u *UserService) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/admin/payouts/reveal-account", u.AdminRevealPayoutAccount)
 	mux.HandleFunc("/users/admin/overview", u.AdminOverview)
 	mux.HandleFunc("/admin/overview", u.AdminOverview)
+	mux.HandleFunc("GET /users/admin/overview/trends", u.AdminTrends)
+	mux.HandleFunc("GET /admin/overview/trends", u.AdminTrends)
 	mux.HandleFunc("/users/internal/admin-audit", u.InternalListAdminAudit)
 	mux.HandleFunc("/users/admin/jobs", u.AdminListJobs)
 	mux.HandleFunc("/admin/jobs", u.AdminListJobs)
