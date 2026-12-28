@@ -35,7 +35,8 @@ jobs:
       # A job that GitHub delayed can start after the same or a newer release was
       # deployed without GitHub (docs/runbooks/GITHUB-DOWN.md in saas-core). Wait
       # for such a deploy to finish, and never replace it with an older commit.
-      # Only the automatic sync commits are checked: a revert is deliberate.
+      # A commit that leaves the image tags alone is checked too, because it would
+      # deploy the old tags again. A revert changes the tags, so it is deliberate.
       - name: Refuse to Replace a Newer Release
         run: |
           STATE=/home/deploybot/.continuity
@@ -48,7 +49,7 @@ jobs:
           fi
           case "$(git log -1 --format=%s)" in
             "deploy: sync full structure"*) ;;
-            *) exit 0 ;;
+            *) if git diff HEAD~1 HEAD -- docker-compose.yml | grep -q '^[-+].*/saas-core-api-gateway:'; then exit 0; fi ;;
           esac
           LIVE=$(docker inspect --format '{{.Config.Image}}' saas-api-gateway 2>/dev/null | sed 's/.*://') || true
           NEW=$(sed -n 's|.*/saas-core-api-gateway:\([0-9a-f]*\)$|\1|p' docker-compose.yml)

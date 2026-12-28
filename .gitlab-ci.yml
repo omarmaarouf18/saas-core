@@ -1,7 +1,9 @@
 # Backup pipeline on GitLab (CONTINUITY). GitHub Actions stays the normal one.
-# It tests a commit and publishes its images to the GitLab registry; it never
-# deploys and holds no production secret. scripts/continuity/deploy-direct.sh
-# --gitlab takes the images from here. Runbook: docs/runbooks/GITHUB-DOWN.md.
+# It tests a commit and publishes its images to the GitLab registry. It holds no
+# production secret and cannot reach the server, but a pipeline that passes on
+# main publishes the release that the server's updater (scripts/continuity/
+# updater.sh) deploys by itself. scripts/continuity/deploy-direct.sh --gitlab
+# takes the images by hand. Runbook: docs/runbooks/GITHUB-DOWN.md.
 #
 # Runs on main (every release) or when started on purpose (New pipeline, or API),
 # not on every push: the Free plan has 400 minutes a month and a full run takes
