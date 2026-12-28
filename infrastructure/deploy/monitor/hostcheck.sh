@@ -74,6 +74,8 @@ OTP_WINDOW="${OTP_WINDOW:-30m}"
 OTP_FAIL_MIN="${OTP_FAIL_MIN:-3}"
 HTTP_WINDOW="${HTTP_WINDOW:-10m}"
 HTTP_5XX_MIN="${HTTP_5XX_MIN:-20}"
+# What /status shows; the alerts use the two windows above.
+RECENT_MIN="${RECENT_MIN:-15}"
 # The names in the Caddyfile, asked of the local Caddy. Empty: check off.
 CERT_HOSTS="${CERT_HOSTS-api.logiclinkeg.tech kyc.logiclinkeg.tech}"
 CERT_ADDR="${CERT_ADDR:-127.0.0.1:443}"
@@ -81,6 +83,7 @@ CERT_MIN_DAYS="${CERT_MIN_DAYS:-10}"
 PING_FILE="${PING_FILE:-/etc/quickdelivery-monitor/ping}"
 WARN_PING_FILE="${WARN_PING_FILE:-/etc/quickdelivery-monitor/ping-warning}"
 STATE_DIR="${STATE_DIR:-/var/lib/quickdelivery-monitor}"
+STATUS_DIR="${STATUS_DIR:-/var/lib/quickdelivery-monitor-status}"
 BACKUP_STATE_DIR="${BACKUP_STATE_DIR:-/var/lib/quickdelivery-backup}"
 UPDATER_STATE_DIR="${UPDATER_STATE_DIR:-/var/lib/quickdelivery-updater}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-5}"
@@ -168,13 +171,13 @@ inspect_stack() { # sets inspect_rows
 }
 
 stack_problems() { # one line per container that is not running or not healthy
-	local row name is_hc health restarts state_status
+	local row name is_hc health state_status
 	if [ "${#inspect_rows[@]}" -eq 0 ]; then
 		echo "no containers found for compose project $COMPOSE_PROJECT (docker unreachable or the stack is gone)"
 		return 0
 	fi
 	for row in "${inspect_rows[@]}"; do
-		read -r name is_hc health restarts state_status <<<"$row"
+		read -r name is_hc health _ state_status <<<"$row"
 		if [ "$state_status" != "running" ]; then
 			echo "container $name is $state_status"
 		elif [ "$is_hc" = "hc" ] && [ "$health" != "healthy" ]; then
@@ -228,9 +231,11 @@ fi
 count_log() { # count_log <container> <window> <regex>
 	docker logs --since "$2" "$1" 2>&1 | grep -cE "$3" || true
 }
-otp_failed="$(count_log "$AUTH_CONTAINER" "$OTP_WINDOW" '^[0-9/]+ [0-9:.]+ \[RESEND\] Error dispatching OTP email')"
+otp_failed_re='^[0-9/]+ [0-9:.]+ \[RESEND\] Error dispatching OTP email'
+otp_sent_re='^[0-9/]+ [0-9:.]+ \[RESEND\] OTP email successfully dispatched'
+otp_failed="$(count_log "$AUTH_CONTAINER" "$OTP_WINDOW" "$otp_failed_re")"
 if [ "$otp_failed" -ge "$OTP_FAIL_MIN" ]; then
-	otp_sent="$(count_log "$AUTH_CONTAINER" "$OTP_WINDOW" '^[0-9/]+ [0-9:.]+ \[RESEND\] OTP email successfully dispatched')"
+	otp_sent="$(count_log "$AUTH_CONTAINER" "$OTP_WINDOW" "$otp_sent_re")"
 	if [ "$otp_sent" -eq 0 ]; then
 		crit_add "OTP emails: $otp_failed failed, none sent in $OTP_WINDOW"
 	else
@@ -240,15 +245,20 @@ fi
 
 # --- 7. server errors --------------------------------------------------------------
 # Anchored at the end of the line: the path before it is client-controlled.
-http_5xx="$(count_log "$GATEWAY_CONTAINER" "$HTTP_WINDOW" '\[TRAFFIC\] .* → 5[0-9][0-9] \([^ ]*\)$')"
+http_5xx_re='\[TRAFFIC\] .* → 5[0-9][0-9] \([^ ]*\)$'
+http_5xx="$(count_log "$GATEWAY_CONTAINER" "$HTTP_WINDOW" "$http_5xx_re")"
 if [ "$http_5xx" -ge "$HTTP_5XX_MIN" ]; then
 	fail_add "gateway answered $http_5xx requests with 5xx in $HTTP_WINDOW"
 fi
 
 # --- 8. public TLS certificates ------------------------------------------------------
+cert_days=() # "<host> <days left, or ?>"
 for host in $CERT_HOSTS; do
 	cert="$(timeout 10 openssl s_client -connect "$CERT_ADDR" -servername "$host" </dev/null 2>/dev/null |
 		openssl x509 2>/dev/null || true)"
+	cert_end="$(openssl x509 -noout -enddate <<<"$cert" 2>/dev/null | sed 's/^notAfter=//' || true)"
+	cert_end="$(date -d "${cert_end:-invalid}" +%s 2>/dev/null || true)"
+	cert_days+=("$host ${cert_end:+$(((cert_end - $(date +%s)) / 86400))}")
 	if [ -z "$cert" ]; then
 		fail_add "certificate of $host could not be read"
 	elif ! openssl x509 -noout -checkend "$((CERT_MIN_DAYS * 86400))" <<<"$cert" >/dev/null 2>&1; then
@@ -268,6 +278,30 @@ if [ -z "$CRIT$WARN" ]; then
 else
 	log "FAIL: ${CRIT:+CRITICAL: $CRIT}${CRIT:+${WARN:+; }}${WARN:+WARNING: $WARN}"
 fi
+
+# The Telegram bot (bot.py) reads this file as an unprivileged user, and it is
+# all the bot knows. Written before the pings, so an alert's button finds it.
+write_status() {
+	mkdir -p "$STATUS_DIR"
+	{
+		printf 'time=%s\ndisk=%s\nmem=%s\ncrit=%s\nwarn=%s\n' "$(date +%s)" "${diskpct:-?}" "${mem_mb:-?}" "$CRIT" "$WARN"
+		printf 'disk_max=%s\nmem_min=%s\n' "$DISK_MAX_PCT" "$MEM_MIN_MB"
+		printf 'recent=%s %s %s %s\n' "$RECENT_MIN" \
+			"$(count_log "$GATEWAY_CONTAINER" "${RECENT_MIN}m" "$http_5xx_re")" \
+			"$(count_log "$AUTH_CONTAINER" "${RECENT_MIN}m" "$otp_sent_re")" \
+			"$(count_log "$AUTH_CONTAINER" "${RECENT_MIN}m" "$otp_failed_re")"
+		[ "${#cert_days[@]}" -eq 0 ] || printf 'cert=%s\n' "${cert_days[@]}"
+		printf 'backup=%s\n' "$(head -n 1 "$BACKUP_STATE_DIR/last-success" 2>/dev/null || true)"
+		for row in "${inspect_rows[@]}"; do
+			read -r name _ health _ state_status <<<"$row"
+			printf 'container=%s %s %s\n' "$name" "$state_status" "$health"
+		done
+	} >"$STATUS_DIR/status.new"
+	chmod 755 "$STATUS_DIR"
+	chmod 644 "$STATUS_DIR/status.new"
+	mv "$STATUS_DIR/status.new" "$STATUS_DIR/status"
+}
+write_status || log "WARN: status file for the bot not written"
 
 ping_level() { # ping_level <reasons>, to the PING_URL just read
 	if [ -z "$1" ]; then

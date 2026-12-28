@@ -1,0 +1,40 @@
+# quickdelivery-monitor-bot.service — the owner's private Telegram bot
+# (MONITOR-BOT). Installed by infrastructure/deploy/monitor/install.sh once
+# `install.sh --set-bot` has stored a token. Runbook: docs/runbooks/MONITORING.md.
+#
+#   systemctl status quickdelivery-monitor-bot.service
+#   journalctl -u quickdelivery-monitor-bot.service
+
+[Unit]
+Description=QuickDelivery private Telegram monitoring bot (read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/quickdelivery-monitor/bot.py
+Restart=always
+RestartSec=30
+# A throwaway user: no Docker socket, no root-only file, no way to change the
+# host. The token reaches it as a credential, not through the environment.
+DynamicUser=yes
+LoadCredential=bot:/etc/quickdelivery-monitor/bot
+StateDirectory=quickdelivery-monitor-bot
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+NoNewPrivileges=yes
+Nice=15
+MemoryHigh=48M
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target
