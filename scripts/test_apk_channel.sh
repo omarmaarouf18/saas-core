@@ -43,6 +43,13 @@ check "app-release.json apk_url comes from the release output" $? "template line
 grep -qE '^[[:space:]]*echo "apk_url_universal=\$\{BASE\}/app-release\.apk"' "$WORKFLOW"
 check "apk_urls.universal is app-release.apk" $? "apk_url_universal line missing or changed"
 
+# The per-ABI links name files the build step really puts in dist/ (the split
+# APKs are waddify-<abi>.apk since SPLIT-APPS; app-<abi>-release.apk is a 404).
+for abi in armeabi-v7a arm64-v8a x86_64; do
+	grep -qF "echo \"apk_url_${abi//-/_}=\${BASE}/waddify-$abi.apk\"" "$WORKFLOW"
+	check "apk_urls.$abi is waddify-$abi.apk" $? "link does not match the uploaded file name"
+done
+
 # The workflow's own publish-time guard is still there.
 grep -qF '(.apk_url | endswith("/app-release.apk")) and (.apk_url == .apk_urls.universal)' "$WORKFLOW"
 check "workflow verifies app-release.json before publishing" $? "jq guard missing"

@@ -89,9 +89,9 @@ To avoid manual copy-pasting between repositories while maintaining a clean, sta
      "build_sha": "<short_sha>",
      "apk_url": "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/app-release-<sha>/app-release.apk",
      "apk_urls": {
-       "armeabi-v7a": ".../app-armeabi-v7a-release.apk",
-       "arm64-v8a": ".../app-arm64-v8a-release.apk",
-       "x86_64": ".../app-x86_64-release.apk",
+       "armeabi-v7a": ".../waddify-armeabi-v7a.apk",
+       "arm64-v8a": ".../waddify-arm64-v8a.apk",
+       "x86_64": ".../waddify-x86_64.apk",
        "universal": ".../app-release.apk"
      },
      "build_date": "<UTC ISO date>",
