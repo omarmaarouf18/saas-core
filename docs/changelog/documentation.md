@@ -4,6 +4,29 @@ This file tracks historical entries for the primary category: **Documentation Ch
 
 ---
 
+## Duplicates and Dead Steps Removed from the Docs (DOCS-CLEAN-1)
+
+- **Implementation Detail**: Seven duplicate or finished documents and the mockups of screens deleted in 2.0.0 are gone, and finished audits moved to `docs/history/`. The release steps are in `docs/RELEASE.md` and the manual deploy and rollback commands in `docs/DEPLOYMENT.md` sections 7.3 and 7.4 only. Changelogs, ADRs and worklogs were kept whole. DOCS-FOLD-TOTP later added the console sign-in to these shared docs.
+- **Commit SHA**: ``00c57fbf50e14eb9a19a4b4af7ffa34de14e623d``
+- **Related Commit SHAs**: ``e5236e8897a8f798d86ef63399ae4ee57c963416``, ``5194371f9fe11a790d45f33f8a54350fd98c84e9``, ``54db237693f5870684fd0019498c1d5701cf7870``
+- **Verification**: per worklog (`make check`).
+- **Worklog**: [docs/worklog/DOCS-CLEAN-1.md](../worklog/DOCS-CLEAN-1.md)
+
+## Documentation Checked Against the Code (DOCS-AUDIT-1)
+
+- **Implementation Detail**: The deployment, backup, monitoring, release, staging, CI and mobile guides, the application map and the admin API examples were compared with the code and corrected. Old audits and proposals stay in place and are marked Historical in `docs/README.md`.
+- **Commit SHA**: ``f6ca53570d4e5db9dc093f1b78acb8c32d35e0cc``
+- **Related Commit SHAs**: ``b21e8a9c9bd6d9dde9387c60f9091140c836c8f6`` (release, staging, CI and workflow guides), ``d23c60a97803c069de53c9f73efdd4942c0421e7`` (mobile app guides), ``571ce1dbec484476a5fb0c96e56da0246a7f5ae0`` (application map, admin API and index)
+- **Verification**: per worklog (`make check`; nothing was checked on the production VM).
+- **Worklog**: [docs/worklog/DOCS-AUDIT-1.md](../worklog/DOCS-AUDIT-1.md)
+
+## Runbook for Sign-In with Google and Apple (OAUTH-DOCS, #12)
+
+- **Implementation Detail**: `docs/runbooks/SOCIAL-SIGN-IN.md` holds the state, the flow, the client IDs and how to turn Apple on. The server steps stay in `docs/DEPLOYMENT.md` and the app steps in `frontend/docs/SOCIAL_SIGN_IN.md`.
+- **Commit SHA**: ``445dd8715fae765ef328632fcaba4d3e9deadb92``
+- **Verification**: per worklog (compared with the code, `make check`).
+- **Worklog**: [docs/worklog/OAUTH-DOCS.md](../worklog/OAUTH-DOCS.md)
+
 ## Shared Docs Catch-Up to 2026-12-26 (DOCS-FOLD-3, DOCS-FOLD-4, CONSOLE-RELEASE-ORDER)
 
 - **Implementation Detail**: 41 worklogs folded on 2026-12-25 (#5) and the 17 that were still missing after it. The console release order is one numbered list in `docs/DEPLOYMENT.md`. `docs/frontend/ARCHITECTURE.md`, the sync troubleshooting table and the README runbooks describe the current app and console.
