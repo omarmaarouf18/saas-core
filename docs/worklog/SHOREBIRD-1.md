@@ -31,10 +31,12 @@
 - `pod install` on Linux with Flutter's own Podfile gives the targets of the failed run (9.0, 13.0 and two of 14.0); with ours every target is 15.0.
 - `actionlint` on the mobile workflows — only the custom runner label `xcode-27`, which was there before
 
+- On GitHub: releases of the three apps (APK `3.0.0+870`, Play and TestFlight `3.0.0+101`).
+- 2026-12-29, Employees `3.0.0+870`, Android: patch 1 (one extra line on the login page) published to stable from a branch on the released commit, and rolled back. The owner saw the line appear and then disappear on a phone.
+- 2026-12-29, Employees `3.0.0+101`, iOS: patch built on GitHub as a dry run, nothing uploaded.
+
 ## Unverified
-- `shorebird release`, `patch` and `rollback` against the real service: nothing has been uploaded yet.
-- Everything on iOS: needs macOS and the signing keys.
-- The workflows on GitHub: they run in `quick-delivery-mobile` after a sync.
+- A patch on an iPhone, and on an app installed from Google Play.
 - The current production values of the version check.
 
 ## Follow-ups / out-of-lane findings

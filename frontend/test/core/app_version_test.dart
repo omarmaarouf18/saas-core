@@ -37,19 +37,23 @@ void main() {
     expect(wf, contains(r'--dart-define=APP_CLIENT="$CLIENT"'));
     expect(wf, contains(r'app-$CLIENT-release.apk'));
     expect(wf, contains(r'app-$ABI-$CLIENT-release.apk'));
-    for (final abi in ['armeabi-v7a', 'arm64-v8a', 'x86_64']) {
+    for (final abi in ['armeabi-v7a', 'arm64-v8a']) {
       expect(wf, contains('"$abi":'), reason: 'apk_urls.$abi');
       for (final name in ['waddify', 'waddify-console', 'waddify-employees']) {
         expect(wf, contains('$name-$abi.apk'), reason: '$name $abi');
       }
     }
+    // Phones only (APK-SIZE): x86_64 was a third of the universal APK.
+    expect(wf, contains('PLATFORMS=android-arm,android-arm64'));
+    expect('--target-platform "\$PLATFORMS"'.allMatches(wf), hasLength(3));
+    expect(wf, isNot(contains('x86_64"')));
     // apk_url (the website's default download) is the universal
     // app-release.apk (a plain, non-split build), the same file the
     // api-gateway update gate links: split APKs have higher version codes,
     // so a phone with a split could not install the gate's update.
     expect(wf, contains(r'apk_url=${BASE}/app-release.apk'));
     expect(wf, isNot(contains(r'apk_url=${BASE}/app-arm64-v8a-release.apk')));
-    expect(wf, contains(r'flutter build apk --release "${DEFINES[@]}"'));
+    expect(wf, contains(r'flutter build apk --release --target-platform'));
     // app-release.apk stays the legacy channel: a copy of the customer app.
     expect(wf, contains('cp dist/waddify.apk dist/app-release.apk'));
     expect(wf, contains('"universal":'));

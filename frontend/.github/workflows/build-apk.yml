@@ -163,6 +163,7 @@ jobs:
         run: |
           set -euo pipefail
           OUT=build/app/outputs/flutter-apk
+          PLATFORMS=android-arm,android-arm64
           mkdir -p dist
           declare -A NAME=([customer]=waddify [console]=waddify-console [employees]=waddify-employees)
           for CLIENT in customer console employees; do
@@ -180,14 +181,16 @@ jobs:
             # The universal APK is the one everybody gets (one channel, below).
             # Splits have other version codes, which Shorebird cannot release:
             # they never get patches.
+            # Phones only: x86_64 is for emulators and some Chromebooks and
+            # was a third of the universal APK (APK-SIZE).
             if [ "$SHOREBIRD" = true ]; then
-              shorebird release android --artifact apk "${DEFINES[@]}"
+              shorebird release android --artifact apk --target-platform "$PLATFORMS" "${DEFINES[@]}"
             else
-              flutter build apk --release "${DEFINES[@]}"
+              flutter build apk --release --target-platform "$PLATFORMS" "${DEFINES[@]}"
             fi
             cp "$OUT/app-$CLIENT-release.apk" "dist/${NAME[$CLIENT]}.apk"
-            flutter build apk --release --split-per-abi "${DEFINES[@]}"
-            for ABI in armeabi-v7a arm64-v8a x86_64; do
+            flutter build apk --release --split-per-abi --target-platform "$PLATFORMS" "${DEFINES[@]}"
+            for ABI in armeabi-v7a arm64-v8a; do
               cp "$OUT/app-$ABI-$CLIENT-release.apk" "dist/${NAME[$CLIENT]}-$ABI.apk"
             done
           done
@@ -231,7 +234,6 @@ jobs:
           echo "apk_url=${BASE}/app-release.apk" >> "$GITHUB_OUTPUT"
           echo "apk_url_armeabi_v7a=${BASE}/waddify-armeabi-v7a.apk" >> "$GITHUB_OUTPUT"
           echo "apk_url_arm64_v8a=${BASE}/waddify-arm64-v8a.apk" >> "$GITHUB_OUTPUT"
-          echo "apk_url_x86_64=${BASE}/waddify-x86_64.apk" >> "$GITHUB_OUTPUT"
           echo "apk_url_universal=${BASE}/app-release.apk" >> "$GITHUB_OUTPUT"
           echo "base=${BASE}" >> "$GITHUB_OUTPUT"
           SIZE_MB=$(du -m dist/waddify.apk | cut -f1)
@@ -266,7 +268,6 @@ jobs:
             "apk_urls": {
               "armeabi-v7a": "${{ steps.release.outputs.apk_url_armeabi_v7a }}",
               "arm64-v8a": "${{ steps.release.outputs.apk_url_arm64_v8a }}",
-              "x86_64": "${{ steps.release.outputs.apk_url_x86_64 }}",
               "universal": "${{ steps.release.outputs.apk_url_universal }}"
             },
             "apps": {
@@ -276,8 +277,7 @@ jobs:
                 "apk_url": "${{ steps.release.outputs.base }}/waddify.apk",
                 "apk_urls": {
                   "armeabi-v7a": "${{ steps.release.outputs.base }}/waddify-armeabi-v7a.apk",
-                  "arm64-v8a": "${{ steps.release.outputs.base }}/waddify-arm64-v8a.apk",
-                  "x86_64": "${{ steps.release.outputs.base }}/waddify-x86_64.apk"
+                  "arm64-v8a": "${{ steps.release.outputs.base }}/waddify-arm64-v8a.apk"
                 }
               },
               "console": {
@@ -286,8 +286,7 @@ jobs:
                 "apk_url": "${{ steps.release.outputs.base }}/waddify-console.apk",
                 "apk_urls": {
                   "armeabi-v7a": "${{ steps.release.outputs.base }}/waddify-console-armeabi-v7a.apk",
-                  "arm64-v8a": "${{ steps.release.outputs.base }}/waddify-console-arm64-v8a.apk",
-                  "x86_64": "${{ steps.release.outputs.base }}/waddify-console-x86_64.apk"
+                  "arm64-v8a": "${{ steps.release.outputs.base }}/waddify-console-arm64-v8a.apk"
                 }
               },
               "employees": {
@@ -296,8 +295,7 @@ jobs:
                 "apk_url": "${{ steps.release.outputs.base }}/waddify-employees.apk",
                 "apk_urls": {
                   "armeabi-v7a": "${{ steps.release.outputs.base }}/waddify-employees-armeabi-v7a.apk",
-                  "arm64-v8a": "${{ steps.release.outputs.base }}/waddify-employees-arm64-v8a.apk",
-                  "x86_64": "${{ steps.release.outputs.base }}/waddify-employees-x86_64.apk"
+                  "arm64-v8a": "${{ steps.release.outputs.base }}/waddify-employees-arm64-v8a.apk"
                 }
               }
             },
