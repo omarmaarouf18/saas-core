@@ -52,15 +52,18 @@ class _LaunchWaitState extends State<LaunchWait> {
       );
 }
 
-/// Launch intro (AUTH-FLIGHT, "fast" picked by the owner) of a signed-out
-/// user. A signed-in one goes straight to the home screen without it.
+/// Launch intro (AUTH-FLIGHT, "fast" picked by the owner).
 ///
 /// The pigeon flies one loop and cuts a white circle out of the Ink page;
 /// the name shows in it. [onDone] then opens the sign-in page, which goes on
-/// from the same circle. A tap skips it. With motion off it is the still end
-/// picture.
+/// from the same circle. For a signed-in user the circle says [greeting]
+/// instead, and the home screen opens out of it ([ArrivalPage]). A tap skips
+/// it. With motion off it is the still end picture.
 class LaunchSplash extends StatefulWidget {
-  const LaunchSplash({super.key, this.onDone});
+  const LaunchSplash({super.key, this.greeting, this.onDone});
+
+  /// Shown in the circle in place of the app's name.
+  final String? greeting;
 
   /// Called once, with the place of the circle and the pigeon.
   final ValueChanged<FlightSnapshot>? onDone;
@@ -114,7 +117,7 @@ class _LaunchSplashState extends State<LaunchSplash>
   FlightSnapshot _snapshot() => FlightSnapshot(
         cam: _cam(MediaQuery.sizeOf(context)),
         bird: _bird(_cam(MediaQuery.sizeOf(context))),
-        title: context.l10n.otpFooterBrand,
+        title: widget.greeting ?? context.l10n.otpFooterBrand,
         titleSize: _font(MediaQuery.sizeOf(context)),
       );
 
@@ -138,6 +141,7 @@ class _LaunchSplashState extends State<LaunchSplash>
   @override
   Widget build(BuildContext context) {
     final brand = context.l10n.otpFooterBrand;
+    final greeting = widget.greeting;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -174,8 +178,25 @@ class _LaunchSplashState extends State<LaunchSplash>
                       alwaysIncludeSemantics: true,
                       child: Transform.scale(
                         scale: math.max(0.05, overshoot((cut - 0.12) / 0.35)),
-                        child: DiscTitle(
-                            text: brand, size: _font(size), side: side),
+                        child: greeting == null
+                            ? DiscTitle(
+                                text: brand, size: _font(size), side: side)
+                            // One line, laid out as [ArrivalPage] draws it.
+                            : OverflowBox(
+                                maxWidth: kDisc * cam.scale * 1.7,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    greeting,
+                                    maxLines: 1,
+                                    textScaler: TextScaler.noScaling,
+                                    style: QdText.screenTitle.copyWith(
+                                        fontSize: _font(size),
+                                        height: 1.2,
+                                        color: QdColors.light.navy),
+                                  ),
+                                ),
+                              ),
                       ),
                     ),
                   ),

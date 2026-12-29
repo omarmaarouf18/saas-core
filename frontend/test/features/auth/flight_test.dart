@@ -84,8 +84,7 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
     });
 
-    testWidgets('signed in: the home screen at once, without the intro',
-        (tester) async {
+    testWidgets('signed in: greets, and home loads behind it', (tester) async {
       usePhone(tester);
       final deps = JourneyDeps(
           auth: FakeAuthFlow(user: FakeAuthFlow.customer(), token: 'jwt'));
@@ -96,12 +95,58 @@ void main() {
         ..isRestoringSession = false
         ..notifyListeners();
       await tester.pump();
+      expect(find.byKey(_splash), findsOneWidget);
+      // There from the first frame, so its data loads meanwhile.
+      final home = find.byType(CustomerShell, skipOffstage: false);
+      expect(home, findsOneWidget);
+      final state = tester.state(home);
+
+      await _run(tester, 1400);
+      expect(find.text('أهلاً يا Mona'), findsOneWidget);
+      await _run(tester, 1000);
+      expect(find.byKey(_splash), findsNothing);
+      expect(find.byType(CustomerShell), findsOneWidget);
+      expect(_nameOpacity(tester), 0);
+      // The location permission does not open over the welcome.
+      expect(deps.customer.locator.calls, 0);
+
+      await _run(tester, 1300);
+      expect(_nameOpacity(tester), 1);
+      expect(find.bySemanticsLabel('أهلاً يا Mona'), findsNothing);
+      expect(tester.state(find.byType(CustomerShell)), state);
+      expect(deps.customer.locator.calls, 1);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('signed in: a tap goes to the home screen', (tester) async {
+      usePhone(tester);
+      final deps = JourneyDeps(
+          auth: FakeAuthFlow(user: FakeAuthFlow.customer(), token: 'jwt'));
+      await tester.pumpWidget(deps.app(const AuthGate()));
+      await _run(tester, 300);
+      await tester.tapAt(const Offset(180, 400));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(_splash), findsNothing);
+      expect(_nameOpacity(tester), 1);
+      expect(deps.customer.locator.calls, 1);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('signed in, motion off: the home screen at once',
+        (tester) async {
+      usePhone(tester);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final deps = JourneyDeps(
+          auth: FakeAuthFlow(user: FakeAuthFlow.customer(), token: 'jwt'));
+      await tester.pumpWidget(deps.app(const AuthGate()));
       expect(find.byKey(_splash), findsNothing);
       expect(find.byType(CustomerShell), findsOneWidget);
       expect(_nameOpacity(tester), 1);
-      expect(find.bySemanticsLabel('أهلاً يا Mona'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
-      expect(deps.customer.locator.calls, 1);
     });
 
     testWidgets('motion off: a still picture, then the page', (tester) async {
@@ -277,6 +322,21 @@ void main() {
       await tester.pumpWidget(courierApp(CourierTestDeps(),
           const ArrivalPage(from: from, name: 'Karim', child: CourierShell()),
           locale: ar));
+      await lands(tester, 'Karim');
+    });
+
+    testWidgets('the owner and the courier, at launch', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(ownerApp(OwnerTestDeps(),
+          const ArrivalPage.launch(name: 'Nile Express', child: OwnerShell()),
+          locale: ar));
+      await _run(tester, 1000);
+      await lands(tester, 'Nile Express');
+
+      await tester.pumpWidget(courierApp(CourierTestDeps(),
+          const ArrivalPage.launch(name: 'Karim', child: CourierShell()),
+          locale: ar));
+      await _run(tester, 1000);
       await lands(tester, 'Karim');
     });
   });
