@@ -3056,6 +3056,18 @@ abstract class AppLocalizations {
   /// **'This request already changed, it may have run out. The order was refreshed.'**
   String get ownCancelReqConflict;
 
+  /// COD-CASH-GUARD: owner order page, the courier recorded another amount than the price.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash differs from the price, review'**
+  String get ownCashReviewTitle;
+
+  /// COD-CASH-GUARD: both amounts are formatted with the currency.
+  ///
+  /// In en, this message translates to:
+  /// **'The courier recorded {recorded}. The order price is {expected}.'**
+  String ownCashReviewBody(String recorded, String expected);
+
   /// FE-OWNER-1 redesigned owner screens.
   ///
   /// In en, this message translates to:

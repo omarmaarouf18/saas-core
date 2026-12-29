@@ -90,14 +90,37 @@ class OwnerDistanceReview {
   }
 }
 
+/// COD-CASH-GUARD's owner-only flag: the courier recorded another amount than
+/// the order's price.
+class OwnerCashReview {
+  const OwnerCashReview({required this.expected, required this.recorded});
+
+  final double expected;
+  final double recorded;
+
+  /// Null without both amounts.
+  static OwnerCashReview? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final expected = json['expected_amount'];
+    final recorded = json['recorded_amount'];
+    if (expected is! num || recorded is! num) return null;
+    return OwnerCashReview(
+        expected: expected.toDouble(), recorded: recorded.toDouble());
+  }
+}
+
 /// Owner-only job fields the shared [Job] model does not parse.
 class OwnerJobExtras {
   const OwnerJobExtras(
-      {this.actualCashAmount, this.distanceReview, this.customerName});
+      {this.actualCashAmount,
+      this.distanceReview,
+      this.cashReview,
+      this.customerName});
 
   /// Cash the courier recorded at completion (COD).
   final double? actualCashAmount;
   final OwnerDistanceReview? distanceReview;
+  final OwnerCashReview? cashReview;
 
   /// The customer's name as snapshotted at booking (`customer_name`,
   /// USER-AUTH-BE item 3); null when the server has none (old jobs whose
@@ -112,6 +135,7 @@ class OwnerJobExtras {
     return OwnerJobExtras(
       actualCashAmount: (json['actual_cash_amount'] as num?)?.toDouble(),
       distanceReview: OwnerDistanceReview.fromJson(json['distance_review']),
+      cashReview: OwnerCashReview.fromJson(json['cash_review']),
       customerName: name.isEmpty ? null : name,
     );
   }

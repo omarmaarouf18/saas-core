@@ -202,7 +202,7 @@ func (u *UserService) ResolveReconciliation(w http.ResponseWriter, r *http.Reque
 		}
 		completedViaMoney := false
 		if job.PaymentMethod == "cod" {
-			if err := u.store.CompleteCODJob(ctx, job.ID, 0, nil, releaseEntry); err != nil && !strings.Contains(err.Error(), "not active") {
+			if err := u.store.CompleteCODJob(ctx, job.ID, 0, nil, nil, releaseEntry); err != nil && !strings.Contains(err.Error(), "not active") {
 				log.Printf("[ERROR] Failed to complete COD job on reconciliation release for job %s: %v", job.ID, err)
 			} else if err == nil {
 				completedViaMoney = true

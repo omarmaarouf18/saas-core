@@ -2022,6 +2022,22 @@
   "@ownCancelReqConflict": {
     "description": "FE-OWNER-1 redesigned owner screens."
   },
+  "ownCashReviewTitle": "Cash differs from the price, review",
+  "@ownCashReviewTitle": {
+    "description": "COD-CASH-GUARD: owner order page, the courier recorded another amount than the price."
+  },
+  "ownCashReviewBody": "The courier recorded {recorded}. The order price is {expected}.",
+  "@ownCashReviewBody": {
+    "description": "COD-CASH-GUARD: both amounts are formatted with the currency.",
+    "placeholders": {
+      "recorded": {
+        "type": "String"
+      },
+      "expected": {
+        "type": "String"
+      }
+    }
+  },
   "ownDistanceReviewTitle": "Distance looked short, review",
   "@ownDistanceReviewTitle": {
     "description": "FE-OWNER-1 redesigned owner screens."

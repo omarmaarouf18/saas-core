@@ -40,6 +40,12 @@ func (u *UserService) CompleteJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "job_id is required"})
 		return
 	}
+	if !models.ValidReportedCash(req.ActualCashAmount) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": fmt.Sprintf("actual_cash_amount must be between 0 and %d", models.MaxCashAmount),
+		})
+		return
+	}
 
 	// Authorization check (performed before DB lookup to prevent probing and unauthenticated DB load)
 	resolvedRequester := "internal_service"
@@ -241,15 +247,28 @@ func (u *UserService) CompleteJob(w http.ResponseWriter, r *http.Request) {
 		// Previously only a recomputed price estimate was logged — real
 		// collections that differed from the estimate were silently lost.
 		cashAmount := amount
+		var cashReview *models.CashReview
 		if req.ActualCashAmount > 0 {
 			cashAmount = math.Round(req.ActualCashAmount*100) / 100
+			// Compare with the price both sides saw, not with amount: that is
+			// recomputed from the service's current prices and the GPS trail,
+			// so it can differ although the courier collected the right cash.
+			expected := job.AgreedOrderPrice()
+			if expected <= 0 {
+				expected = amount
+			}
+			expected = math.Round(expected*100) / 100
+			if math.Abs(cashAmount-expected) >= 0.005 {
+				cashReview = &models.CashReview{ExpectedAmount: expected, RecordedAmount: cashAmount, FlaggedAt: time.Now().UTC()}
+				log.Printf("[USER] COD job %s: reported cash %.2f differs from the price %.2f. Completing with cash review flag.", job.ID, cashAmount, expected)
+			}
 		}
 
 		completeReason := "COD job completed"
 		if distanceReview != nil {
 			completeReason = "COD job completed; under-distance review flagged (ADR-0007)"
 		}
-		if err := u.store.CompleteCODJob(ctx, job.ID, cashAmount, distanceReview, models.JobStatusHistoryEntry{
+		if err := u.store.CompleteCODJob(ctx, job.ID, cashAmount, distanceReview, cashReview, models.JobStatusHistoryEntry{
 			Status:    models.JobStatusCompleted,
 			At:        time.Now().UTC(),
 			ActorRole: completionActorRole,

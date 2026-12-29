@@ -149,4 +149,5 @@ Under the COD exception introduced in `FIX-COD-RECON`:
 1. When `payment_method == "cod"`, `CompleteJob` still evaluates the GPS trail and emits the `TRACKED_DISTANCE_MISMATCH` audit and security event, but attaches a dedicated `distance_review` sub-document (`models.DistanceReview{ActualKm, BookedKm, FlaggedAt, Source: "complete_job"}`) directly to the `Job`.
 2. The COD job transitions immediately to `completed` and records the collected `actual_cash_amount` and courier assignment release atomically.
 3. The job does **not** enter the `escrow_reconciliation_required` queue. The owner inspects the discrepancy directly via `OwnerJobResponse.DistanceReview` (exclusive to the owner).
+   Reported cash that differs from the order's price is flagged the same way, in `cash_review` (COD-CASH-GUARD).
 4. Escrow (non-COD) jobs continue to route to `escrow_reconciliation_required` as originally specified.

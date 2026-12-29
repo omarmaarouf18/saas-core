@@ -395,6 +395,9 @@ type Job struct {
 	// DistanceReview is set on a COD delivery/shipping job completed with a
 	// tracked GPS distance under the ADR-0007 threshold (FIX-COD-RECON).
 	DistanceReview *DistanceReview `json:"distance_review,omitempty" bson:"distance_review,omitempty"`
+	// CashReview is set on a COD job completed with a reported cash amount
+	// other than the order's price (COD-CASH-GUARD).
+	CashReview *CashReview `json:"cash_review,omitempty" bson:"cash_review,omitempty"`
 	// --- Job Model v2 (ADR-0028) ---------------------------------------
 	// Recipient, package details, and address text are snapshotted at
 	// booking time only; they are never client-editable afterwards.
@@ -445,6 +448,41 @@ const (
 	DistanceReviewSourceRepair      = "stuck_job_repair"
 )
 
+// CashReview is an owner-facing review flag for a cash-on-delivery job whose
+// reported cash is not the order's price. Like DistanceReview it never blocks
+// the completion: the difference can be agreed at the door, and the owner
+// settles it with the courier (ADR-0017).
+type CashReview struct {
+	ExpectedAmount float64   `json:"expected_amount" bson:"expected_amount"`
+	RecordedAmount float64   `json:"recorded_amount" bson:"recorded_amount"`
+	FlaggedAt      time.Time `json:"flagged_at"      bson:"flagged_at"`
+}
+
+// MaxCashAmount is the largest cash amount a completion may report. It only
+// stops typing mistakes and hostile values: anything else that differs from
+// the price is recorded with a CashReview.
+const MaxCashAmount = 1_000_000
+
+// ValidReportedCash reports whether amount may be sent as actual_cash_amount.
+// Zero means the caller reported no amount.
+func ValidReportedCash(amount float64) bool {
+	return ValidAmount(amount) && amount <= MaxCashAmount
+}
+
+// AgreedOrderPrice is the price the customer and the courier saw: agreed, else
+// suggested, else the trip fare, in the order the apps use (Job.price). Zero
+// when the job has none.
+func (j *Job) AgreedOrderPrice() float64 {
+	switch {
+	case j.AgreedPrice != nil && *j.AgreedPrice > 0:
+		return *j.AgreedPrice
+	case j.SuggestedPrice > 0:
+		return j.SuggestedPrice
+	default:
+		return j.TripPrice
+	}
+}
+
 // OwnerJobResponse provides full tenant job visibility for business owners.
 type OwnerJobResponse struct {
 	ID                        string     `json:"id"`
@@ -478,6 +516,9 @@ type OwnerJobResponse struct {
 	// DistanceReview is the owner-only COD under-distance review flag
 	// (FIX-COD-RECON); omitted when the job was not flagged.
 	DistanceReview *DistanceReview `json:"distance_review,omitempty"`
+	// CashReview is the owner-only flag for reported cash that differs from
+	// the price (COD-CASH-GUARD); omitted when the job was not flagged.
+	CashReview *CashReview `json:"cash_review,omitempty"`
 	// --- Job Model v2 (ADR-0028 §3.4) ----------------------------------
 	// Recipient/package/address/eta/history are pure projections of the
 	// stored job. CourierPhone is NOT filled by this constructor: it
@@ -532,6 +573,7 @@ func NewOwnerJobResponse(j *Job) OwnerJobResponse {
 		CreatedAt:                 j.CreatedAt,
 		UpdatedAt:                 j.UpdatedAt,
 		DistanceReview:            j.DistanceReview,
+		CashReview:                j.CashReview,
 		Recipient:                 j.Recipient,
 		PackageDetails:            j.PackageDetails,
 		SubStatus:                 v2SubStatusForDTO(j),
@@ -983,7 +1025,8 @@ type CompleteJobRequest struct {
 	CashCollected bool   `json:"cash_collected"`
 	// ActualCashAmount is the employee-reported cash actually collected for
 	// COD jobs. When >0 it is cent-rounded and persisted on the job record;
-	// otherwise the agreed/recomputed amount is recorded as before.
+	// zero or absent records the agreed/recomputed amount. Negative values and
+	// values over MaxCashAmount are refused.
 	ActualCashAmount float64 `json:"actual_cash_amount,omitempty"`
 	RequesterID      string  `json:"requester_id"`
 	RequesterToken   string  `json:"requester_token,omitempty"`

@@ -36,6 +36,7 @@ void main() {
     expect(find.text('Today · 2:30 PM'), findsOneWidget);
     expect(find.byKey(const Key('own_cancel_request')), findsNothing);
     expect(find.byKey(const Key('own_distance_review')), findsNothing);
+    expect(find.byKey(const Key('own_cash_review')), findsNothing);
     // No ETA / recipient / history rows (JOB-V2-BE).
     expect(find.textContaining('ETA'), findsNothing);
     // The owner DTO has no customer name: "Customer #<short id>".
@@ -70,6 +71,24 @@ void main() {
     expect(find.text('EGP 40'), findsOneWidget);
     // Completed: the owner can no longer cancel.
     expect(find.byKey(const Key('own_order_cancel')), findsNothing);
+  });
+
+  testWidgets('cash review note when the recorded cash is not the price',
+      (tester) async {
+    usePhone(tester);
+    final deps = depsWith([
+      ownerJob(status: 'completed'),
+    ], json: {
+      'a1b2c3d4e5f6': {
+        'actual_cash_amount': 1,
+        'cash_review': {'expected_amount': 42, 'recorded_amount': 1},
+      },
+    });
+    await pumpOwner(
+        tester, deps, const OwnerOrderDetailPage(jobId: 'a1b2c3d4e5f6'));
+    expect(find.byKey(const Key('own_cash_review')), findsOneWidget);
+    expect(find.text('The courier recorded EGP 1. The order price is EGP 42.'),
+        findsOneWidget);
   });
 
   testWidgets('cancellation request: approve after confirm', (tester) async {

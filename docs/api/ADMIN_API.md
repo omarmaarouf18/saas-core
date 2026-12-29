@@ -168,7 +168,7 @@ Searches jobs across tenants, newest first.
   "limit": 20
 }
 ```
-Optional fields (`sub_status`, `employee_id`, `agreed_price`, `actual_cash_amount`, `locked_escrow_amount`, `customer_name`, `recipient`, `package_details`, `distance_review`) are omitted when empty.
+Optional fields (`sub_status`, `employee_id`, `agreed_price`, `actual_cash_amount`, `locked_escrow_amount`, `customer_name`, `recipient`, `package_details`, `distance_review`, `cash_review`) are omitted when empty. `cash_review` (`expected_amount`, `recorded_amount`, `flagged_at`) marks a cash order whose reported cash is not its price; the job detail returns it in `reconciliation_flags`.
 
 The `recipient.phone` in the list is masked: the first three characters (the country code, e.g. `+20`) and the last three digits stay readable, everything in between is replaced by `•`. The unmasked phone is only returned by `GET /admin/jobs/{id}`. The `phone` query parameter still matches the stored phone exactly (the lookup happens server-side).
 

@@ -1561,11 +1561,15 @@ func (s *MongoDB) ReleaseEscrow(ctx context.Context, tenantID, jobID string, amo
 // with zero wallet mutation, persisting the actually-collected cash amount in
 // the same atomic status flip so the collection record can never diverge from
 // the completion event. A non-nil review (ADR-0007 under-distance flag,
-// FIX-COD-RECON) is written in the same update.
-func (s *MongoDB) CompleteCODJob(ctx context.Context, jobID string, cashAmount float64, review *models.DistanceReview, hist ...models.JobStatusHistoryEntry) error {
+// FIX-COD-RECON) and a non-nil cashReview (reported cash that differs from the
+// price, COD-CASH-GUARD) are written in the same update.
+func (s *MongoDB) CompleteCODJob(ctx context.Context, jobID string, cashAmount float64, review *models.DistanceReview, cashReview *models.CashReview, hist ...models.JobStatusHistoryEntry) error {
 	set := bson.M{"status": models.JobStatusCompleted, "sub_status": "", "actual_cash_amount": cashAmount, "updated_at": time.Now().UTC()}
 	if review != nil {
 		set["distance_review"] = review
+	}
+	if cashReview != nil {
+		set["cash_review"] = cashReview
 	}
 	resJob, err := s.jobs.UpdateOne(ctx,
 		bson.M{
