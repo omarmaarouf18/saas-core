@@ -52,7 +52,7 @@ defaults from `infrastructure/.env.example`.
   HS256 is accepted only while `JWT_ACCEPT_HS256=true`, or when no keys are set (CHAT-WEFT, `docs/DEPLOYMENT.md`).
 - Real-time hubs fan out across replicas over Redis Pub/Sub and fall back to local-only delivery (ADR-0005).
 - Rate limiters are Redis-backed and fail closed when Redis is unreachable (`shared/infra/ratelimit`).
-- Edge Caddy blocks `/api/v1/admin/*` and `/admin/*` from external access (`infrastructure/deploy/Caddyfile`). The ops console domain (`kyc.logiclinkeg.tech`) is protected by Caddy `basic_auth`.
+- Edge Caddy blocks `/api/v1/admin/*` and `/admin/*` from external access (`infrastructure/deploy/Caddyfile`). The ops console domain (`kyc.logiclinkeg.tech`) has its own sign-in with an app code and token (not released yet); Caddy `basic_auth` stays until everyone has signed in with a code.
 - Internal calls use mTLS plus `X-Internal-Token`. On the four routes the weft chat calls, a verified `chat-service` certificate replaces the token. The gateway listener verifies client certificates chaining to the internal CA (`servertls.Config`) when present, and strips `X-Internal-Token` from external client requests.
 - Reviewer console requests on `saas-net` pass `X-Console-Client-IP`, trusted by the gateway only after `X-Internal-Token` check for auth-service rate limiting (`reviewerClientIP`).
 - Version config store is MongoDB-backed (`gateway_db.platform_versions`) and fails closed on connection error in production (`openGatewayStores`, ADMIN-API-FIX). `/api/v1/admin/version-config` uses its own `X-Admin-Token` (`ADMIN_API_TOKEN`), not the internal token (SEC-02).
@@ -78,6 +78,7 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | KYC/KYB/KYE upload and review, reviewer console | Done | ADR-0021, ADR-0013, FE-OWNER-2b |
 | Ops console v2 + admin API (overview, jobs, services moderation, subscriptions queue, audit, app versions, admin notifications) | Done | ADR-0023, ADMIN-API, ADMIN-API-FIX, [docs/api/ADMIN_API.md](docs/api/ADMIN_API.md) |
 | Console staff levels, team page, ticket transfer, approval requests | Done; the pinned chat image has it too | ADR-0033, CONSOLE-LEVELS-1, CONSOLE-TEAM-1, CONSOLE-TRANSFER-1, CONSOLE-APPROVALS-1 |
+| Console sign-in with authenticator app and token | Done (merged, not released) | ADR-0033 §8, CONSOLE-TOTP (#125); console in `kyc-reviewer-console` PR 11, release auth-service first |
 | Admin announcements in the app | Done | In-app announcement tile, `AnnouncementDetailSheet`, deep links (FE-NOTIF-RENDER) |
 | Services directory, owner config, geofence radius | Done | ADR-0014 |
 | Service photos: encrypted volume on host + daily backup, multipart upload (cap 5 MB), JPEG/PNG magic bytes check ≤ 5 MB | Done | PROD-PHOTO-STORAGE, PUSH-BE, FE-BE-GAPS |
