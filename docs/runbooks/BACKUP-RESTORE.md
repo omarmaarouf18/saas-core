@@ -564,6 +564,9 @@ commands in a root shell (`sudo -i`).
    mongorestore restores them (its log says `restoring users from archive`).
    If you changed the Mongo root password after that backup, check in step 6
    that the services can still log in.
+   If the services have their own Mongo users (`mongo-users.sh status`), run
+   `mongo-users.sh create` now: it gives the users the passwords that `.env`
+   has, whatever the archive held ([MONGO-USERS.md](MONGO-USERS.md)).
 
 5. **Volumes** (only if they are lost or damaged). Extraction adds and
    overwrites files and keeps files that are not in the archive. It keeps the
