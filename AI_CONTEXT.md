@@ -70,7 +70,7 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 
 | Area | Status | Detail |
 | :--- | :--- | :--- |
-| Sign in with Google and Apple (customers) | Done in code, off until configured, no real sign-in tried (#12) | SOCIAL-SIGN-IN, [frontend/docs/SOCIAL_SIGN_IN.md](frontend/docs/SOCIAL_SIGN_IN.md) |
+| Sign in with Google and Apple | Google: in production on Android in the customer app, tried by the owner. Apple and iPhone: done in code, off (#12) | SOCIAL-SIGN-IN, [docs/runbooks/SOCIAL-SIGN-IN.md](docs/runbooks/SOCIAL-SIGN-IN.md) |
 | Auth: signup, login, OTP via Resend, 2FA, email change | Done | `services/auth-service`, changelog new-features |
 | Account deletion: closed at once, erased after 30 days, sign-in brings it back | Partial (public deletion page missing, #61) | ACCOUNT-DELETE |
 | Sign-in restored on a new Android phone | Partial (server only, off until `RESTORE_KEY_*` is set, #63) | RESTORE-SIGN-IN |
@@ -78,7 +78,7 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Account suspension and reviewer account directory | Done | ADR-0022 |
 | KYC/KYB/KYE upload and review, reviewer console | Done | ADR-0021, ADR-0013, FE-OWNER-2b |
 | Ops console v2 + admin API (overview, jobs, services moderation, subscriptions queue, audit, app versions, admin notifications) | Done | ADR-0023, ADMIN-API, ADMIN-API-FIX, [docs/api/ADMIN_API.md](docs/api/ADMIN_API.md) |
-| Console staff levels, team page, ticket transfer, approval requests | Done in code; set the owner's level before the release, and chat needs the new weft image | ADR-0033, CONSOLE-LEVELS-1, CONSOLE-TEAM-1, CONSOLE-TRANSFER-1, CONSOLE-APPROVALS-1, release order in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| Console staff levels, team page, ticket transfer, approval requests | Done; the pinned chat image has it too | ADR-0033, CONSOLE-LEVELS-1, CONSOLE-TEAM-1, CONSOLE-TRANSFER-1, CONSOLE-APPROVALS-1 |
 | Admin announcements in the app | Done | In-app announcement tile, `AnnouncementDetailSheet`, deep links (FE-NOTIF-RENDER) |
 | Services directory, owner config, geofence radius | Done | ADR-0014 |
 | Service photos: encrypted volume on host + daily backup, multipart upload (cap 5 MB), JPEG/PNG magic bytes check ≤ 5 MB | Done | PROD-PHOTO-STORAGE, PUSH-BE, FE-BE-GAPS |
@@ -103,8 +103,8 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Client app version gate: persistent Mongo-backed store, fail-closed, admin API | Done | ADR-0018, ADMIN-API, ADMIN-API-FIX |
 | Release tooling: `make release` (GitHub and GitLab), deploy verification | Done | WF-RELEASE, CONTINUITY, [docs/RELEASE.md](docs/RELEASE.md) |
 | Off-host backups: encrypted daily off-host backup, systemd timer, verify, restore runbook | Done | OPS-BACKUP, OPS-BACKUP2, [docs/runbooks/BACKUP-RESTORE.md](docs/runbooks/BACKUP-RESTORE.md) |
-| Release and deploy without GitHub | Partial (`.gitlab-ci.yml` never run on GitLab) | CONTINUITY, [docs/runbooks/GITHUB-DOWN.md](docs/runbooks/GITHUB-DOWN.md) |
-| Monitoring: host health check, systemd timer, critical and warning alerts (disk, containers, OTP email, 5xx, certificates) | Partial (accounts, Telegram and the install on the VM are owner steps, #45) | OBS-MIN, ALERT-LEVELS, [docs/runbooks/MONITORING.md](docs/runbooks/MONITORING.md) |
+| Release and deploy without GitHub | Done, one real takeover through GitLab on 2026-12-26 | CONTINUITY, [docs/runbooks/GITHUB-DOWN.md](docs/runbooks/GITHUB-DOWN.md) |
+| Monitoring: host health check, systemd timer, critical and warning alerts (disk, containers, OTP email, 5xx, certificates) | Done | OBS-MIN, ALERT-LEVELS, [docs/runbooks/MONITORING.md](docs/runbooks/MONITORING.md) |
 | Localization EN and Egyptian Arabic, RTL | Done | `frontend/lib/l10n/`, changelog localization-infrastructure |
 | Frontend UX behaviour audit 2026-09 (62 findings) | Done | [docs/history/frontend/UI_UX_AUDIT_2026-09.md](docs/history/frontend/UI_UX_AUDIT_2026-09.md) |
 | Frontend visual audit 2026-09 | Done (step V3 reverted) | [docs/history/frontend/UI_VISUAL_AUDIT_2026-09.md](docs/history/frontend/UI_VISUAL_AUDIT_2026-09.md) |
@@ -113,7 +113,7 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Workflow tooling WF-02 (push gate lock/delete-skip, commit/worktree helpers) | Done | changelog infrastructure, `docs/WORKFLOW.md` |
 | Waddify rebrand (name, theme, icons) | Done in code (app 2.2.0+1) | ADR-0029; REBRAND-DOCS, REBRAND-NAME, REBRAND-ICON, REBRAND-THEME (Nile/Ink/Sand palette, rating stars kept gold, Readex Pro, `QdBrandMark`). Open: on-device check, release, owner items #59 (tracker #54) |
 | Three client apps from one codebase: Waddify (customer), Waddify Console (owner), Waddify Employees (staff) | Done in code (3.0.0+1, Android) | ADR-0030, SPLIT-APPS: Android flavors `customer` / `console` / `employees` (`app.waddify`, `app.waddify.console`, `app.waddify.employees`), `APP_CLIENT` define, `X-App-Client` header, role gating with a wrong-app page, signup per app (none in Employees). Firebase apps registered. iOS flavors/schemes and bundle IDs added (STORE-PIPELINE). Open: device check, iOS push, per-client version gate |
-| Store testing pipeline: Google Play internal/closed + TestFlight internal/external for the three apps | Done in code, never run (no build verified) | STORE-PIPELINE: Fastlane in `frontend/.github/workflows/store-*.yml` (mobile repo); push to `main` → Play internal + TestFlight internal, manual promote to closed; iOS signing via fastlane match (`waddify-ios-certificates`). Apple side set up; Play side pending (apps, upload key, service account, first manual AAB). Runbook [frontend/docs/STORE_TESTING.md](frontend/docs/STORE_TESTING.md) |
+| Store testing pipeline: Google Play internal/closed + TestFlight internal/external for the three apps | Partial: builds have reached Play internal testing and TestFlight, but runs still fail at times; promotion never run | STORE-PIPELINE: Fastlane in `frontend/.github/workflows/store-*.yml` (mobile repo); push to `main` → Play internal + TestFlight internal, manual promote to closed; iOS signing via fastlane match (`waddify-ios-certificates`). Runbook [frontend/docs/STORE_TESTING.md](frontend/docs/STORE_TESTING.md) |
 | Independent ("solo") driver accounts | Proposed | ADR-0019 |
 | Female-only ride preference | Proposed | ADR-0020 |
 
@@ -137,7 +137,7 @@ Frontend screen-level status: [docs/frontend/STATUS.md](docs/frontend/STATUS.md)
 
 ## Known open items
 
-Re-checked against `logic-exploitation` on 2026-12-26, except items marked unverified. A number such as #17 is
+Re-checked against `logic-exploitation` on 2026-12-26 (chat image, sign-in, stores and monitoring on 2026-12-29), except items marked unverified. A number such as #17 is
 a GitHub issue. Evidence is in the named worklogs.
 
 Backend:
@@ -146,8 +146,6 @@ Backend:
 - Pricing uses the booking coordinates the app sends. The app ties the address to the pin (ADDR-PIN-LINK), but app versions
   before that, or a modified app, can still send a pair that disagrees. Speed plausibility caps at `MaxReasonableSpeedKmh = 150` (#28).
 - The photo of a hidden or suspended service is still served to any signed-in user (OFF-MARKET-SERVICES).
-- Production chat still runs the weft image from before staff levels, ticket transfer, chat erasure and the reviewer lockout
-  fix. They are merged in weft and reach production when the new image is pinned in `docker-compose.prod.yml`.
 - Changing `DOCUMENT_ENCRYPTION_KEY` does not re-encrypt the weft chat's attachments (`docs/runbooks/BACKUP-RESTORE.md`).
 - chat-service reads `MONGO_INITDB_DATABASE`, not `CHAT_MONGO_DATABASE`, so the e2e cleanup never removes chat data (ACCOUNT-DELETE).
 - The local gate only warns about called Go standard-library vulnerabilities; CI blocks on them (GO-1-26-11).
@@ -159,7 +157,7 @@ Frontend:
 - The customer app asks for precise location, because its "my location" sets the pin that the price comes from. Google Play
   needs a declaration for that before the first upload or 2027-01-27 (#62).
 - Installed apps older than SEC-WEFT-BACKPORT cannot change the email address: they do not send the password.
-- Side-loaded APKs of two releases are signed with different debug keys, so one cannot be installed over the other (CONTINUITY).
+- A phone with an old side-loaded APK, signed with a debug key, must uninstall it once: new APKs use the upload key ([frontend/docs/STORE_TESTING.md](frontend/docs/STORE_TESTING.md)).
 - Sentence-case migration of Title-Case EN strings: a proposal awaiting go (large golden churn, #18).
 - Courier findings still open after the 2026-12 re-check (COURIER-RETRIAGE): rating the customer and chat from job history,
   the courier's own rating and net earnings (needs an owner decision), and withdrawing a cancellation request (needs a server route).
