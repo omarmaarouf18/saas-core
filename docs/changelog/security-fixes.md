@@ -2,6 +2,13 @@
 
 This file tracks historical entries for the primary category: **Security Fixes Changelog**.
 
+## Console Sign-In Needs an Authenticator App and the Token (CONSOLE-TOTP, ADR-0033, #125)
+
+- **Implementation Detail**: Console sign-in now takes a 6-digit TOTP code from any standard authenticator app first (no username prompt) and then the token of the same person, exchanging them for a session of at most 12 hours stored as a digest. Token and app secret are made together and shown once, with the secret encrypted under `OTP_AES_KEY`; admins register their app and renewals on the server only (`onboard-reviewer`, with 8 single-use backup codes). Tokens from before this change keep working alone until renewed or expired (90 days), and Caddy `basic_auth` stays until everyone has signed in with a code. The console side is in `kyc-reviewer-console` (PR 11, serving nothing beyond the sign-in page before sign-in) and is not released yet; `auth-service` has to be released first.
+- **Commit SHA**: ``07e88d01f1a57970c4cb8adc413f04103bd2a386``
+- **Verification**: per worklog (`make check`, `hostcheck-local.sh` section 19, `TestConsoleGate_*` with `-race`, `TestSecurity_ReviewerRateLimitBypass`, the seven console parts of `TestContract_AuthService`, and the auth-service, console and weft chat images together on a local network). Not checked: a real authenticator app on a phone, the whole e2e suite against a full stack with both new images, and production.
+- **Worklog**: [docs/worklog/CONSOLE-TOTP.md](../worklog/CONSOLE-TOTP.md)
+
 ## Employees No Longer Write to the Activity Log (REMOVE-EMPLOYEE-ACTION, BE-09, #15)
 
 - **Implementation Detail**: `POST /auth/employee/action` let an employee append any text to the owner's activity log, even one that looked like a system entry. The endpoint is gone and answers 404. Entries already written are kept.
