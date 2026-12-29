@@ -358,9 +358,9 @@ When `.github/workflows/deploy.yml` detects a health check failure across any of
 
 #### Emergency Manual Rollback Procedure
 If automated deployment is interrupted, or if an issue requires manual operator intervention:
-1. Revert the last commit in any clone of `saas-core-deploy`; the push redeploys the previous version through the normal pipeline:
+1. Revert the last release commit in any clone of `saas-core-deploy` (the last commit there is not always a release, so find it by its message); the push redeploys the previous version through the normal pipeline:
    ```bash
-   git revert --no-edit HEAD
+   git revert --no-edit "$(git log -1 --format=%h --grep='^deploy: sync full structure')"
    git push origin main
    ```
 2. Or restore the previous image tags by hand on the production VM:

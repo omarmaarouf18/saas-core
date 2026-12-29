@@ -687,7 +687,7 @@ In accordance with product owner guidelines, uncovered items discovered during t
 
 ## 6. Living Reference Links
 
-- **Release Gate Specification**: [../RELEASE-GATE.md](../RELEASE-GATE.md)
+- **Release gates**: [../RELEASE.md §7](../RELEASE.md#7-what-must-pass-before-a-release)
 - **Staging Runbook & Topology**: [../STAGING.md](../STAGING.md)
 - **Application Architecture Map**: [../APPLICATION_MAP.md](../APPLICATION_MAP.md)
 - **Backend Capabilities & Messaging Backlog**: [MESSAGING_BACKLOG.md](../history/frontend/MESSAGING_BACKLOG.md)
