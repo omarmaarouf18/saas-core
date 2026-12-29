@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -394,4 +395,71 @@ func TestAdminPayout_List(t *testing.T) {
 			t.Fatalf("expected rejection reason 'rejected for test', got %s", resp.Payouts[0].RejectionReason)
 		}
 	})
+}
+
+func TestAdminPayout_Pagination(t *testing.T) {
+	svc, mongoStore, validToken, _ := setupAdminPayoutTestEnvironment(t)
+	if svc == nil {
+		return
+	}
+	ctx := context.Background()
+
+	tenantID := "tenant-pagination-1"
+	if err := mongoStore.Deposit(ctx, tenantID, 500.0); err != nil {
+		t.Fatalf("seed Deposit: %v", err)
+	}
+	if _, err := mongoStore.CreatePayoutRequest(ctx, tenantID, models.CreatePayoutRequestInput{
+		TenantID:     tenantID,
+		Amount:       100.0,
+		PayoutMethod: "bank_transfer",
+	}); err != nil {
+		t.Fatalf("seed CreatePayoutRequest: %v", err)
+	}
+
+	maxPage := int(int64(math.MaxInt64 / 100))
+	cases := []struct {
+		name      string
+		query     string
+		wantPage  int
+		wantLimit int
+		wantCount int
+	}{
+		{"No Params", "", 1, 20, 1},
+		{"Limit Above Max Falls Back To Default", "?limit=101", 1, 20, 1},
+		{"Limit At Max", "?limit=100", 1, 100, 1},
+		{"Page Zero Defaults To One", "?page=0", 1, 20, 1},
+		{"Non-Numeric Page Defaults To One", "?page=abc", 1, 20, 1},
+		{"Max Int64 Page Returns Empty List", "?page=9223372036854775807&limit=100", maxPage, 100, 0},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/admin/payouts"+tc.query, nil)
+			req.Header.Set("X-Internal-Token", "test-internal-token")
+			req.Header.Set("X-Reviewer-Token", validToken)
+			rec := httptest.NewRecorder()
+			svc.AdminListPayouts(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+			}
+
+			var resp models.AdminPayoutListResponse
+			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+			if resp.Page != tc.wantPage || resp.Limit != tc.wantLimit {
+				t.Fatalf("expected page=%d limit=%d, got page=%d limit=%d", tc.wantPage, tc.wantLimit, resp.Page, resp.Limit)
+			}
+			if resp.Payouts == nil {
+				t.Fatalf("expected non-nil payouts slice")
+			}
+			if len(resp.Payouts) != tc.wantCount {
+				t.Fatalf("expected %d payouts, got %d", tc.wantCount, len(resp.Payouts))
+			}
+			if resp.Total != 1 {
+				t.Fatalf("expected total 1, got %d", resp.Total)
+			}
+		})
+	}
 }
