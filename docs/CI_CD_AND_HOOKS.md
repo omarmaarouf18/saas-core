@@ -232,11 +232,12 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 3. **Execution Steps**:
    - Links `/home/deploybot/.env` into the checkout and makes sure the mTLS certificates exist.
    - `docker compose config --quiet`: Validates compose file syntax (fails job immediately if malformed).
+   - `caddy validate`: a broken `Caddyfile` stops the deploy before any running container is touched.
    - Pre-flight: runs every service's new image with `--check-env`; a failure stops the deploy before any running container is touched (ADR-0015).
    - `docker compose pull`: Downloads updated production container images from GHCR.
    - `docker compose up -d --remove-orphans`: Applies container updates in detached mode.
-   - Health Check: probes each of the 5 services from inside its own container, up to 12 attempts, 5 seconds apart.
-   - Rollback: if a health check fails, restores the previous `docker-compose.yml` and checks health again (see [DEPLOYMENT.md §7.4](DEPLOYMENT.md#74-rollback-procedures-automated--manual)).
+   - Health Check: probes each of the 5 services from inside its own container, and Caddy through its admin API, up to 12 attempts, 5 seconds apart.
+   - Rollback: if the containers do not start or a health check fails, restores the last good `docker-compose.yml` and `Caddyfile` and checks health again (see [DEPLOYMENT.md §7.4](DEPLOYMENT.md#74-rollback-procedures-automated--manual)).
    - Failure Diagnostics: On failure, prints the last 50 lines of logs (`docker compose logs --tail=50`) directly into GitHub Actions run output.
 
 ### Security Model & Privilege Boundary

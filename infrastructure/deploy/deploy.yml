@@ -140,6 +140,25 @@ jobs:
           }
           echo "docker-compose.yml configuration is valid."
 
+      # `up -d` succeeds with a broken Caddyfile and Caddy then restarts for
+      # ever, with the whole site down. Compose gives it the image and the
+      # variables it will really start with; nothing is published or replaced.
+      - name: Validate Caddyfile
+        run: |
+          if ! docker compose config --services | grep -x caddy >/dev/null; then
+            echo "No caddy service in docker-compose.yml: nothing to validate."
+            exit 0
+          fi
+          docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile || {
+            echo "::error::DEPLOYMENT ABORTED: the Caddyfile is not valid. Running containers were not touched."
+            # Caddy mounts this path again when the VM restarts, so the broken
+            # file must not stay here.
+            cp --remove-destination /home/deploybot/.last-good/Caddyfile . 2>/dev/null ||
+              git checkout HEAD~1 -- Caddyfile ||
+              echo "::error::No earlier Caddyfile to put back: fix it before the VM or Caddy restarts."
+            exit 1
+          }
+
       # -----------------------------------------------------------------------
       # PRE-FLIGHT: Validate env vars BEFORE touching running containers
       # (ADR-0015: fail-before-touching gate)
@@ -233,6 +252,7 @@ jobs:
           fi
 
       - name: Deploy Container Services
+        id: deploy
         run: |
           echo "Deploying updated services..."
           # Compose recreates only services whose config or image changed, so
@@ -313,7 +333,7 @@ jobs:
         id: health-check
         run: |
           echo "================================================================="
-          echo "POST-DEPLOY: Verifying health for all 5 services"
+          echo "POST-DEPLOY: Verifying health for all 5 services and Caddy"
           echo "================================================================="
 
           SERVICES="api-gateway:8080 auth-service:3002 chat-service:3001 notification-service:3004 user-service:3003"
@@ -358,6 +378,25 @@ jobs:
             fi
           done
 
+          # The public entry point: its admin API answers only once the
+          # Caddyfile is loaded.
+          if docker compose config --services | grep -x caddy >/dev/null; then
+            SUCCESS=0
+            for i in $(seq 1 $MAX_RETRIES); do
+              if docker exec saas-caddy wget -q -O /dev/null http://localhost:2019/config/ 2>/dev/null; then
+                echo "caddy health check passed"
+                SUCCESS=1
+                break
+              fi
+              echo "caddy attempt $i/$MAX_RETRIES did not answer, waiting ${RETRY_DELAY}s..."
+              sleep $RETRY_DELAY
+            done
+            if [ $SUCCESS -ne 1 ]; then
+              FAILED_SERVICES="$FAILED_SERVICES caddy"
+              echo "::error::caddy health check FAILED after $MAX_RETRIES attempts"
+            fi
+          fi
+
           if [ -n "$FAILED_SERVICES" ]; then
             echo "FAILED_SERVICES=$FAILED_SERVICES" >> "$GITHUB_OUTPUT"
             echo "::error::Health check failures detected:$FAILED_SERVICES"
@@ -365,14 +404,26 @@ jobs:
           fi
 
           echo "================================================================="
-          echo "All 5 services passed health checks."
+          echo "All 5 services and Caddy passed health checks."
           echo "================================================================="
 
+      # The rollback below restores these files. The previous commit is not
+      # enough: after two bad releases in a row it is the first bad one.
+      - name: Record the Last Good Version
+        run: |
+          GOOD=/home/deploybot/.last-good
+          rm -rf "$GOOD.new"
+          mkdir -p "$GOOD.new"
+          cp docker-compose.yml Caddyfile "$GOOD.new/"
+          rm -rf "$GOOD"
+          mv "$GOOD.new" "$GOOD"
+
       # -----------------------------------------------------------------------
-      # ROLLBACK: Restore previous docker-compose.yml on health failure
+      # ROLLBACK: Restore the last good docker-compose.yml and Caddyfile when the
+      # containers did not start or are not healthy
       # -----------------------------------------------------------------------
-      - name: Rollback on Health Failure
-        if: failure() && steps.health-check.outcome == 'failure'
+      - name: Rollback on Failure
+        if: failure() && (steps.deploy.outcome == 'failure' || steps.health-check.outcome == 'failure')
         run: |
           set -euo pipefail
 
@@ -382,13 +433,25 @@ jobs:
 
           FAILED="${{ steps.health-check.outputs.FAILED_SERVICES }}"
 
-          if ! git show HEAD~1:docker-compose.yml > /dev/null 2>&1; then
-            echo "::error::Cannot rollback — no previous commit in git history. Manual intervention required immediately."
+          # Each file is replaced, not written in place: the running Caddy has
+          # this very file mounted, and would show the restored content without
+          # having loaded it.
+          GOOD=/home/deploybot/.last-good
+          if [ -f "$GOOD/docker-compose.yml" ] && [ -f "$GOOD/Caddyfile" ]; then
+            RESTORED="the last version that passed the health checks"
+            cp --remove-destination "$GOOD/docker-compose.yml" "$GOOD/Caddyfile" .
+          elif git show HEAD~1:docker-compose.yml > /dev/null 2>&1; then
+            # Only until the first good deploy with this step has recorded one.
+            RESTORED="the previous commit (no good version recorded yet)"
+            git checkout HEAD~1 -- docker-compose.yml
+            if git show HEAD~1:Caddyfile > /dev/null 2>&1; then
+              git checkout HEAD~1 -- Caddyfile
+            fi
+          else
+            echo "::error::Cannot rollback: no good version recorded and no previous commit in git history. Manual intervention required immediately."
             exit 1
           fi
-
-          echo "Restoring docker-compose.yml from previous commit..."
-          git checkout HEAD~1 -- docker-compose.yml
+          echo "Restored docker-compose.yml and Caddyfile from $RESTORED."
 
           # The restored file changes image tags, so compose recreates the
           # affected services without --force-recreate. A compose file from
@@ -441,6 +504,16 @@ jobs:
             exit 1
           fi
 
+          # Same as in the deploy step: compose cannot see a changed Caddyfile.
+          if docker compose config --services | grep -x caddy >/dev/null; then
+            LIVE_SUM=$(docker exec saas-caddy sha256sum /etc/caddy/Caddyfile | cut -d' ' -f1) || LIVE_SUM=""
+            REPO_SUM=$(sha256sum Caddyfile | cut -d' ' -f1)
+            if [ "$LIVE_SUM" != "$REPO_SUM" ]; then
+              echo "Caddyfile restored: recreating caddy only."
+              docker compose up -d --force-recreate --no-deps caddy
+            fi
+          fi
+
           verify_service_health() {
             echo "================================================================="
             echo "POST-ROLLBACK: Verifying health for restored services"
@@ -487,6 +560,25 @@ jobs:
               fi
             done
 
+            # The public entry point: its admin API answers only once the
+            # Caddyfile is loaded.
+            if docker compose config --services | grep -x caddy >/dev/null; then
+              SUCCESS=0
+              for i in $(seq 1 $MAX_RETRIES); do
+                if docker exec saas-caddy wget -q -O /dev/null http://localhost:2019/config/ 2>/dev/null; then
+                  echo "caddy health check passed"
+                  SUCCESS=1
+                  break
+                fi
+                echo "caddy attempt $i/$MAX_RETRIES did not answer, waiting ${RETRY_DELAY}s..."
+                sleep $RETRY_DELAY
+              done
+              if [ $SUCCESS -ne 1 ]; then
+                FAILED_SERVICES="$FAILED_SERVICES caddy"
+                echo "::error::caddy health check FAILED after $MAX_RETRIES attempts"
+              fi
+            fi
+
             if [ -n "$FAILED_SERVICES" ]; then
               return 1
             fi
@@ -500,9 +592,9 @@ jobs:
           fi
 
           echo "================================================================="
-          echo "ROLLED BACK: Services${FAILED:- (unknown)} failed health check."
-          echo "Restored previous docker-compose.yml from git history and successfully verified all services healthy."
-          echo "Previous image tags:"
+          echo "ROLLED BACK. Failed:${FAILED:- the containers did not start}"
+          echo "Restored $RESTORED and verified all services healthy."
+          echo "Image tags before this deploy:"
           cat /tmp/previous-images.txt 2>/dev/null || echo "(not available)"
           echo "================================================================="
 
