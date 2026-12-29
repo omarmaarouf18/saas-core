@@ -157,7 +157,7 @@ The full index, with what is current and what is historical, is [docs/README.md]
 ### Frontend (Flutter Client)
 *   **[frontend/README.md](frontend/README.md)** — Practical developer-facing setup, run instructions, and target platform build scripts.
 *   **[frontend/CONNECTING_TO_BACKEND.md](frontend/CONNECTING_TO_BACKEND.md)** — Per-platform network setup guide for connecting emulators and physical devices to the local backend.
-*   **[docs/frontend/STATUS.md](docs/frontend/STATUS.md)** — Current frontend phase completion progress and verified client capabilities.
+*   **[docs/frontend/STATUS.md](docs/frontend/STATUS.md)** — Current state of the client: files, pages, open gaps.
 *   **[docs/design/WADDIFY_BRAND.md](docs/design/WADDIFY_BRAND.md)** — The Waddify brand: assets, tokens, copy.
 *   **[docs/design/DESIGN_SYSTEM.md](docs/design/DESIGN_SYSTEM.md)** — The current design system: tokens, components, theme.
 *   **[docs/frontend/ARCHITECTURE.md](docs/frontend/ARCHITECTURE.md)** — Technical design specifications of the client, state managers, directory layouts, and socket subscribers.

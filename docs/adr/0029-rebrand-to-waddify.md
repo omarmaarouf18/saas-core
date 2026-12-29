@@ -3,7 +3,7 @@
 - **Status**: Accepted (owner decision, 2026-11-23). Implementation not started.
 - **Date**: 2026-11-23
 - **Priority**: P0. The rebrand goes before every other open task (GitHub issues labelled `priority:P0` + `rebrand`).
-- **Related**: ADR-0017 (subscription-only revenue model), ADR-0018 (client version gate; its update message names the brand); [docs/frontend/BRAND_IDENTITY.md](../frontend/BRAND_IDENTITY.md) (superseded by this ADR once the rebrand lands); [docs/design/DESIGN_SYSTEM.md](../design/DESIGN_SYSTEM.md); brand spec [docs/design/WADDIFY_BRAND.md](../design/WADDIFY_BRAND.md); assets in [docs/design/waddify/](../design/waddify/).
+- **Related**: ADR-0017 (subscription-only revenue model), ADR-0018 (client version gate; its update message names the brand); `docs/frontend/BRAND_IDENTITY.md` (removed in DOCS-CLEAN-1, last in git at `4e35e0b3`) (superseded by this ADR once the rebrand lands); [docs/design/DESIGN_SYSTEM.md](../design/DESIGN_SYSTEM.md); brand spec [docs/design/WADDIFY_BRAND.md](../design/WADDIFY_BRAND.md); assets in [docs/design/waddify/](../design/waddify/).
 
 ---
 

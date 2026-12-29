@@ -106,7 +106,7 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Release and deploy without GitHub | Partial (`.gitlab-ci.yml` never run on GitLab) | CONTINUITY, [docs/runbooks/GITHUB-DOWN.md](docs/runbooks/GITHUB-DOWN.md) |
 | Monitoring: host health check, systemd timer, critical and warning alerts (disk, containers, OTP email, 5xx, certificates) | Partial (accounts, Telegram and the install on the VM are owner steps, #45) | OBS-MIN, ALERT-LEVELS, [docs/runbooks/MONITORING.md](docs/runbooks/MONITORING.md) |
 | Localization EN and Egyptian Arabic, RTL | Done | `frontend/lib/l10n/`, changelog localization-infrastructure |
-| Frontend UX behaviour audit 2026-09 (62 findings) | Done | [docs/frontend/UI_UX_AUDIT_2026-09.md](docs/frontend/UI_UX_AUDIT_2026-09.md) |
+| Frontend UX behaviour audit 2026-09 (62 findings) | Done | [docs/history/frontend/UI_UX_AUDIT_2026-09.md](docs/history/frontend/UI_UX_AUDIT_2026-09.md) |
 | Frontend visual audit 2026-09 | Done (step V3 reverted) | [docs/history/frontend/UI_VISUAL_AUDIT_2026-09.md](docs/history/frontend/UI_VISUAL_AUDIT_2026-09.md) |
 | Security hygiene A1–A6, frontend B1–B3 | Done | changelog security-fixes and bug-fixes |
 | Server-side hardening P0 (SEC-01a/02/03/07, SEC-07b, OBS-01, BE-20) | Done | changelog security-fixes and bug-fixes |
@@ -200,7 +200,6 @@ These rules are not in `CLAUDE.md`. Rules that `CLAUDE.md` already states are no
 ## Pointers
 
 - Docs index: [docs/README.md](docs/README.md)
-- History of this file to 2026-09: [docs/history/ai-context-archive-2026-09.md](docs/history/ai-context-archive-2026-09.md)
-- Full pre-slim copy of this file (all sections, verbatim): [docs/history/AI_CONTEXT-full-2026-09.md](docs/history/AI_CONTEXT-full-2026-09.md)
+- History of this file to 2026-09, word for word: [docs/history/AI_CONTEXT-full-2026-09.md](docs/history/AI_CONTEXT-full-2026-09.md)
 - Change history by category: [docs/changelog/](docs/changelog/)
 - Frontend: [docs/frontend/STATUS.md](docs/frontend/STATUS.md), [frontend/README.md](frontend/README.md)

@@ -3,7 +3,7 @@
 > Source: these rules were extracted from the actual diffs that fixed audit
 > groups A (Auth), C (Customer), E (Employee/Owner), and S
 > (Shared/Settings/Wallet) of
-> [UI_UX_AUDIT_2026-09.md](UI_UX_AUDIT_2026-09.md), not written upfront.
+> [UI_UX_AUDIT_2026-09.md](../history/frontend/UI_UX_AUDIT_2026-09.md), not written upfront.
 > Each rule cites the reference implementation that proves it. This doc
 > grows incrementally — one section per fixed audit group — so a future
 > reader can trust every rule below is already the codebase norm, not an

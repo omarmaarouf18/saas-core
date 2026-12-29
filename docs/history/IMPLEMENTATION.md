@@ -36,7 +36,7 @@ We will proceed in the following order:
         ```
 
 2.  **Base Networking Client**:
-    *   Implement [ApiClient](../../DESIGN.md#1-core-architecture) in `lib/core/api_client.dart` with header interceptors injecting query parameter tokens/headers for the microservices.
+    *   Implement [ApiClient](../../DESIGN.md) in `lib/core/api_client.dart` with header interceptors injecting query parameter tokens/headers for the microservices.
 
 3.  **Auth State Store**:
     *   Create `AuthProvider` in `lib/providers/auth_provider.dart` to manage the currently authenticated user's profile, role, and active session.
