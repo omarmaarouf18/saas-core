@@ -16,6 +16,7 @@
 #       seconds apart so that a deploy in progress does not alert
 #     - / is at least DISK_CRIT_PCT full (MongoDB stops when it fills up)
 #     - OTP emails fail and none got through (nobody can sign in)
+#     - the user check (10) fails, seen twice RECHECK_DELAY seconds apart
 #   warning (WARN_PING_FILE): everything else below
 #
 #   1. disk: usage of / below DISK_MAX_PCT (85% of ~8 GB)
@@ -32,14 +33,19 @@
 #      a backup that never runs at all)
 #   6. OTP emails: failed sends in the last OTP_WINDOW, counted in the
 #      auth-service log
-#   7. server errors: 5xx answers in the last HTTP_WINDOW, counted in the
-#      gateway log
+#   7. server errors in the last HTTP_WINDOW, counted in the gateway log: many
+#      5xx answers, a large share of 5xx answers, or slow reads
 #   8. the public TLS certificates are valid for CERT_MIN_DAYS more days
 #   9. the last fallback deploy from GitLab did not fail:
 #      /var/lib/quickdelivery-updater/FAILED absent (scripts/continuity/updater.sh)
-# Only counts leave the logs of 6 and 7: they hold customer emails and paths.
+#  10. user check: signs in with a test account through Caddy and reads what
+#      the app reads. A /health answers 200 whatever happens to the database;
+#      this does not. Read-only: it leaves no orders, messages or tickets
+#  11. push notifications: failed sends in the last PUSH_WINDOW, and a
+#      notification-service that started without its database and stays so
+# Only counts leave the logs of 6, 7 and 11: they hold emails and paths.
 #
-# Secrets: both ping URLs are secrets. They live in the root-only ping files
+# Secrets: both ping URLs and the test account are secrets. They live in the root-only ping files
 # (first line) and reach curl through a stdin config (-K -, like the SAS
 # in backup.sh), never on a command line and never in a log — only the ping
 # suffix is logged. A missing, empty or https-less ping file disables the
@@ -74,6 +80,20 @@ OTP_WINDOW="${OTP_WINDOW:-30m}"
 OTP_FAIL_MIN="${OTP_FAIL_MIN:-3}"
 HTTP_WINDOW="${HTTP_WINDOW:-10m}"
 HTTP_5XX_MIN="${HTTP_5XX_MIN:-20}"
+# Fewer errors also count when they are this share of the requests: at a quiet
+# hour a broken feature never gets to HTTP_5XX_MIN.
+HTTP_5XX_FEW="${HTTP_5XX_FEW:-5}"
+HTTP_5XX_PCT="${HTTP_5XX_PCT:-25}"
+HTTP_SLOW_MIN="${HTTP_SLOW_MIN:-5}" # reads that took 5 s or more
+NOTIF_CONTAINER="${NOTIF_CONTAINER:-saas-notification-service}"
+PUSH_WINDOW="${PUSH_WINDOW:-30m}"
+PUSH_FAIL_MIN="${PUSH_FAIL_MIN:-3}"
+# The sign-in request of the test account, as JSON (install.sh --set-probe).
+PROBE_FILE="${PROBE_FILE:-/etc/quickdelivery-monitor/probe}"
+PROBE_URL="${PROBE_URL:-https://api.logiclinkeg.tech}"
+PROBE_ADDR="${PROBE_ADDR-127.0.0.1:443}" # the local Caddy, whatever DNS says
+PROBE_SLOW_MS="${PROBE_SLOW_MS:-3000}"
+PROBE_MAX_TIME="${PROBE_MAX_TIME:-8}"
 # What /status shows; the alerts use the two windows above.
 RECENT_MIN="${RECENT_MIN:-15}"
 # The names in the Caddyfile, asked of the local Caddy. Empty: check off.
@@ -189,6 +209,7 @@ stack_problems() { # one line per container that is not running or not healthy
 inspect_stack
 if [ -n "$(stack_problems)" ]; then
 	sleep "$RECHECK_DELAY"
+	RECHECK_DELAY=0 # one wait per run is enough, and the unit has a time limit
 	inspect_stack
 fi
 while IFS= read -r problem; do
@@ -247,8 +268,22 @@ fi
 # Anchored at the end of the line: the path before it is client-controlled.
 http_5xx_re='\[TRAFFIC\] .* → 5[0-9][0-9] \([^ ]*\)$'
 http_5xx="$(count_log "$GATEWAY_CONTAINER" "$HTTP_WINDOW" "$http_5xx_re")"
+# The container's own healthcheck asks /health every 10 seconds.
+http_all="$(count_log "$GATEWAY_CONTAINER" "$HTTP_WINDOW" '\[TRAFFIC\] .* → [1-5][0-9][0-9] \([^ ]*\)$')"
+http_health="$(count_log "$GATEWAY_CONTAINER" "$HTTP_WINDOW" '^[0-9/]+ [0-9:.]+ \[TRAFFIC\] GET /health → 200 \([^ ]*\)$')"
+http_all=$((http_all - http_health))
 if [ "$http_5xx" -ge "$HTTP_5XX_MIN" ]; then
 	fail_add "gateway answered $http_5xx requests with 5xx in $HTTP_WINDOW"
+elif [ "$http_5xx" -ge "$HTTP_5XX_FEW" ] && [ $((http_5xx * 100)) -ge $((http_all * HTTP_5XX_PCT)) ]; then
+	fail_add "gateway answered $http_5xx of $http_all requests with 5xx in $HTTP_WINDOW"
+fi
+# Only GET: an upload takes as long as the phone's network needs. The stream
+# and the chat socket stay open on purpose.
+http_slow="$(docker logs --since "$HTTP_WINDOW" "$GATEWAY_CONTAINER" 2>&1 |
+	grep -E '\[TRAFFIC\] GET .* → [1-5][0-9][0-9] \(([0-9h]+m[0-9.]+|([5-9]|[1-9][0-9]+)(\.[0-9]+)?)s\)$' |
+	grep -cvE '\[TRAFFIC\] GET /api/v1/(notifications/stream|chat/ws) → ' || true)"
+if [ "$http_slow" -ge "$HTTP_SLOW_MIN" ]; then
+	fail_add "gateway took 5s or more for $http_slow reads in $HTTP_WINDOW"
 fi
 
 # --- 8. public TLS certificates ------------------------------------------------------
@@ -271,6 +306,83 @@ if [ -f "$UPDATER_STATE_DIR/FAILED" ]; then
 	fail_add "updater FAILED marker present: $(head -c 120 "$UPDATER_STATE_DIR/FAILED" | tr -s ' \n' ' ')"
 fi
 
+# --- 10. user check -----------------------------------------------------------------
+probe_rows=() # "<ok|slow|fail> <ms> <HTTP status> <name>"
+probe_token=""
+probe_body="" # of the last request
+
+probe_get() { # probe_get <name> <wanted status> <path> [curl config lines]
+	local out code seconds ms state=ok
+	# The token reaches curl through stdin, like the ping URLs.
+	out="$(printf 'url = "%s%s"\n%s\n' "$PROBE_URL" "$3" "${4:-}" |
+		curl -K - --silent --http1.1 --max-time "$PROBE_MAX_TIME" --connect-timeout "$CONNECT_TIMEOUT" \
+			${PROBE_ADDR:+--connect-to "::$PROBE_ADDR"} --write-out '\n%{http_code} %{time_starttransfer}' 2>/dev/null | tr -d '\0' || true)"
+	probe_body="${out%$'\n'*}"
+	read -r code seconds <<<"${out##*$'\n'}" || true
+	ms="$(awk -v s="${seconds:-0}" 'BEGIN { print int(s * 1000) }')"
+	if [ "${code:-000}" != "$2" ]; then
+		state=fail
+	elif [ "$ms" -ge "$PROBE_SLOW_MS" ]; then
+		state=slow
+	fi
+	probe_rows+=("$state $ms ${code:-000} $1")
+}
+
+run_probe() {
+	local auth
+	probe_rows=()
+	probe_get "sign-in" 200 /api/v1/auth/login \
+		"$(printf 'header = "Content-Type: application/json"\ndata-binary = "@%s"' "$PROBE_FILE")"
+	probe_token="$(sed -n 's/.*"token":"\([A-Za-z0-9._-]*\)".*/\1/p' <<<"$probe_body")"
+	probe_get "services list" 200 '/api/v1/users/services?limit=1'
+	if [ -z "$probe_token" ]; then
+		# Signed in without a token: 2-step verification is on for the account.
+		[[ "${probe_rows[0]}" == fail* ]] || probe_rows[0]="fail 0 no-token sign-in"
+		return 0
+	fi
+	auth="header = \"Authorization: Bearer $probe_token\""
+	probe_get "orders" 200 /api/v1/users/jobs/mine "$auth"
+	probe_get "tickets" 200 /api/v1/chat/tickets/mine "$auth"
+	probe_get "notifications" 200 '/api/v1/notifications/history?limit=1' "$auth"
+	# Opened the way the app opens it. A socket stays open, so curl leaves
+	# after two seconds.
+	probe_get "live chat" 101 "/api/v1/chat/ws?token=$probe_token" "header = \"Connection: Upgrade\"
+header = \"Upgrade: websocket\"
+header = \"Sec-WebSocket-Version: 13\"
+header = \"Sec-WebSocket-Key: $(openssl rand -base64 16)\"
+max-time = 2"
+}
+
+if [ -s "$PROBE_FILE" ]; then
+	run_probe
+	if grep -qv '^ok ' <<<"$(printf '%s\n' "${probe_rows[@]}")"; then
+		sleep "$RECHECK_DELAY"
+		run_probe
+	fi
+	for row in "${probe_rows[@]}"; do
+		read -r state ms code name <<<"$row"
+		case "$state" in
+		fail) crit_add "user check: $name failed (HTTP $code)" ;;
+		slow) fail_add "user check: $name took ${ms}ms" ;;
+		esac
+	done
+else
+	log "user check disabled ($PROBE_FILE does not exist; docs/runbooks/MONITORING.md)"
+fi
+
+# --- 11. push notifications ------------------------------------------------------------
+push_failed_re='^[0-9/]+ [0-9:.]+ \[FCM-PUSH\] Push to user [^ ]+ failed'
+push_sent_re='^[0-9/]+ [0-9:.]+ \[FCM-PUSH\] Push delivered successfully'
+push_failed="$(count_log "$NOTIF_CONTAINER" "$PUSH_WINDOW" "$push_failed_re")"
+if [ "$push_failed" -ge "$PUSH_FAIL_MIN" ]; then
+	fail_add "push notifications: $push_failed failed, $(count_log "$NOTIF_CONTAINER" "$PUSH_WINDOW" "$push_sent_re") sent in $PUSH_WINDOW"
+fi
+# It serves an empty list with 200 until it is restarted, so 10 cannot see it.
+notif_start="$(docker inspect --format '{{.State.StartedAt}}' "$NOTIF_CONTAINER" 2>/dev/null || true)"
+if [ -n "$notif_start" ] && [ "$(count_log "$NOTIF_CONTAINER" "$notif_start" 'running without notification persistence$')" -gt 0 ]; then
+	fail_add "notifications are not saved: $NOTIF_CONTAINER started without its database"
+fi
+
 # --- result: ping, then log the outcome (the log is neutral: ok or findings) ------
 summary="disk ${diskpct:-?}%, mem ${mem_mb:-?}MB, $N_CONTAINERS containers of $COMPOSE_PROJECT"
 if [ -z "$CRIT$WARN" ]; then
@@ -286,10 +398,13 @@ write_status() {
 	{
 		printf 'time=%s\ndisk=%s\nmem=%s\ncrit=%s\nwarn=%s\n' "$(date +%s)" "${diskpct:-?}" "${mem_mb:-?}" "$CRIT" "$WARN"
 		printf 'disk_max=%s\nmem_min=%s\n' "$DISK_MAX_PCT" "$MEM_MIN_MB"
-		printf 'recent=%s %s %s %s\n' "$RECENT_MIN" \
+		printf 'recent=%s %s %s %s %s %s\n' "$RECENT_MIN" \
 			"$(count_log "$GATEWAY_CONTAINER" "${RECENT_MIN}m" "$http_5xx_re")" \
 			"$(count_log "$AUTH_CONTAINER" "${RECENT_MIN}m" "$otp_sent_re")" \
-			"$(count_log "$AUTH_CONTAINER" "${RECENT_MIN}m" "$otp_failed_re")"
+			"$(count_log "$AUTH_CONTAINER" "${RECENT_MIN}m" "$otp_failed_re")" \
+			"$(count_log "$NOTIF_CONTAINER" "${RECENT_MIN}m" "$push_sent_re")" \
+			"$(count_log "$NOTIF_CONTAINER" "${RECENT_MIN}m" "$push_failed_re")"
+		[ "${#probe_rows[@]}" -eq 0 ] || printf 'probe=%s\n' "${probe_rows[@]}"
 		[ "${#cert_days[@]}" -eq 0 ] || printf 'cert=%s\n' "${cert_days[@]}"
 		printf 'backup=%s\n' "$(head -n 1 "$BACKUP_STATE_DIR/last-success" 2>/dev/null || true)"
 		for row in "${inspect_rows[@]}"; do

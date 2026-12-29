@@ -563,6 +563,8 @@ docker compose logs -f
 docker compose logs -f auth-service
 ```
 
+Logs from before the last deploy: [MONITORING.md, Logs](runbooks/MONITORING.md#logs).
+
 ### Step 9.2: Back up now
 ```bash
 sudo systemctl start quickdelivery-backup.service

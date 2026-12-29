@@ -66,6 +66,14 @@ PHRASES = [
     (r"OTP emails: (\d+) failed, none sent in (\S+)", lambda m: f"Sign-in codes are not going out: {m[1]} failed, none sent in {m[2]}"),
     (r"OTP emails: (\d+) failed, (\d+) sent in (\S+)", lambda m: f"Sign-in codes: {m[1]} failed, {m[2]} sent in {m[3]}"),
     (r"gateway answered (\d+) requests with 5xx in (\S+)", lambda m: f"{m[1]} server errors in {m[2]}"),
+    (r"gateway answered (\d+) of (\d+) requests with 5xx in (\S+)", lambda m: f"{m[1]} of {m[2]} requests failed in {m[3]}"),
+    (r"gateway took (\S+) or more for (\d+) reads in (\S+)", lambda m: f"{m[2]} requests took {m[1]} or more in {m[3]}"),
+    (r"user check: (.+) failed \(HTTP 000\)", lambda m: f"User check: {m[1]} does not answer"),
+    (r"user check: (.+) failed \(HTTP no-token\)", lambda m: "User check: 2-step verification is on for the test account"),
+    (r"user check: (.+) failed \((HTTP \d+)\)", lambda m: f"User check: {m[1]} failed ({m[2]})"),
+    (r"user check: (.+) took (\d+)ms", lambda m: f"User check: {m[1]} slow ({m[2]} ms)"),
+    (r"push notifications: (\d+) failed, (\d+) sent in (\S+)", lambda m: f"Push notifications: {m[1]} failed, {m[2]} sent in {m[3]}"),
+    (r"notifications are not saved: .*", lambda m: "Notifications are not saved: restart notification"),
     (r"certificate of (\S+) expires.*", lambda m: f"The certificate of {m[1]} is about to expire"),
     (r"certificate of (\S+) could not.*", lambda m: f"The certificate of {m[1]} could not be read"),
 ]
@@ -113,10 +121,10 @@ def log(text):
 def read_status():
     """The last host check, as hostcheck.sh wrote it, or None.
 
-    Single values stay text; crit and warn are lists of reasons, containers
-    and certs lists of split lines.
+    Single values stay text; crit and warn are lists of reasons, containers,
+    certs and probes lists of split lines.
     """
-    status = {"time": 0, "crit": [], "warn": [], "containers": [], "certs": []}
+    status = {"time": 0, "crit": [], "warn": [], "containers": [], "certs": [], "probes": []}
     try:
         with open(STATUS_FILE, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -125,7 +133,7 @@ def read_status():
                     status["time"] = int(value)
                 elif key in ("crit", "warn"):
                     status[key] = [r for r in value.split("; ") if r]
-                elif key in ("container", "cert"):
+                elif key in ("container", "cert", "probe"):
                     status[key + "s"].append(value.split())
                 else:
                     status[key] = value
@@ -199,15 +207,20 @@ def status_text(status):
 
     services, up = service_rows(status["containers"])
     table = [f"SERVICES  {up}/{len(services)} up"] + services
+    if status["probes"]:
+        table += ["", "USER CHECK"]
+        for state, ms, _, *words in (p for p in status["probes"] if len(p) > 3):
+            table.append(row(" ".join(words).capitalize(), state.upper() if state != "ok" else state, f"{ms} ms" if ms != "0" else ""))
     table += ["", "SERVER"]
     table.append(row("Disk", f"{get('disk')}%", f"alert at {get('disk_max')}%"))
     table.append(row("Free memory", f"{get('mem')} MB", f"alert at {get('mem_min')} MB"))
 
     recent = status.get("recent", "").split()
-    if len(recent) == 4:
-        minutes, errors, sent, failed = recent
+    if len(recent) == 6:
+        minutes, errors, sent, failed, pushed, unpushed = recent
         table += ["", f"LAST {minutes} MIN", row("5xx errors", errors)]
         table.append(row("OTP emails", f"{sent} sent, {failed} failed"))
+        table.append(row("Push", f"{pushed} sent, {unpushed} failed"))
 
     backup = parse_utc(status.get("backup", ""))
     table += ["", "BACKUP", row("Last success", cairo(backup, "%d %b %H:%M") if backup else "unknown")]

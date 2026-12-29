@@ -10,7 +10,8 @@ What the deploy changes:
   the Let's Encrypt certificates are reused).
 - `api-gateway` no longer publishes 8080 on the host. Only Caddy publishes 80/443.
 - `/api/v1/admin/*` answers 404 at Caddy for `api.logiclinkeg.tech`.
-- Every container gets json-file log rotation (10 MB × 3) and a memory limit
+- Every container gets json-file log rotation (10 MB × 3; since MONITOR-PROBE only
+  Mongo and Redis, see [Logs](MONITORING.md#logs)) and a memory limit
   (728 MiB in total). Mongo runs with `--quiet` and a 0.25 GB WiredTiger cache.
   Redis runs with `maxmemory 32mb` and `noeviction`.
 - deploy.yml removes the hand-started `saas-caddy` itself, once, right before
@@ -201,7 +202,8 @@ docker exec saas-mongo sh -c 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -
 
 Expected:
 
-- every container shows `log=json-file {"max-file":"3","max-size":"10m"}` and a non-zero `mem=`;
+- saas-mongo and saas-redis show `log=json-file {"max-file":"3","max-size":"10m"}`, the others
+  `log=journald {"tag":"{{.Name}}"}`, all with a non-zero `mem=`;
 - `docker port saas-api-gateway` prints nothing;
 - saas-caddy shows project `saas-core-deploy` and `caddy_data:/data`;
 - Redis reports `maxmemory 33554432` and `maxmemory-policy noeviction`;

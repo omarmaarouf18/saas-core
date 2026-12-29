@@ -30,11 +30,34 @@ each, so that a full night's sleep is only interrupted by the first kind:
 
 | Check | Goes red when |
 | :--- | :--- |
-| `qd-critical` | a container is stopped or unhealthy (seen twice, 60 s apart, so a deploy does not alert), / is 95 % full, OTP emails fail and none got through in 30 min, or the VM stopped pinging |
-| `qd-warning` | / is 85 % full, memory is low, a container restarted, the backup failed, some OTP emails fail, the gateway answered 20 or more requests with 5xx in 10 min, a public TLS certificate ends in less than 10 days |
+| `qd-critical` | a container is stopped or unhealthy (seen twice, 60 s apart, so a deploy does not alert), / is 95 % full, OTP emails fail and none got through in 30 min, a part of the [user check](#the-user-check) fails twice, 60 s apart, or the VM stopped pinging |
+| `qd-warning` | / is 85 % full, memory is low, a container restarted, the backup failed, some OTP emails fail, the gateway answered 20 or more requests with 5xx in 10 min, or 5 or more that are a quarter of all requests, 5 or more reads took over 5 s in 10 min, a part of the user check takes over 3 s, 3 or more push notifications fail in 30 min, notification-service runs without its database, a public TLS certificate ends in less than 10 days |
 
 Without a warning ping URL the warnings go to `qd-critical` too, so an
 install from before this split keeps working.
+
+### The user check
+
+A container can be "healthy" and still not work: `/health` of the services
+answers 200 whether or not their database does. So every 5 minutes
+`hostcheck.sh` does what the app does, through Caddy, with an account of its own:
+
+| Part | Request | Fails when, for example |
+| :--- | :--- | :--- |
+| Sign-in | `POST /api/v1/auth/login` | Mongo, Redis or auth-service does not work |
+| Services list | `GET /api/v1/users/services` | user-service or its database |
+| Orders | `GET /api/v1/users/jobs/mine` | user-service or its database |
+| Tickets | `GET /api/v1/chat/tickets/mine` | chat-service or its database |
+| Notifications | `GET /api/v1/notifications/history` | notification-service |
+| Live chat | opens the WebSocket, sends nothing | chat-service, or Caddy or the gateway in front of it |
+
+It creates no order, message or ticket. The account is an ordinary customer
+with a random password that only the VM knows. Do not use it for anything
+else, do not turn on 2-step verification for it and do not delete it: each of
+these raises a critical alert.
+
+Not covered: placing an order, sending a message, receiving a push on a phone,
+and uploads. They would leave data in production.
 
 ## Set up from zero
 
@@ -130,10 +153,18 @@ for 10 minutes, and is void after 5 wrong codes. Pressing Start alone
 registers nobody. The command then prints the two webhooks for step 5.
 
 ```bash
+sudo ./install.sh --set-probe
+```
+
+This creates the account of the user check. Press Enter for the suggested
+address. The API emails a code to it: open the newest one in the
+[Resend dashboard](https://resend.com/emails) and type the 6 digits.
+
+```bash
 sudo ./install.sh
 ```
 
-This installs the 5-minute check, runs it once and starts the bot.
+This sets how long [logs](#logs) are kept, for the whole VM, installs the 5-minute check, runs it once and starts the bot.
 
 The backup reports to its own check, from its own directory:
 
@@ -188,14 +219,15 @@ that changes anything on the server.
   there is only the first alert.
 - **`/status`**: the result of the last host check, at most 5 minutes old:
   every service, disk and memory next to their alert limits, the 5xx errors and
-  OTP emails of the 15 minutes before that check, the last good backup, and the
+  OTP emails and push notifications of the 15 minutes before that check, every
+  part of the user check with its time, the last good backup, and the
   days left on each certificate. Times are Cairo time. The alerts count over
   their own windows (`HTTP_WINDOW`, `OTP_WINDOW` in `hostcheck.sh`).
 
 ## Where each secret lives
 
 Values are never written here. Every file is root-only, mode 600. The
-password manager holds a copy of each.
+password manager holds a copy of each, except the test account's.
 
 | Secret | Where | If it leaks |
 | :--- | :--- | :--- |
@@ -203,6 +235,7 @@ password manager holds a copy of each.
 | `qd-critical` ping URL | VM `/etc/quickdelivery-monitor/ping` | Someone can fake a healthy or failing server. Create a new check with the same settings and webhook, `sudo ./install.sh --set-ping`, delete the old check |
 | `qd-warning` ping URL | VM `/etc/quickdelivery-monitor/ping-warning` | The same, with `--set-ping-warning` |
 | `qd-backup` ping URL | VM `/etc/quickdelivery-backup/ping` | The same, with `sudo ../backup/install.sh --set-ping` |
+| Sign-in of the test account | VM `/etc/quickdelivery-monitor/probe`, nowhere else | Someone can use the app as an empty customer account. Run `sudo ./install.sh --set-probe` again with a new address, then delete the old account in the app |
 | Pairing code | Only on the screen, for 10 minutes | Stop the command with Ctrl+C and run it again |
 
 A plain `install.sh` never touches these files, so it is safe to re-run after
@@ -216,6 +249,32 @@ the same token, and send the code from the new account. Then run
 `sudo ./install.sh`, and replace the `chat_id` in all four webhook texts with
 the ones just printed. The old account stops getting answers at once, but
 keeps getting first alerts until the webhooks are changed.
+
+## Logs
+
+The Go services, the console and Caddy log to the systemd journal of the VM.
+It keeps **14 days, at most 1 GB**, whichever comes first
+([journald.conf](../../infrastructure/deploy/monitor/journald.conf)). A deploy
+replaces the containers and does not touch these logs. The limits hold for the
+whole journal, so also for the system's own entries.
+
+`docker logs <name>` still works, but only shows the current container. For
+anything older, on the VM:
+
+```bash
+sudo journalctl -o cat CONTAINER_NAME=saas-auth-service --since "2 days ago" --until "1 day ago"
+```
+
+- All services together: `sudo journalctl -o short-iso _TRANSPORT=journal --since "1 hour ago" | grep saas-`
+- One order or user across the services: add `| grep <id>`
+- Space used: `journalctl --disk-usage`
+
+Mongo and Redis keep their own files, 30 MB each. A normal deploy does
+not replace their containers.
+
+Logs hold customer emails. Do not paste them anywhere, and do not make them
+last longer without a reason. They live on the VM only: if the VM is lost, so
+are they.
 
 ## Setup problems
 
@@ -367,12 +426,17 @@ is one line, `host not healthy: <reasons joined with "; ">`), then:
 | `container <name> RestartCount a -> b (restart loop?)` | `docker events --since -10m --filter container=<name>`, `docker logs` between those times; a crash loop usually needs an app-level fix (env/config/dependency). If the loop has been building for minutes, restart once and watch |
 | `no containers found for compose project saas-core-deploy` | Docker daemon gone or the whole stack being removed: `systemctl status docker`, then `docker compose up -d` from `/home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy` |
 | `OTP emails: N failed, …` | Users cannot get sign-in codes. `docker logs --since 1h saas-auth-service 2>&1 \| grep RESEND` shows the reason: an invalid key, the Resend quota, or an unverified sender domain. Check the Resend dashboard. These lines hold customer emails: do not paste them anywhere |
-| `gateway answered N requests with 5xx …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '→ 5[0-9][0-9]'` shows the routes; then the log of the service behind them |
+| `user check: <part> failed (HTTP N)` | Users see the same. One part: the log of the service behind it ([The user check](#the-user-check)). All parts, or `HTTP 429` or `502` on sign-in: Mongo or Redis, `docker ps` and `docker logs --tail 50 saas-mongo`, `saas-redis`. `HTTP 000`: no answer in time. Then restart what hangs: `docker restart <name>`. Only sign-in fails, with 401, 403 or `no-token`: the test account was changed or deleted, run `sudo ./install.sh --set-probe` with a new address |
+| `user check: <part> took Nms` | `docker stats --no-stream`, `free -h`: usually memory or a backup running. If it stays, look for slow queries in the log of saas-mongo |
+| `gateway took 5s or more for N reads …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '\(([0-9hm]+m[0-9.]+\|([5-9]\|[0-9]{2,})(\.[0-9]+)?)s\)'` shows the routes; then as above |
+| `push notifications: N failed, …` | `docker logs --since 1h saas-notification-service 2>&1 \| grep FCM-PUSH` shows the reason: usually the Firebase key |
+| `notifications are not saved: …` | notification-service started while Mongo was down and does not reconnect. `docker restart saas-notification-service` once Mongo is up |
+| `gateway answered N requests with 5xx …`, `gateway answered N of M requests …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '→ 5[0-9][0-9]'` shows the routes; then the log of the service behind them |
 | `certificate of <host> expires in less than 10 days` / `could not be read` | Caddy renews by itself well before that, so renewal is failing: `docker logs --since 24h saas-caddy 2>&1 \| grep -i -E 'renew\|obtain\|error'`. Usual causes: DNS no longer points to the VM, or port 80/443 is closed |
 | `backup FAILED marker present: …` | The last backup run failed: see *When a backup fails* in BACKUP-RESTORE.md; the marker disappears on the next success |
 | `updater FAILED marker present: …` | A release that GitHub did not deploy also failed from GitLab: see *Automatic takeover* in [GITHUB-DOWN.md](GITHUB-DOWN.md) |
 
-The threshold names and defaults (`DISK_MAX_PCT`, `MEM_MIN_MB`, `OTP_FAIL_MIN`, `HTTP_5XX_MIN`, …) are
+The threshold names and defaults (`DISK_MAX_PCT`, `MEM_MIN_MB`, `OTP_FAIL_MIN`, `HTTP_5XX_MIN`, `PROBE_SLOW_MS`, …) are
 documented at the top of
 [hostcheck.sh](../../infrastructure/deploy/monitor/hostcheck.sh); tune them
 in `/etc/quickdelivery-monitor/hostcheck.env` only after confirming with
