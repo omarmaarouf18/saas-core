@@ -61,6 +61,7 @@ case "$*" in
 "ps --format {{.Names}}") echo saas-caddy ;;
 "container inspect saas-caddy --format"*) echo proj ;;
 "exec saas-caddy sha256sum "*) sha256sum "$VM/mounted" ;;
+"exec saas-caddy wget "*localhost*) exit 1 ;; # as in the real image: see deploy.yml
 "exec saas-caddy wget "*) ! grep -q CRASHES "$VM/loaded" ;;
 "exec saas-"*" curl "*) if grep -q UNHEALTHY "$VM/compose"; then printf 503; else printf 200; fi ;;
 exec*) exit 1 ;;
