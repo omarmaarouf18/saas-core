@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/project/auth-service/internal/enroll"
 	"github.com/project/auth-service/internal/models"
 	"github.com/project/shared/infra/handlerutil"
 	"github.com/project/shared/infra/jwtutil"
@@ -39,6 +41,10 @@ type TeamMember struct {
 	TokenExpiresAt *time.Time `json:"token_expires_at,omitempty"`
 	StoppedAt      *time.Time `json:"stopped_at,omitempty"`
 	StoppedBy      string     `json:"stopped_by,omitempty"`
+	// App says how they sign in: "none" is a token from before sign-in codes,
+	// "waiting" a QR code whose app is not registered yet.
+	App          string     `json:"app"`
+	LastSignInAt *time.Time `json:"last_sign_in_at,omitempty"`
 }
 
 func teamMember(rev *models.Reviewer, now time.Time) TeamMember {
@@ -47,7 +53,18 @@ func teamMember(rev *models.Reviewer, now time.Time) TeamMember {
 		CreatedAt: rev.CreatedAt, CreatedBy: rev.CreatedBy,
 		TokenIssuedAt: rev.TokenIssuedAt, TokenExpiresAt: rev.TokenExpiresAt(),
 		StoppedAt: rev.StoppedAt, StoppedBy: rev.StoppedBy,
+		App: appState(rev), LastSignInAt: rev.LastSignInAt,
 	}
+}
+
+func appState(rev *models.Reviewer) string {
+	switch {
+	case rev.AppSecret == "":
+		return "none"
+	case rev.AppRegisteredAt == nil:
+		return "waiting"
+	}
+	return "registered"
 }
 
 // teamRequest is the body of every team mutation.
@@ -58,6 +75,8 @@ type teamRequest struct {
 	// CustomRoleID is the role to give when Role is "custom".
 	CustomRoleID string `json:"custom_role_id"`
 	Reason       string `json:"reason"`
+	// Code is what the member's authenticator app shows, to register it.
+	Code string `json:"code"`
 }
 
 // AdminListTeam handles GET /admin/team: every console staff member.
@@ -106,7 +125,8 @@ func (a *Auth) AdminListStaff(w http.ResponseWriter, r *http.Request) {
 }
 
 // AdminAddTeamMember handles POST /admin/team {id, name, role, reason}. The
-// answer carries the new member's token, which is never shown again.
+// answer carries the new member's token and QR code, which are never shown
+// again. They can sign in once their app is registered.
 func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 	admin, req, ok := a.teamMutation(w, r)
 	if !ok {
@@ -125,13 +145,13 @@ func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	token, err := jwtutil.GenerateSecureToken()
+	creds, err := enroll.New(id)
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
 	}
 	now := time.Now().UTC()
-	rev := &models.Reviewer{ID: id, Name: name, Role: role, CustomRoleID: req.CustomRoleID, CustomRole: custom, Token: token, CreatedAt: &now, CreatedBy: admin.ID, TokenIssuedAt: &now}
+	rev := &models.Reviewer{ID: id, Name: name, Role: role, CustomRoleID: req.CustomRoleID, CustomRole: custom, Token: creds.Token, AppSecret: creds.Secret, CreatedAt: &now, CreatedBy: admin.ID, TokenIssuedAt: &now}
 	if err := a.store.AddReviewer(r.Context(), rev); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
 			writeTeamError(w, http.StatusConflict, "id_taken", "this id is already used")
@@ -141,7 +161,7 @@ func (a *Auth) AdminAddTeamMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.recordTeamChange(r, admin.ID, auditTeamAdd, "REVIEWER_ADDED", id, req.Reason, "level="+describeTeamRole(rev))
-	writeTeamToken(w, http.StatusCreated, teamMember(rev, now), token)
+	writeTeamToken(w, r, http.StatusCreated, teamMember(rev, now), creds)
 }
 
 // AdminSetTeamRole handles POST /admin/team/{id}/role {role, reason}.
@@ -208,9 +228,9 @@ func (a *Auth) AdminStopTeamMember(w http.ResponseWriter, r *http.Request) {
 }
 
 // AdminRenewTeamToken handles POST /admin/team/{id}/token {reason}. The old
-// token stops working and the answer carries the new one, which is never
-// shown again. For a stopped member this is also how they come back. Admins
-// may renew their own token, but not another admin's.
+// token and app stop working and the answer carries the new token and QR code,
+// which are never shown again. For a stopped member this is also how they come
+// back. An admin's are only made on the server, their own included.
 func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 	admin, req, ok := a.teamMutation(w, r)
 	if !ok {
@@ -221,17 +241,17 @@ func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Whoever renews a token sees it, so this would be admin access.
-	if target.Role == reviewerauth.RoleAdmin && target.ID != admin.ID {
+	if target.Role == reviewerauth.RoleAdmin {
 		writeAdminServerOnly(w)
 		return
 	}
-	token, err := jwtutil.GenerateSecureToken()
+	creds, err := enroll.New(target.ID)
 	if err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
 	}
 	now := time.Now().UTC()
-	if err := a.store.RenewReviewerToken(r.Context(), target.ID, token, now); err != nil {
+	if err := a.store.RenewReviewerToken(r.Context(), target.ID, creds.Token, creds.Secret, now); err != nil {
 		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
 		return
 	}
@@ -242,7 +262,54 @@ func (a *Auth) AdminRenewTeamToken(w http.ResponseWriter, r *http.Request) {
 	}
 	a.recordTeamChange(r, admin.ID, auditTeamToken, "REVIEWER_TOKEN_RENEWED", target.ID, req.Reason, details)
 	target.TokenIssuedAt, target.StoppedAt, target.StoppedBy = &now, nil, ""
-	writeTeamToken(w, http.StatusOK, teamMember(target, now), token)
+	target.AppSecret, target.AppRegisteredAt = creds.Secret, nil
+	writeTeamToken(w, r, http.StatusOK, teamMember(target, now), creds)
+}
+
+// AdminRegisterTeamApp handles POST /admin/team/{id}/register {code}: the code
+// that the member's app shows proves that it holds the QR code of their token.
+// From then on they can sign in. It takes no reason: it completes a change
+// that had one.
+func (a *Auth) AdminRegisterTeamApp(w http.ResponseWriter, r *http.Request) {
+	admin, ok := a.requireReviewer(w, r, reviewerauth.TeamManage)
+	if !ok {
+		return
+	}
+	var req teamRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeTeamError(w, http.StatusBadRequest, "invalid_body", "invalid JSON body")
+		return
+	}
+	target, ok := a.teamMemberByPath(w, r)
+	if !ok {
+		return
+	}
+	if target.Role == reviewerauth.RoleAdmin {
+		writeAdminServerOnly(w)
+		return
+	}
+	if appState(target) != "waiting" {
+		writeTeamError(w, http.StatusConflict, "nothing_to_register", "the member has no app that waits to be registered")
+		return
+	}
+	if left, wait := a.limiter.TakeTry(registerLimit, target.ID); left < 0 {
+		writeLoginLocked(w, wait)
+		return
+	}
+	now := time.Now().UTC()
+	registered, err := enroll.Register(r.Context(), a.store, target, req.Code, now)
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
+		return
+	}
+	if !registered {
+		writeTeamError(w, http.StatusUnprocessableEntity, "wrong_code", "the code is wrong or too old")
+		return
+	}
+	a.limiter.RefundTry(registerLimit, target.ID)
+	target.AppRegisteredAt = &now
+	a.recordTeamChange(r, admin.ID, auditTeamRegister, "REVIEWER_APP_REGISTERED", target.ID, "", "")
+	writeJSON(w, http.StatusOK, map[string]any{"member": teamMember(target, now)})
 }
 
 // teamMutation authenticates an admin and reads the body with its mandatory
@@ -359,9 +426,23 @@ func writeAdminServerOnly(w http.ResponseWriter) {
 	writeTeamError(w, http.StatusForbidden, "admin_server_only", "admin access is only given on the server, with onboard-reviewer")
 }
 
-func writeTeamToken(w http.ResponseWriter, status int, member TeamMember, token string) {
+func writeTeamToken(w http.ResponseWriter, r *http.Request, status int, member TeamMember, creds enroll.Credentials) {
+	code, err := creds.QR()
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
+		return
+	}
+	picture, err := code.PNG(6)
+	if err != nil {
+		handlerutil.WriteSafeError(w, r, http.StatusInternalServerError, handlerutil.ErrCodeInternal, "internal server error", err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, status, map[string]any{"member": member, "token": token})
+	writeJSON(w, status, map[string]any{
+		"member": member, "token": creds.Token,
+		"app_key": creds.Secret, // for typing it in by hand
+		"app_qr":  "data:image/png;base64," + base64.StdEncoding.EncodeToString(picture),
+	})
 }
 
 func writeTeamError(w http.ResponseWriter, status int, code, message string) {

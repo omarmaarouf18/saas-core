@@ -380,7 +380,7 @@ var KnownEndpoints = map[string]struct {
 	},
 	"POST /admin/team": {
 		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
-		Function:    "Adds a support or manager staff member and returns their token once, never an admin (`onboard-reviewer` does that). Takes a reason.",
+		Function:    "Adds a support or manager staff member and returns their token and the QR code of their authenticator app once, never an admin (`onboard-reviewer` does that). Takes a reason.",
 		Targets:     "Writes `reviewers` and `admin_audit` collections.",
 	},
 	"POST /admin/team/{id}/role": {
@@ -395,8 +395,33 @@ var KnownEndpoints = map[string]struct {
 	},
 	"POST /admin/team/{id}/token": {
 		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
-		Function:    "Replaces a staff member's token, returns the new one once and ends a stop. Refuses another admin's. Takes a reason.",
+		Function:    "Replaces a staff member's token and authenticator app secret, returns the new ones once and ends a stop. Refuses an admin's. Takes a reason.",
 		Targets:     "Updates `reviewers`, writes `admin_audit`, publishes to `account:events`.",
+	},
+	"POST /admin/team/{id}/register": {
+		Permissions: "Reviewer Token (level: admin) & `X-Internal-Token`",
+		Function:    "Registers a staff member's authenticator app with a code that it shows, after which they can sign in. Refuses an admin's.",
+		Targets:     "Updates `reviewers`, writes `admin_audit`.",
+	},
+	"GET /admin/login": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Tells the console's sign-in page whether anyone still has a token that works without a code (ADR-0033).",
+		Targets:     "Reads `reviewers` collection.",
+	},
+	"POST /admin/login/code": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "First step of console sign-in: takes the code of an authenticator app or a backup code and gives a ticket for 5 minutes. Limits wrong tries.",
+		Targets:     "Updates `reviewers`, writes `console_logins`, counts tries in Redis.",
+	},
+	"POST /admin/login/token": {
+		Permissions: "Reviewer Token & `X-Internal-Token`",
+		Function:    "Second step of console sign-in: takes the ticket and the token of the same person and gives a session of at most 12 hours.",
+		Targets:     "Updates `console_logins` and `reviewers`.",
+	},
+	"POST /admin/logout": {
+		Permissions: "`X-Internal-Token`",
+		Function:    "Ends the console session in `X-Reviewer-Token`.",
+		Targets:     "Deletes from `console_logins`.",
 	},
 
 	// chat-service

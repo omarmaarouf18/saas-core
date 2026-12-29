@@ -22,13 +22,13 @@ The console frontend and edge ingress at `kyc.logiclinkeg.tech` enforce HTTP Bas
 ### 1.2 Reviewer Authentication Contract
 All administrative endpoints require two authentication headers:
 1. `X-Internal-Token`: Pre-shared service secret matching `INTERNAL_SERVICE_TOKEN`. The gateway strips it from every client request, so reviewer endpoints are only reachable on the internal network (the console calls each service directly over mTLS).
-2. `X-Reviewer-Token`: Reviewer bearer token issued to verified human operators.
+2. `X-Reviewer-Token`: the session that console sign-in gave ([section 1.5](#15-console-sign-in)). A reviewer token from before sign-in codes also works here by itself, until it is renewed or its 90 days are over.
 
 **Verification Flow**:
 Downstream services authenticate requests via `auth-service` at `GET /auth/reviewer/verify`:
 - Checks `X-Internal-Token` and `X-Reviewer-Token`.
 - Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "...", "role": "support|manager|admin|custom", "role_name": "...", "permissions": ["jobs.view", ...], "token_expires_at": "..."}`).
-- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), a token past its 90 days or a stopped reviewer with `401` and `code` `reviewer_token_expired` or `reviewer_stopped` (not counted as a failed attempt), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
+- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), and with `401` and a `code`, not counted as a failed attempt: a token past its 90 days (`reviewer_token_expired`), a stopped reviewer (`reviewer_stopped`), a reviewer whose authenticator app is not registered (`app_not_registered`), the token alone of someone who has an app (`code_required`), a session that is over (`session_ended`; for calls relayed by chat-service this one is counted, under the client's `chat:` key), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
 - The calling services (user, chat, notification, gateway) answer `401` with their own plain `{"error": ...}` body when verification fails.
 
 **Staff levels** ([ADR-0033](../adr/0033-console-staff-levels.md)): every reviewer is `support`, `manager` or `admin`, and each level can do everything the ones below it can. "level: X" under Permissions is the lowest level an endpoint accepts. The owning service enforces it: a lower level gets `403` and a `REVIEWER_ACTION_DENIED` security event:
@@ -52,12 +52,37 @@ An answer that leaves something out for lack of a permission names that permissi
 
 The console must set `X-Console-Client-IP` to the reviewer's browser IP (as seen by the console behind Caddy). Until it does, every console request keys on the console container IP, so the per-IP budget is shared by all reviewers (the token-prefix and global limits are unaffected). The gateway's reviewer version handler (section 11) applies the same rule: it forwards `X-Console-Client-IP` from the console after its own internal token check, or the peer IP, and never forwards a client `X-Forwarded-For`. So do user-service, chat-service and notification-service, except that they send no IP when the console did not (`shared/infra/reviewerauth`).
 
+Console sign-in has limits of its own, see [section 1.5](#15-console-sign-in).
+
 ### 1.4 Mutation Contract & Safety
 - **Mandatory Reason**: every mutation below except ticket accept takes a body field `reason` (1-1000 characters after trimming). user-service answers `400` with `{"error": "reason is required"}` or `{"error": "reason cannot exceed 1000 characters"}`; the gateway with `{"error": "reason is required (1-1000 characters)"}`; notification-service with `code: invalid_reason`.
 - **Error bodies**: user-service, chat-service and the gateway answer `{"error": "<message>"}` without a `code`; notification-service adds `code` and `message`; `WriteSafeError` paths add `code` and `request_id`.
 - **Compare-And-Swap (CAS)**: state changes are conditional updates on the current status. A job or record in the wrong state answers `409 Conflict` with the store error as `error`.
 - **Audit**: every mutation and unmasked view writes an `admin_audit` record in the owning service (section 10) and still emits its `ShipSecurityEvent`.
 - **PII Protection**: `GET /admin/jobs/{id}` returns customer, courier and recipient phones unmasked to managers and admins and masked to support, who read them through `POST /admin/jobs/{id}/reveal-phones` with a reason (`job.phone_reveal`). Payout account details are masked for everyone and revealed only to an admin through `POST /admin/payouts/reveal-account` (`payout.account_reveal`); `GET /admin/jobs` returns the recipient phone **masked** (country code and last three digits only, e.g. `+20•••••••222`; audited as `job.search` when a page contains any). Other reviewer listings do not return phones, except the subscription queue's owner contact.
+
+### 1.5 Console Sign-in
+Two steps, both called by the console's own server with `X-Internal-Token` (ADR-0033, section 8). The gateway does not route them. Answers carry `Cache-Control: no-store`.
+
+- **`GET /admin/login`**: `{"token_only": bool}`: whether someone still has a working token from before sign-in codes. While it is `true` the sign-in page offers to use the token alone.
+- **`POST /admin/login/code`** `{"code": "..."}`: a code of any registered authenticator app, or a backup code. Nobody says who they are. **Response `200 OK`**: `{"ticket": "...", "expires_in": 300}`. Each code works once.
+- **`POST /admin/login/token`** `{"ticket": "..."}` with the reviewer token in `X-Reviewer-Token`: the token must belong to the owner of the code. **Response `200 OK`**: `{"token": "cs_...", "expires_in": 43200}`, a session for `X-Reviewer-Token`. Without a ticket only a token from before sign-in codes is taken.
+- **`POST /admin/logout`** ends the session in `X-Reviewer-Token`: `{"status": "signed_out"}`, also when it was over already.
+
+A session lasts 12 hours at most. It ends at once when its holder is stopped or gets a new token.
+
+| Status and `code` | Meaning |
+| :--- | :--- |
+| `401 wrong_code`, `401 wrong_token` | with `attempts_left`. A token of someone else gets the same answer as a made-up one |
+| `401 code_expired` | the ticket is unknown, used or older than 5 minutes |
+| `401 code_used_up` | fifth wrong token for this ticket |
+| `401 code_required` | a token alone, from someone who has an app |
+| `401 app_not_registered`, `reviewer_token_expired`, `reviewer_stopped` | the right token, whose holder may not sign in |
+| `429 locked` | with `retry_after` in seconds, and `Retry-After` |
+
+**Limits on wrong codes**: 5 in 15 minutes for each browser that has signed in before (`X-Console-Device`, which the console sends only after checking its own signature on it), or for each IP address otherwise (IPv6: each /64). All browsers that never signed in share 20 an hour; backup codes are not under that limit. When Redis is down, codes are refused. A token without a ticket is under the limits of section 1.3.
+
+**Logs**: each wrong step writes `[CONSOLE-LOGIN] wrong code|token from "..."` and a `CONSOLE_LOGIN_FAILED` security event. `CONSOLE_SIGNED_IN` and `CONSOLE_BACKUP_CODE_USED` record the successful ones.
 
 ---
 
@@ -889,6 +914,7 @@ Every reviewer mutation and every unmasked view writes one record to the **ownin
 | `team.role_change` | auth-service | `POST /admin/team/{id}/role` |
 | `team.stop` | auth-service | `POST /admin/team/{id}/stop` |
 | `team.token_renew` | auth-service | `POST /admin/team/{id}/token` |
+| `team.app_register` | auth-service | `POST /admin/team/{id}/register` |
 | `role.add` | auth-service | `POST /admin/roles` |
 | `role.change` | auth-service | `POST /admin/roles/{id}` |
 | `role.delete` | auth-service | `POST /admin/roles/{id}/delete` |
@@ -1191,8 +1217,9 @@ Admins add console staff, change their level, stop them and renew their tokens (
 
 - **Service**: `auth-service`
 - **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
+- **Authenticator app**: a new token comes with the secret of an authenticator app. The member scans it and sends the code that the app shows; the admin enters it (`/register`), and only then can the member sign in.
 - **Tokens** work for 90 days from `token_issued_at`. A token from before this rule starts its 90 days at its first use. The response that creates a token is the only place it ever appears.
-- **Admin access is given on the server only**: adding an admin, promoting to `admin` and renewing another admin's token answer `403 admin_server_only`, whoever asks and whatever was approved. `onboard-reviewer` does these.
+- **Admin access is given on the server only**: adding an admin, promoting to `admin`, and renewing the token or registering the app of any admin, one's own included, answer `403 admin_server_only`, whoever asks and whatever was approved. `onboard-reviewer` does these.
 - **One admin always remains**: admins cannot stop themselves or change their own level (`409 own_account`), and a change that would still leave no working admin is undone (`409 last_admin`).
 - A level change, a stop and a renewal also close the member's open chats.
 - **Errors** are `{"error": code, "code": code, "message": "..."}`.
@@ -1201,11 +1228,11 @@ Admins add console staff, change their level, stop them and renew their tokens (
 `{"staff": [{"id", "name", "role"}]}`: the staff who can sign in now and answer tickets, ordered by id, for choosing who a ticket goes to. **Permissions**: level manager. chat-service calls it with the caller's token and may present its certificate instead of `X-Internal-Token`.
 
 ### `GET /admin/team`
-`{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired` or `stopped`) and, when known, `custom_role_id` and `role_name` (custom roles), `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.
+`{"team": [member], "total": N}`, ordered by id. A member has `id`, `name`, `role`, `access` (`active`, `expired`, `unregistered` or `stopped`), `app` (`registered`; `waiting` for its first code; `none` for a token from before sign-in codes) and, when known, `last_sign_in_at`, `custom_role_id` and `role_name` (custom roles), `created_at`, `created_by`, `token_issued_at`, `token_expires_at`, `stopped_at`, `stopped_by`.
 
 ### `POST /admin/team`
 - **Request Body**: `id` (3 to 40 lowercase letters, digits, `-` or `_`), `name` (1-80 characters), `role` (`support`, `manager` or `custom` with `custom_role_id`), `reason` (1-1000 characters).
-- **Response `201 Created`**: `{"member": member, "token": "..."}`.
+- **Response `201 Created`**: `{"member": member, "token": "...", "app_key": "...", "app_qr": "data:image/png;base64,..."}`. `app_qr` is the QR code to scan, `app_key` the same secret for typing in. `Cache-Control: no-store`.
 - **Errors**: `400 invalid_id`, `invalid_name`, `invalid_role`, `invalid_reason`; `403 admin_server_only`; `404 role_not_found`; `409 id_taken`.
 - **Audit**: `team.add`, `REVIEWER_ADDED`.
 
@@ -1220,10 +1247,16 @@ Admins add console staff, change their level, stop them and renew their tokens (
 - **Audit**: `team.stop`, `REVIEWER_STOPPED`.
 
 ### `POST /admin/team/{id}/token`
-Replaces the token; the old one stops working. For a stopped member this ends the stop. Admins may renew their own token, not another admin's.
-- **Request Body**: `reason`. **Response `200 OK`**: `{"member": member, "token": "..."}`.
+Replaces the token and the app secret; the old token, app and sessions stop working. For a stopped member this ends the stop. Not for admins.
+- **Request Body**: `reason`. **Response `200 OK`**: as for `POST /admin/team`.
 - **Errors**: `400 invalid_reason`; `403 admin_server_only`; `404 not_found`.
 - **Audit**: `team.token_renew`, `REVIEWER_TOKEN_RENEWED`.
+
+### `POST /admin/team/{id}/register`
+Registers the member's authenticator app with a code that it shows. A code may be up to about a minute old, because the member has to send it.
+- **Request Body**: `code` (6 digits). No `reason`: it completes a change that had one. **Response `200 OK`**: `{"member": member}`.
+- **Errors**: `403 admin_server_only`; `404 not_found`; `409 nothing_to_register`; `422 wrong_code`; `429 locked` with `retry_after` in seconds after 5 wrong codes for the member in 15 minutes.
+- **Audit**: `team.app_register`, `REVIEWER_APP_REGISTERED`.
 
 ### `GET /admin/roles`
 `{"roles": [role], "permissions": [rule]}`. A role has `id`, `name`, `permissions`, `members` (how many staff have it), `created_at`, `created_by`, `updated_at`, `updated_by`. A rule is `{"permission": "jobs.cancel", "level": "support", "critical": false, "needs": ["jobs.view"]}`: the lowest level that has it, whether it is kept out of every custom role, and what it is useless without.

@@ -266,11 +266,22 @@ func ConnectConsoleWS(ctx context.Context, consoleURL, token string) (*WSClient,
 	}
 	wsTarget := fmt.Sprintf("%s://%s/api/chat/ws", scheme, u.Host)
 
+	var reqHeader http.Header
+	cookieVal, err := consoleGateCookieForURL(consoleURL)
+	if err != nil {
+		wsCancel()
+		return nil, fmt.Errorf("console gate cookie: %w", err)
+	}
+	if cookieVal != "" {
+		reqHeader = http.Header{}
+		reqHeader.Set("Cookie", (&http.Cookie{Name: consoleGateCookieName, Value: cookieVal}).String())
+	}
+
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 10 * time.Second,
 		Subprotocols:     []string{"kyc-console-auth", token},
 	}
-	conn, resp, err := dialer.DialContext(wsCtx, wsTarget, nil)
+	conn, resp, err := dialer.DialContext(wsCtx, wsTarget, reqHeader)
 	if err != nil {
 		wsCancel()
 		status := 0

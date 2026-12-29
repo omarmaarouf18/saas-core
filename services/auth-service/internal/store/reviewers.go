@@ -39,13 +39,21 @@ func (s *MongoDB) UndoStopReviewer(ctx context.Context, id string) error {
 	return nil
 }
 
-// RenewReviewerToken replaces a reviewer's token, so the old one stops
-// working, and ends a stop. It returns mongo.ErrNoDocuments when the reviewer
-// does not exist.
-func (s *MongoDB) RenewReviewerToken(ctx context.Context, id, token string, now time.Time) error {
+// RenewReviewerToken replaces a reviewer's token and the secret of their
+// authenticator app, and ends a stop. The old token, app, backup codes and
+// sessions stop working, and the new app has to be registered. It returns
+// mongo.ErrNoDocuments when the reviewer does not exist.
+func (s *MongoDB) RenewReviewerToken(ctx context.Context, id, token, appSecret string, now time.Time) error {
+	encrypted, err := s.encryptAppSecret(appSecret)
+	if err != nil {
+		return err
+	}
 	res, err := s.reviewers.UpdateOne(ctx, bson.M{"_id": id}, bson.M{
-		"$set":   bson.M{"token": hashToken(token), "token_issued_at": now},
-		"$unset": bson.M{"stopped_at": "", "stopped_by": ""},
+		"$set": bson.M{"token": hashToken(token), "token_issued_at": now, "app_secret": encrypted},
+		"$unset": bson.M{
+			"stopped_at": "", "stopped_by": "",
+			"app_registered_at": "", "app_last_step": "", "backup_codes": "",
+		},
 	})
 	if err != nil {
 		return fmt.Errorf("store: renew reviewer token: %w", err)

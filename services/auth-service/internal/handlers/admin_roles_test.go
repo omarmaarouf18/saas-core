@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -22,12 +23,8 @@ func text(m map[string]any, keys ...string) string {
 // TestCustomRoles: an admin brings someone in for one task, and they can do
 // that and nothing else.
 func TestCustomRoles(t *testing.T) {
-	a, s, cleanup := setupTestAuth(t)
-	if a == nil {
-		return
-	}
-	defer cleanup()
-	call := teamCaller(a)
+	b := newLoginBench(t)
+	s, call := b.s, b.call
 	addStaff(t, s, "boss", "boss-token", reviewerauth.RoleAdmin)
 	addStaff(t, s, "mona", "mona-token", reviewerauth.RoleManager)
 
@@ -40,10 +37,10 @@ func TestCustomRoles(t *testing.T) {
 		t.Errorf("the same name: %d %v", st, body)
 	}
 	st, added := call("boss-token", "POST", "/admin/team", `{"id":"temp","name":"Temp","role":"custom","custom_role_id":"`+id+`","reason":"r"}`)
-	token := text(added, "token")
 	if st != 201 || text(added, "member", "role") != "custom" || text(added, "member", "role_name") != "مراجعة المستندات" {
 		t.Fatalf("add with the role: %d %v", st, added)
 	}
+	token := b.enrolAndSignIn("boss-token", "temp", added)
 
 	verify := func() []any {
 		t.Helper()
@@ -179,18 +176,21 @@ func TestCustomRoles_Refusals(t *testing.T) {
 // TestListStaff_CustomRoles: a ticket can only go to someone who answers
 // tickets.
 func TestListStaff_CustomRoles(t *testing.T) {
-	a, s, cleanup := setupTestAuth(t)
-	if a == nil {
-		return
-	}
-	defer cleanup()
-	call := teamCaller(a)
-	addStaff(t, s, "boss", "boss-token", reviewerauth.RoleAdmin)
+	b := newLoginBench(t)
+	call := b.call
+	addStaff(t, b.s, "boss", "boss-token", reviewerauth.RoleAdmin)
 	for name, permissions := range map[string]string{"jobs": `"jobs.view"`, "tickets": `"tickets.view","tickets.reply"`} {
 		_, made := call("boss-token", "POST", "/admin/roles", `{"name":"`+name+`","permissions":[`+permissions+`],"reason":"r"}`)
-		if st, body := call("boss-token", "POST", "/admin/team", `{"id":"for-`+name+`","name":"N","role":"custom","custom_role_id":"`+text(made, "role", "id")+`","reason":"r"}`); st != 201 {
-			t.Fatalf("add: %d %v", st, body)
+		st, added := call("boss-token", "POST", "/admin/team", `{"id":"for-`+name+`","name":"N","role":"custom","custom_role_id":"`+text(made, "role", "id")+`","reason":"r"}`)
+		if st != 201 {
+			t.Fatalf("add: %d %v", st, added)
 		}
+		if name == "tickets" {
+			if _, body := call("boss-token", "GET", "/admin/staff", ""); strings.Contains(fmt.Sprint(body), "for-tickets") {
+				t.Errorf("someone who cannot sign in yet is offered: %v", body)
+			}
+		}
+		b.enrolAndSignIn("boss-token", "for-"+name, added)
 	}
 	_, body := call("boss-token", "GET", "/admin/staff", "")
 	raw, _ := json.Marshal(body)

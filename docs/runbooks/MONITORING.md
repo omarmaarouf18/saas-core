@@ -31,7 +31,7 @@ each, so that a full night's sleep is only interrupted by the first kind:
 | Check | Goes red when |
 | :--- | :--- |
 | `qd-critical` | a container is stopped or unhealthy (seen twice, 60 s apart, so a deploy does not alert), / is 95 % full, OTP emails fail and none got through in 30 min, a part of the [user check](#the-user-check) fails twice, 60 s apart, or the VM stopped pinging |
-| `qd-warning` | / is 85 % full, memory is low, a container restarted, the backup failed, some OTP emails fail, the gateway answered 20 or more requests with 5xx in 10 min, or 5 or more that are a quarter of all requests, 5 or more reads took over 5 s in 10 min, a part of the user check takes over 3 s, 3 or more push notifications fail in 30 min, notification-service runs without its database, the Telegram bot stopped, a public TLS certificate ends in less than 10 days |
+| `qd-warning` | / is 85 % full, memory is low, a container restarted, the backup failed, some OTP emails fail, the gateway answered 20 or more requests with 5xx in 10 min, or 5 or more that are a quarter of all requests, 5 or more reads took over 5 s in 10 min, a part of the user check takes over 3 s, 3 or more push notifications fail in 30 min, notification-service runs without its database, the Telegram bot stopped, 5 or more wrong codes or tokens at the console sign-in in 15 min, a public TLS certificate ends in less than 10 days |
 
 Without a warning ping URL the warnings go to `qd-critical` too, so an
 install from before this split keeps working.
@@ -431,6 +431,7 @@ is one line, `host not healthy: <reasons joined with "; ">`), then:
 | `gateway took 5s or more for N reads …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '\(([0-9hm]+m[0-9.]+\|([5-9]\|[0-9]{2,})(\.[0-9]+)?)s\)'` shows the routes; then as above |
 | `push notifications: N failed, …` | `docker logs --since 1h saas-notification-service 2>&1 \| grep FCM-PUSH` shows the reason: usually the Firebase key |
 | `notifications are not saved: …` | notification-service started while Mongo was down and does not reconnect. `docker restart saas-notification-service` once Mongo is up |
+| `console sign-in: N wrong codes or tokens …` | `docker logs --since 1h saas-auth-service 2>&1 \| grep CONSOLE-LOGIN`. `wrong code from "ip:…"` is a browser that never signed in, `"known:…"` one of the staff's own. Ask the staff first: a wrong clock on a phone does this too. `wrong token from "<id>"` means that someone had a right code of that person: if it was not them, stop them on the team page and give them a new token |
 | `the Telegram bot is not running` | `systemctl status quickdelivery-monitor-bot.service` and `journalctl -u quickdelivery-monitor-bot.service -n 30`, then `sudo systemctl restart quickdelivery-monitor-bot.service`. Until then critical alerts come once and `/status` does not answer |
 | `gateway answered N requests with 5xx …`, `gateway answered N of M requests …` | `docker logs --since 15m saas-api-gateway 2>&1 \| grep -E '→ 5[0-9][0-9]'` shows the routes; then the log of the service behind them |
 | `certificate of <host> expires in less than 10 days` / `could not be read` | Caddy renews by itself well before that, so renewal is failing: `docker logs --since 24h saas-caddy 2>&1 \| grep -i -E 'renew\|obtain\|error'`. Usual causes: DNS no longer points to the VM, or port 80/443 is closed |

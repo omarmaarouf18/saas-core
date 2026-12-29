@@ -45,7 +45,10 @@
 #      notification-service that started without its database and stays so
 #  12. the Telegram bot runs, if one is set up. Without it critical alerts are
 #      not repeated; the warning arrives, because healthchecks.io sends it
-# Only counts leave the logs of 6, 7 and 11: they hold emails and paths.
+#  13. console sign-in: wrong codes and tokens in the last LOGIN_WINDOW, counted
+#      in the auth-service log
+# Only counts leave the logs of 6, 7, 11 and 13: they hold emails, paths and
+# addresses.
 #
 # Secrets: both ping URLs and the test account are secrets. They live in the root-only ping files
 # (first line) and reach curl through a stdin config (-K -, like the SAS
@@ -90,6 +93,8 @@ HTTP_SLOW_MIN="${HTTP_SLOW_MIN:-5}" # reads that took 5 s or more
 NOTIF_CONTAINER="${NOTIF_CONTAINER:-saas-notification-service}"
 PUSH_WINDOW="${PUSH_WINDOW:-30m}"
 PUSH_FAIL_MIN="${PUSH_FAIL_MIN:-3}"
+LOGIN_WINDOW="${LOGIN_WINDOW:-15m}"
+LOGIN_WRONG_MIN="${LOGIN_WRONG_MIN:-5}"
 # The sign-in request of the test account, as JSON (install.sh --set-probe).
 PROBE_FILE="${PROBE_FILE:-/etc/quickdelivery-monitor/probe}"
 PROBE_URL="${PROBE_URL:-https://api.logiclinkeg.tech}"
@@ -390,6 +395,14 @@ fi
 # --- 12. Telegram bot -------------------------------------------------------------------
 if [ -f "$BOT_FILE" ] && ! systemctl is-active --quiet quickdelivery-monitor-bot.service; then
 	fail_add "the Telegram bot is not running"
+fi
+
+# --- 13. console sign-in ------------------------------------------------------------------
+# recordWrongLogin in auth-service writes these lines.
+login_wrong_re='^[0-9/]+ [0-9:.]+ \[CONSOLE-LOGIN\] wrong (code|token) from '
+login_wrong="$(count_log "$AUTH_CONTAINER" "$LOGIN_WINDOW" "$login_wrong_re")"
+if [ "$login_wrong" -ge "$LOGIN_WRONG_MIN" ]; then
+	fail_add "console sign-in: $login_wrong wrong codes or tokens in $LOGIN_WINDOW"
 fi
 
 # --- result: ping, then log the outcome (the log is neutral: ok or findings) ------

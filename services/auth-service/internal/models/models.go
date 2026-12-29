@@ -493,6 +493,20 @@ type Reviewer struct {
 	TokenIssuedAt *time.Time `json:"token_issued_at,omitempty" bson:"token_issued_at,omitempty"`
 	StoppedAt     *time.Time `json:"stopped_at,omitempty"      bson:"stopped_at,omitempty"`
 	StoppedBy     string     `json:"stopped_by,omitempty"      bson:"stopped_by,omitempty"`
+
+	// AppSecret is the encrypted secret of their authenticator app. It is made
+	// together with the token, so a reviewer without one has a token from
+	// before console sign-in asked for a code.
+	AppSecret string `json:"-" bson:"app_secret,omitempty"`
+	// AppRegisteredAt is set once an admin entered a code that the app showed.
+	AppRegisteredAt *time.Time `json:"-" bson:"app_registered_at,omitempty"`
+	// AppLastStep is the period of the last code they used. A code of that
+	// period or an earlier one is refused, so each works once.
+	AppLastStep int64 `json:"-" bson:"app_last_step,omitempty"`
+	// BackupCodes are the digests of the unused ones.
+	BackupCodes []string `json:"-" bson:"backup_codes,omitempty"`
+	// LastSignInAt is the last sign-in to the console.
+	LastSignInAt *time.Time `json:"-" bson:"last_sign_in_at,omitempty"`
 }
 
 // CustomRole is a console role an admin put together for one task, beside the
@@ -533,6 +547,9 @@ const (
 	ReviewerActive  = "active"
 	ReviewerExpired = "expired"
 	ReviewerStopped = "stopped"
+	// ReviewerUnregistered has a token and a QR code, and waits for an admin
+	// to register the authenticator app.
+	ReviewerUnregistered = "unregistered"
 )
 
 // TokenExpiresAt returns when the token stops working, or nil when it has not
@@ -552,6 +569,9 @@ func (r *Reviewer) Access(now time.Time) string {
 	}
 	if exp := r.TokenExpiresAt(); exp != nil && !now.Before(*exp) {
 		return ReviewerExpired
+	}
+	if r.AppSecret != "" && r.AppRegisteredAt == nil {
+		return ReviewerUnregistered
 	}
 	return ReviewerActive
 }
