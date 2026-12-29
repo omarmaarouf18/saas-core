@@ -69,7 +69,7 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 
 | Area | Status | Detail |
 | :--- | :--- | :--- |
-| Sign in with Google and Apple | Google: in production on Android in the customer app, tried by the owner. Apple and iPhone: done in code, off (#12) | SOCIAL-SIGN-IN, [docs/runbooks/SOCIAL-SIGN-IN.md](docs/runbooks/SOCIAL-SIGN-IN.md) |
+| Sign in with Google and Apple | Google: in production on Android; tried by the owner in the customer app, not yet in Console. Employees has no button, by decision. Apple and iPhone: done in code, off (#12) | SOCIAL-SIGN-IN, SOCIAL-ROLE-BY-APP, EMPLOYEES-NO-GOOGLE, [docs/runbooks/SOCIAL-SIGN-IN.md](docs/runbooks/SOCIAL-SIGN-IN.md) |
 | Auth: signup, login, OTP via Resend, 2FA, email change | Done | `services/auth-service`, changelog new-features |
 | Account deletion: closed at once, erased after 30 days, sign-in brings it back | Partial (public deletion page missing, #61) | ACCOUNT-DELETE |
 | Sign-in restored on a new Android phone | Partial (server only, off until `RESTORE_KEY_*` is set, #63) | RESTORE-SIGN-IN |
@@ -77,7 +77,8 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Account suspension and reviewer account directory | Done | ADR-0022 |
 | KYC/KYB/KYE upload and review, reviewer console | Done | ADR-0021, ADR-0013, FE-OWNER-2b |
 | Ops console v2 + admin API (overview, jobs, services moderation, subscriptions queue, audit, app versions, admin notifications) | Done | ADR-0023, ADMIN-API, ADMIN-API-FIX, [docs/api/ADMIN_API.md](docs/api/ADMIN_API.md) |
-| Console staff levels, team page, ticket transfer, approval requests | Done; the pinned chat image has it too | ADR-0033, CONSOLE-LEVELS-1, CONSOLE-TEAM-1, CONSOLE-TRANSFER-1, CONSOLE-APPROVALS-1 |
+| Console staff levels, team page, ticket transfer, approval requests; admin access given on the server only | Done; the pinned chat image has it too | ADR-0033, CONSOLE-LEVELS-1, CONSOLE-TEAM-1, CONSOLE-TRANSFER-1, CONSOLE-APPROVALS-1, CONSOLE-ADMIN-1 |
+| Console account and service profiles, custom roles, two-week overview comparison | Done | ADR-0033, CONSOLE-PROFILES-1, CONSOLE-OVERVIEW-1, CHAT-WEFT-ROLES. What each level may do: `shared/infra/reviewerauth/permission.go` |
 | Console sign-in with authenticator app and token | Done (merged, not released) | ADR-0033 §8, CONSOLE-TOTP (#125); console in `kyc-reviewer-console` PR 11, release auth-service first |
 | Admin announcements in the app | Done | In-app announcement tile, `AnnouncementDetailSheet`, deep links (FE-NOTIF-RENDER) |
 | Services directory, owner config, geofence radius | Done | ADR-0014 |
@@ -91,7 +92,7 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Working-hours out-of-service badge and booking gate | Done | ADR-0025 |
 | Booking with sequential accept/decline cascade dispatch | Done | changelog new-features |
 | Negotiable transport pricing (one-shot propose/respond) | Done | ADR-0006, ADR-0009 |
-| Delivery/shipping GPS trail settlement and reconciliation | Done | ADR-0007 |
+| Delivery/shipping GPS trail settlement and reconciliation; cash that is not the price is flagged (`cash_review`) | Done (no proof of delivery) | ADR-0007, COD-CASH-GUARD |
 | Live employee map tracking | Done | ADR-0008 |
 | Employee cancellation request, owner approval | Done | ADR-0027 |
 | Escrow per job, wallet, ledger, owner payouts; no platform commission | Done | ADR-0002, ADR-0017, NO-COMMISSION |
@@ -100,20 +101,24 @@ Status words: **Done** (in code, tested), **Partial**, **Deferred** (by decision
 | Notifications: SSE with replay of missed events and heartbeats, app reconnects, history, read state | Done | `services/notification-service`, SSE-REPLAY, SSE-RECONNECT, QUICK-FIXES-1, NOTIF-CUSTOMER |
 | Android push (FCM, per-device AR/EN): HTTP v1 dispatch, `qd_default` channel, permission prompt, structured deep link routing | Done (on-device delivery unverified) | PUSH-BE, PUSH-FCM, PUSH-L10N, FE-NOTIF-RENDER, [frontend/docs/PUSH.md](frontend/docs/PUSH.md) |
 | App 2.0.0 redesign A only: all roles on redesign A, legacy screens/widgets removed | Done | FE-CLEANUP |
-| Client app version gate: persistent Mongo-backed store, fail-closed, admin API | Done | ADR-0018, ADMIN-API, ADMIN-API-FIX |
-| Release tooling: `make release` (GitHub and GitLab), deploy verification | Done | WF-RELEASE, CONTINUITY, [docs/RELEASE.md](docs/RELEASE.md) |
+| Client app version gate: persistent Mongo-backed store, fail-closed, admin API, a download link per app | Done; enforcement not turned on yet (#7) | ADR-0018, ADMIN-API, ADMIN-API-FIX, FORCE-UPDATE |
+| App updates without a store release (Shorebird, Dart code only) | Done; tried on the owner's Android phone, not on iPhone or a Google Play install | SHOREBIRD-1, [frontend/docs/SHOREBIRD.md](frontend/docs/SHOREBIRD.md) |
+| App animations and the sign-in journey with the pigeon | Done | MOTION-1, AUTH-FLIGHT, LOGIN-SHORTEN |
+| Release tooling: `make release` (GitHub and GitLab), deploy verification, automatic rollback to the last good version | Done | WF-RELEASE, CONTINUITY, DEPLOY-ROLLBACK, CADDY-CHECK, [docs/RELEASE.md](docs/RELEASE.md) |
 | Off-host backups: encrypted daily off-host backup, systemd timer, verify, restore runbook | Done | OPS-BACKUP, OPS-BACKUP2, [docs/runbooks/BACKUP-RESTORE.md](docs/runbooks/BACKUP-RESTORE.md) |
 | Release and deploy without GitHub | Done, one real takeover through GitLab on 2026-12-26 | CONTINUITY, [docs/runbooks/GITHUB-DOWN.md](docs/runbooks/GITHUB-DOWN.md) |
-| Monitoring: host health check, systemd timer, critical and warning alerts (disk, containers, OTP email, 5xx, certificates) | Done | OBS-MIN, ALERT-LEVELS, [docs/runbooks/MONITORING.md](docs/runbooks/MONITORING.md) |
+| Monitoring: host health check, a sign-in check as an ordinary user, critical and warning alerts, private Telegram bot, container logs in the journal | Done | OBS-MIN, ALERT-LEVELS, MONITOR-BOT, MONITOR-PROBE, [docs/runbooks/MONITORING.md](docs/runbooks/MONITORING.md) |
 | Localization EN and Egyptian Arabic, RTL | Done | `frontend/lib/l10n/`, changelog localization-infrastructure |
 | Frontend UX behaviour audit 2026-09 (62 findings) | Done | [docs/history/frontend/UI_UX_AUDIT_2026-09.md](docs/history/frontend/UI_UX_AUDIT_2026-09.md) |
 | Frontend visual audit 2026-09 | Done (step V3 reverted) | [docs/history/frontend/UI_VISUAL_AUDIT_2026-09.md](docs/history/frontend/UI_VISUAL_AUDIT_2026-09.md) |
+| Revoked tokens stay revoked when Redis loses its data | Done | REVOKE-GEN |
+| One MongoDB user per service | Partial: in code; the owner switches production with [docs/runbooks/MONGO-USERS.md](docs/runbooks/MONGO-USERS.md) | MONGO-USERS (SEC-17) |
 | Security hygiene A1–A6, frontend B1–B3 | Done | changelog security-fixes and bug-fixes |
 | Server-side hardening P0 (SEC-01a/02/03/07, SEC-07b, OBS-01, BE-20) | Done | changelog security-fixes and bug-fixes |
 | Workflow tooling WF-02 (push gate lock/delete-skip, commit/worktree helpers) | Done | changelog infrastructure, `docs/WORKFLOW.md` |
 | Waddify rebrand (name, theme, icons) | Done in code (app 2.2.0+1) | ADR-0029; REBRAND-DOCS, REBRAND-NAME, REBRAND-ICON, REBRAND-THEME (Nile/Ink/Sand palette, rating stars kept gold, Readex Pro, `QdBrandMark`). Open: on-device check, release, owner items #59 (tracker #54) |
-| Three client apps from one codebase: Waddify (customer), Waddify Console (owner), Waddify Employees (staff) | Done in code (3.0.0+1, Android) | ADR-0030, SPLIT-APPS: Android flavors `customer` / `console` / `employees` (`app.waddify`, `app.waddify.console`, `app.waddify.employees`), `APP_CLIENT` define, `X-App-Client` header, role gating with a wrong-app page, signup per app (none in Employees). Firebase apps registered. iOS flavors/schemes and bundle IDs added (STORE-PIPELINE). Open: device check, iOS push, per-client version gate |
-| Store testing pipeline: Google Play internal/closed + TestFlight internal/external for the three apps | Partial: builds have reached Play internal testing and TestFlight, but runs still fail at times; promotion never run | STORE-PIPELINE: Fastlane in `frontend/.github/workflows/store-*.yml` (mobile repo); push to `main` → Play internal + TestFlight internal, manual promote to closed; iOS signing via fastlane match (`waddify-ios-certificates`). Runbook [frontend/docs/STORE_TESTING.md](frontend/docs/STORE_TESTING.md) |
+| Three client apps from one codebase: Waddify (customer), Waddify Console (owner), Waddify Employees (staff) | Done in code (3.0.0+1, Android) | ADR-0030, SPLIT-APPS: Android flavors `customer` / `console` / `employees` (`app.waddify`, `app.waddify.console`, `app.waddify.employees`), `APP_CLIENT` define, `X-App-Client` header, role gating with a wrong-app page, signup per app (none in Employees). Firebase apps registered. iOS flavors/schemes and bundle IDs added (STORE-PIPELINE). Open: iOS push, a minimum version per app, a full check on devices |
+| Store testing pipeline: Google Play internal/closed + TestFlight internal/external for the three apps | Partial: builds reach Play internal testing and TestFlight; promotion never run | STORE-PIPELINE: Fastlane in `frontend/.github/workflows/store-*.yml` (mobile repo); push to `main` → Play internal + TestFlight internal, manual promote to closed; iOS signing via fastlane match (`waddify-ios-certificates`). Runbook [frontend/docs/STORE_TESTING.md](frontend/docs/STORE_TESTING.md) |
 | Independent ("solo") driver accounts | Proposed | ADR-0019 |
 | Female-only ride preference | Proposed | ADR-0020 |
 
@@ -137,7 +142,7 @@ Frontend screen-level status: [docs/frontend/STATUS.md](docs/frontend/STATUS.md)
 
 ## Known open items
 
-Re-checked against `logic-exploitation` on 2026-12-26 (chat image, sign-in, stores and monitoring on 2026-12-29), except items marked unverified. A number such as #17 is
+Re-checked against `logic-exploitation` on 2026-12-29, except items marked unverified. A number such as #17 is
 a GitHub issue. Evidence is in the named worklogs.
 
 Backend:
@@ -150,6 +155,11 @@ Backend:
 - chat-service reads `MONGO_INITDB_DATABASE`, not `CHAT_MONGO_DATABASE`, so the e2e cleanup never removes chat data (ACCOUNT-DELETE).
 - The local gate only warns about called Go standard-library vulnerabilities; CI blocks on them (GO-1-26-11).
 - On a VM without certificates, `deploy.yml` creates mTLS keys the containers cannot read (CONTINUITY).
+- notification-service does not reconnect when it started without MongoDB; the monitor warns (MONITOR-PROBE).
+- `LOG_LEVEL` is set for the services and read by none of them (MONITOR-PROBE).
+- `GetJob`, `GetServiceByID`, `GetWallet`, `GetByEmail` and `GetByUsername` still read a database outage as "missing" (CODE-AUDIT-1).
+- `TestSSEHub_FCMPushParallelDeliveryAndStaleTokenCleanup` has a data race in the test; fix it before `-race` goes into CI (COD-CASH-GUARD).
+- The console has no name for the `cash_review` flag (`web/js/pages/jobs.js` in `kyc-reviewer-console`, COD-CASH-GUARD).
 
 Frontend:
 - Session tokens are sent as `*_token` fields (FE-DEEPLINK-IDS). The server must keep the old `_id` names until older apps are
