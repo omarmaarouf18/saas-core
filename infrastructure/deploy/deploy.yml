@@ -380,10 +380,12 @@ jobs:
 
           # The public entry point: its admin API answers only once the
           # Caddyfile is loaded.
+          # 127.0.0.1, not localhost: Caddy listens on IPv4 only, and the
+          # image's wget tries IPv6 for localhost and gives up.
           if docker compose config --services | grep -x caddy >/dev/null; then
             SUCCESS=0
             for i in $(seq 1 $MAX_RETRIES); do
-              if docker exec saas-caddy wget -q -O /dev/null http://localhost:2019/config/ 2>/dev/null; then
+              if docker exec saas-caddy wget -q -O /dev/null http://127.0.0.1:2019/config/ 2>/dev/null; then
                 echo "caddy health check passed"
                 SUCCESS=1
                 break
@@ -562,10 +564,12 @@ jobs:
 
             # The public entry point: its admin API answers only once the
             # Caddyfile is loaded.
+            # 127.0.0.1, not localhost: Caddy listens on IPv4 only, and the
+            # image's wget tries IPv6 for localhost and gives up.
             if docker compose config --services | grep -x caddy >/dev/null; then
               SUCCESS=0
               for i in $(seq 1 $MAX_RETRIES); do
-                if docker exec saas-caddy wget -q -O /dev/null http://localhost:2019/config/ 2>/dev/null; then
+                if docker exec saas-caddy wget -q -O /dev/null http://127.0.0.1:2019/config/ 2>/dev/null; then
                   echo "caddy health check passed"
                   SUCCESS=1
                   break
