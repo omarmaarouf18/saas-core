@@ -5,6 +5,8 @@ app that is already on the phone. A bug in a screen, a text or an animation can
 be fixed in minutes instead of waiting for a store release.
 
 **State: on.** The account, the three apps and the GitHub key exist since 2026-12-28.
+A patch and its rollback were tried on 2026-12-29 on a real Android phone (Employees,
+`3.0.0+870`, patch 1): both worked. On an iPhone, only the build of a patch was tried.
 From the first build on `main` of `quick-delivery-mobile` that has `shorebird.yaml`, each
 build is also uploaded to Shorebird and can be patched. To turn it off, remove
 `shorebird.yaml` and its line in `pubspec.yaml`: builds are then plain Flutter builds.
@@ -118,6 +120,8 @@ as `3.0.0+91`. Patches are made for that exact version.
 |---|---|---|
 | Website / GitHub APK | workflow run × 10 | `3.0.0+860` |
 | Play and TestFlight | workflow run × 10 + attempt (1 to 9) | `3.0.0+91` |
+
+The APKs are for phones only (no x86_64), and patches follow the release by themselves.
 
 Every channel and every version needs its own patch. If phones run both versions
 above, publish the patch twice.
