@@ -63,8 +63,8 @@ The scope is the union over all changed paths; for each path the first matching 
 1. **Environment Setup**: Exports default authenticated connection strings for host-level integration testing against local Docker containers (`MONGO_URI` and `REDIS_URI`).
 2. **Go Formatting (`gofmt`)**: `gofmt -l .` on a full run, otherwise `gofmt -l` on the scoped module directories (and `tests/contracts`).
 3. **Dart Formatting (`dart format`)** (frontend scope): `dart format --output=none --set-exit-if-changed lib/` in `frontend/`.
-4. **Markdown Commit SHA Verification** (docs scope):
-   - Scans **all `.md` files repo-wide** for 40-character hexadecimal strings and verifies each commit exists (`git cat-file -e "$sha^{commit}"`) and is an ancestor of `HEAD`.
+4. **Markdown Commit SHA Verification** (`scripts/check-md-shas.sh`, also run by CI; docs scope):
+   - Scans **all `.md` files repo-wide**, tracked or new, for 40-character hexadecimal strings and verifies each commit exists (`git cat-file -e "$sha^{commit}"`) and is an ancestor of `HEAD`. Files that git ignores (build output) are left alone.
    - *Historical Context*: Scope was originally restricted to `docs/changelog/*.md`. It was widened repo-wide after an incident where a fabricated commit SHA located outside `docs/changelog/` went undetected by the local hook.
 5. **Go Version Drift Guard** (`scripts/check-go-version.sh`, also run by CI; whenever a Go module is in scope): reads `GO_VERSION` from `tools/versions.env` (nothing is hard-coded) and asserts that `go.work` and every `services/*`, `shared/infra`, `tools/*`, `tests/*` `go.mod` have `go <major.minor>` and `toolchain go<GO_VERSION>`, that every `go-version:` line in `.github/workflows/ci.yml` (at least one, any quoting) equals `GO_VERSION`, and that every `FROM golang:x.y.z` in `services/*/Dockerfile` equals it.
 6. **Per-Module Go Build, Vet, Test, and Security Scans** for each module in scope (all 6 on a full run: `services/api-gateway`, `services/auth-service`, `services/chat-service`, `services/notification-service`, `services/user-service`, `shared/infra`):
@@ -73,6 +73,7 @@ The scope is the union over all changed paths; for each path the first matching 
      - **integration** — the test binary links `go.mongodb.org/mongo-driver` or `github.com/redis/go-redis`: `go test -count=1`, always run, under the CI lock;
      - **repo-reader** — `shared/infra/docgen` (walks docs/, frontend/, services/): `go test -count=1`, no lock;
      - **unit** — everything else: plain `go test`, so an unchanged package is served from the Go test cache (`(cached)`), no lock.
+     Every group runs through `scripts/go-test-noskip.sh`: a skipped test blocks, because a skip here means a missing Mongo or Redis or a wrong address.
      The split is by linkage, so it fails safe: a test cannot reach Mongo/Redis without linking a driver, and a package that links one only for a fake still runs every time. Timing lines: `go-test-unit:<mod>`, `go-test-repo-reader:<mod>`, `go-test-integration:<mod>`.
    - `GOWORK=off govulncheck -format json ./...` via `scripts/govulncheck-module.sh` (warns on called stdlib vulnerabilities, blocks on called third-party vulnerabilities; see [Pinned tool versions](#pinned-tool-versions-toolsversionsenv) for the CI difference). A govulncheck error blocks too, printing `BLOCKED: govulncheck error in <mod>` and govulncheck's stderr: an exit code other than 0 or 3, or output with no JSON `config` message. In `-format json` mode govulncheck v1.8.0 exits 0 even when it finds vulnerabilities (3 is text mode only), 1 on errors such as packages that fail to load, and 2 on usage errors. Setting `GOVULNCHECK_BIN` in the environment overrides the pinned binary, with a `NOTE:` line (used to test this path, e.g. `GOVULNCHECK_BIN=/bin/false make ci-full`).
    - `gosec ./...`
@@ -184,7 +185,7 @@ Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable*
 2. **`build-test`**:
    - Spawns MongoDB (`mongo:7`) and Redis (`redis:7-alpine`) service containers.
    - Matrix execution across 6 Go modules (`api-gateway`, `auth-service`, `chat-service`, `notification-service`, `user-service`, `shared-infra`).
-   - Executes `go mod download`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, then `bash scripts/install-tools.sh` (same pinned versions as the local hook) and the resulting `govulncheck ./...` (with `GOWORK=off`) and `gosec ./...` binaries.
+   - Executes `go mod download`, `go build ./...`, `go vet ./...`, `scripts/go-test-noskip.sh -count=1 ./...` (a skipped test fails, as in the local gate), then `bash scripts/install-tools.sh` (same pinned versions as the local hook) and the resulting `govulncheck ./...` (with `GOWORK=off`) and `gosec ./...` binaries.
 3. **`secret-scan`** (WF-03): installs the pinned gitleaks with `scripts/install-tools.sh` and runs `scripts/gitleaks-scan.sh range` on `github.event.before..github.sha` for a push (an all-zero or unknown `before` scans the head commit only) or base..head for a pull request.
 4. **`contracts-test`** (WF-03): `go test -v -count=1 ./...` in `tests/contracts` — the local gate always ran it; CI did not before WF-03.
 5. **`e2e-hermetic`** (check name `Hermetic E2E`): `scripts/e2e-hermetic.sh` with Mongo and Redis service containers, on every pull request and push.
@@ -231,11 +232,12 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 3. **Execution Steps**:
    - Links `/home/deploybot/.env` into the checkout and makes sure the mTLS certificates exist.
    - `docker compose config --quiet`: Validates compose file syntax (fails job immediately if malformed).
+   - `caddy validate`: a broken `Caddyfile` stops the deploy before any running container is touched.
    - Pre-flight: runs every service's new image with `--check-env`; a failure stops the deploy before any running container is touched (ADR-0015).
    - `docker compose pull`: Downloads updated production container images from GHCR.
    - `docker compose up -d --remove-orphans`: Applies container updates in detached mode.
-   - Health Check: probes each of the 5 services from inside its own container, up to 12 attempts, 5 seconds apart.
-   - Rollback: if a health check fails, restores the previous `docker-compose.yml` and checks health again (see [DEPLOYMENT.md §7.4](DEPLOYMENT.md#74-rollback-procedures-automated--manual)).
+   - Health Check: probes each of the 5 services from inside its own container, and Caddy through its admin API, up to 12 attempts, 5 seconds apart.
+   - Rollback: if the containers do not start or a health check fails, restores the last good `docker-compose.yml` and `Caddyfile` and checks health again (see [DEPLOYMENT.md §7.4](DEPLOYMENT.md#74-rollback-procedures-automated--manual)).
    - Failure Diagnostics: On failure, prints the last 50 lines of logs (`docker compose logs --tail=50`) directly into GitHub Actions run output.
 
 ### Security Model & Privilege Boundary
@@ -250,27 +252,7 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 
 ## 4. Mobile Frontend Subtree Sync (`.github/workflows/sync-mobile-frontend.yml`)
 
-### Workflow Overview & Purpose
-`sync-mobile-frontend.yml` decouples the Flutter mobile application from the primary Go monorepo (`omarmaarouf18/saas-core`) by extracting the `frontend/` directory into a standalone repository (`omarmaarouf18/quick-delivery-mobile`).
-
-### Execution & Triggering
-- **Automatic Trigger**: Fires on `push` to `main` whenever changes touch `frontend/**` paths.
-- **Manual Trigger**: Can be manually executed anytime via `workflow_dispatch` on `main` or `logic-exploitation`.
-
-### Subtree Split Mechanism & Authentication
-1. **Checkout Repository**: Checks out `saas-core` with `fetch-depth: 0` (full history required for subtree splitting) and explicit `persist-credentials: false`.
-2. **Subtree Split**: Runs `git subtree split --prefix=frontend` to isolate `frontend/` history into a clean commit SHA.
-3. **App Token Generation & Remote Force-Push**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` scoped strictly to `quick-delivery-mobile`, and force-pushes the split SHA to `omarmaarouf18/quick-delivery-mobile:main` using:
-   ```bash
-   git push "https://x-access-token:${APP_TOKEN}@github.com/omarmaarouf18/quick-delivery-mobile.git" "${SPLIT_SHA}:refs/heads/main" --force
-   ```
-
-### Consumed Secrets & Required Scopes
-- **Primary Secrets**: `APP_ID` and `APP_PRIVATE_KEY` (GitHub App `quick-delivery-automation`).
-- **Repository Location**: Stored in `omarmaarouf18/saas-core` Actions secrets.
-- **Required App Installation Permissions**:
-  - **`Contents: Read and write`**: Required to force-push repository commits and branches to `quick-delivery-mobile`.
-  - **`Workflows: Read and write`**: **CRITICAL**. Required because `frontend/` contains `.github/workflows/build-apk.yml`. Pushing changes that modify files under `.github/workflows/` is rejected by GitHub API if the installation token lacks explicit workflow permissions.
+A push to `main` that touches `frontend/**` force-pushes that folder to `omarmaarouf18/quick-delivery-mobile:main`. It can also be started by hand (`workflow_dispatch`). The steps, the token and the known failures are in [frontend/docs/CI_CD.md](../frontend/docs/CI_CD.md), sections 2 and 6.
 
 ---
 
@@ -285,27 +267,9 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 
 ---
 
-## 5. Standalone Mobile Build & Release Pipeline (`build-apk.yml`)
+## 5. Mobile Build & Release Pipeline (`build-apk.yml`)
 
-### Workflow Location & Synchronization
-- **Source Location**: [frontend/.github/workflows/build-apk.yml](../frontend/.github/workflows/build-apk.yml) in `saas-core`.
-- **Target Location**: Root `.github/workflows/build-apk.yml` in `omarmaarouf18/quick-delivery-mobile` (propagated automatically via `sync-mobile-frontend.yml`).
-
-### Pipeline Execution Steps
-1. **Trigger**: Fires on `push` to `main` (or `workflow_dispatch`) inside `quick-delivery-mobile`.
-2. **Required secrets**: stops if the Android signing secrets are missing, or `MAPS_API_KEY` is (unless the variable `ALLOW_BUILD_WITHOUT_MAPS` is `true`).
-3. **Toolchain Setup**: Configures Java JDK 17 (Temurin) and Flutter.
-4. **Build Release APKs**: builds the three apps (Waddify, Waddify Console, Waddify Employees), each as a universal APK and one per ABI, signed with the upload key.
-5. **Artifact Upload**: Uploads the APKs as a run artifact (`app-release-<short_sha>`).
-6. **Create GitHub Release**: Uses `gh release create` to publish tag `app-release-<short_sha>` on `quick-delivery-mobile` with all APKs, plus `app-release.apk`, a copy of `waddify.apk` that the in-app update uses. Requires job permission `permissions: contents: write`.
-7. **Publish Release Info to Website**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` (scoped to `logiclink`), clones `omarmaarouf18/logiclink` marketing website, updates `app-release.json` with version, live release URL, timestamp, and size in MB, then commits and pushes to `logiclink:main`.
-
-The same repository also has manual workflows for the stores: `store-testing.yml`, `store-promote.yml` and `store-ios-signing.yml` ([frontend/docs/STORE_TESTING.md](../frontend/docs/STORE_TESTING.md)).
-
-### Consumed Secrets
-- **Primary Secrets**: `APP_ID` and `APP_PRIVATE_KEY` (GitHub App `quick-delivery-automation`), plus the build and signing secrets in section 6.
-- **Repository Location**: Stored in `omarmaarouf18/quick-delivery-mobile` Actions secrets.
-- **Required App Installation Scope**: `Contents: Read and write` on `omarmaarouf18/logiclink`.
+The source is [frontend/.github/workflows/build-apk.yml](../frontend/.github/workflows/build-apk.yml); it runs in `quick-delivery-mobile` after each sync and publishes the signed APKs of the three apps, the GitHub release and the website's `app-release.json`. The steps are in [frontend/docs/CI_CD.md](../frontend/docs/CI_CD.md), section 3. The manual store workflows (`store-testing.yml`, `store-promote.yml`, `store-ios-signing.yml`) are in [frontend/docs/STORE_TESTING.md](../frontend/docs/STORE_TESTING.md).
 
 ---
 
@@ -330,44 +294,7 @@ This table is the only secrets inventory; other documents link here. The platfor
 
 ## 7. End-to-End Operational Lifecycle
 
-The trigger and data flow across the repositories:
-
-```text
-                     [ Developer Work ]
-                             │
-                             ▼
-              Push to 'logic-exploitation'
-                             │
-            (Local Pre-Push Hook: .githooks/pre-push)
-                             │
-                             ▼
-       GitHub Actions CI (.github/workflows/ci.yml)
-           (Lint, Go Mod Build/Test/Sec, Flutter)
-                             │
-                             ▼
-      `make release` (fast-forwards 'main' when both gates pass)
-                             │
-           ┌─────────────────┴─────────────────┐
-           ▼                                   ▼
-.github/workflows/build-and-publish.yml    .github/workflows/sync-mobile-frontend.yml
-  ├─► Build GHCR Docker images               ├─► `git subtree split --prefix=frontend`
-  └─► Sync the deploy files                  └─► Force-push to `quick-delivery-mobile:main`
-      in `saas-core-deploy`                       (using a GitHub App token)
-           │                                           │
-           ▼                                           ▼
-   `deploy.yml` on the VM's runner        .github/workflows/build-apk.yml
-   (pre-flight, pull, up,                 (in `quick-delivery-mobile`)
-   health check, rollback)                            │
-                                                      ├─► Three signed release APKs
-                                                      ├─► `gh release create app-release-<sha>`
-                                                      └─► Push `app-release.json` update
-                                                          to `logiclink:main`
-                                                          (using a GitHub App token)
-                                                               │
-                                                               ▼
-                                                      Vercel Production Web Site
-                                                      (logiclinkeg.tech auto-deploy)
-```
+The flow across the repositories, from a push to the VM and the website, is the diagram in [REPOSITORY_MAP.md §1](REPOSITORY_MAP.md#1-architectural-flowchart--pipeline-triggers).
 
 ---
 

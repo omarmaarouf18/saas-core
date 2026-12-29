@@ -39,6 +39,7 @@ type AdminJobSummary struct {
 	Recipient          *models.JobRecipient   `json:"recipient,omitempty"`
 	PackageDetails     *models.PackageDetails `json:"package_details,omitempty"`
 	DistanceReview     *models.DistanceReview `json:"distance_review,omitempty"`
+	CashReview         *models.CashReview     `json:"cash_review,omitempty"`
 	CreatedAt          time.Time              `json:"created_at"`
 	UpdatedAt          time.Time              `json:"updated_at"`
 }
@@ -307,6 +308,7 @@ func (u *UserService) AdminListJobs(w http.ResponseWriter, r *http.Request) {
 			Recipient:          maskedRecipient(j.Recipient),
 			PackageDetails:     j.PackageDetails,
 			DistanceReview:     j.DistanceReview,
+			CashReview:         j.CashReview,
 			CreatedAt:          j.CreatedAt,
 			UpdatedAt:          j.UpdatedAt,
 		})
@@ -399,6 +401,9 @@ func (u *UserService) AdminJobDetail(w http.ResponseWriter, r *http.Request) {
 	reconFlags := map[string]any{}
 	if job.DistanceReview != nil {
 		reconFlags["distance_review"] = job.DistanceReview
+	}
+	if job.CashReview != nil {
+		reconFlags["cash_review"] = job.CashReview
 	}
 	if job.EscrowFailureReason != "" {
 		reconFlags["escrow_failure_reason"] = job.EscrowFailureReason

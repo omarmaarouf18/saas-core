@@ -116,7 +116,10 @@ backed up nor listed there as deliberately left out.
 ### What is NOT in the backup
 
 - The age private key itself (by design: keep it offline, step 1).
-- Redis (cache-like data with TTLs, by decision).
+- Redis (cache-like data with TTLs, by decision). It also holds the list of
+  revoked tokens, so an empty Redis next to a restored MongoDB signs everyone out
+  on purpose ([revocation marker](../DEPLOYMENT.md#revocation-marker-in-redis-jwtstore_generation)).
+  Services from before REVOKE-GEN do not: there, revoked tokens work again.
 - The mTLS certs in the deploy dir's `certs/` (regenerable) and `caddy_config`.
 - Point-in-time consistency: a standalone mongod has no oplog, so writes made
   during the few seconds of the dump can land in some collections and not
@@ -564,6 +567,9 @@ commands in a root shell (`sudo -i`).
    mongorestore restores them (its log says `restoring users from archive`).
    If you changed the Mongo root password after that backup, check in step 6
    that the services can still log in.
+   If the services have their own Mongo users (`mongo-users.sh status`), run
+   `mongo-users.sh create` now: it gives the users the passwords that `.env`
+   has, whatever the archive held ([MONGO-USERS.md](MONGO-USERS.md)).
 
 5. **Volumes** (only if they are lost or damaged). Extraction adds and
    overwrites files and keeps files that are not in the archive. It keeps the

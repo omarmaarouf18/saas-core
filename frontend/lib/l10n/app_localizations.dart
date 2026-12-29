@@ -2885,7 +2885,7 @@ abstract class AppLocalizations {
   /// FE-AUTH-ACCOUNT redesigned update-required screen.
   ///
   /// In en, this message translates to:
-  /// **'This version doesn\'t work anymore. Install the new one to keep using Waddify.'**
+  /// **'This version doesn\'t work anymore. Install the new one, then delete the old one if it\'s still there. If your phone refuses the new one, delete the old one first and try again. Your account and orders are safe.'**
   String get updBody;
 
   /// FE-AUTH-ACCOUNT redesigned update-required screen.
@@ -3055,6 +3055,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This request already changed, it may have run out. The order was refreshed.'**
   String get ownCancelReqConflict;
+
+  /// COD-CASH-GUARD: owner order page, the courier recorded another amount than the price.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash differs from the price, review'**
+  String get ownCashReviewTitle;
+
+  /// COD-CASH-GUARD: both amounts are formatted with the currency.
+  ///
+  /// In en, this message translates to:
+  /// **'The courier recorded {recorded}. The order price is {expected}.'**
+  String ownCashReviewBody(String recorded, String expected);
 
   /// FE-OWNER-1 redesigned owner screens.
   ///

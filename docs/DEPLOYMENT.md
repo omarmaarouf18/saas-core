@@ -326,10 +326,11 @@ Production deployments on `omarmaarouf18/saas-core-deploy` are automatically exe
 ### 7.1 Automated Deployment Flow
 1. When developer changes are pushed to `main` in `saas-core`, `build-and-publish.yml` builds the service images, pushes them to GHCR, and copies `docker-compose.prod.yml` (with the new image tags), `Caddyfile` and `deploy.yml` from `infrastructure/deploy/` to `saas-core-deploy`. The chat image is whatever tag `docker-compose.prod.yml` pins.
 2. The push to `saas-core-deploy`'s `main` branch automatically triggers `.github/workflows/deploy.yml` on the self-hosted runner.
-3. The runner links `/home/deploybot/.env` into its checkout, makes sure the mTLS certificates are in place, and validates the compose file.
+3. The runner links `/home/deploybot/.env` into its checkout, makes sure the mTLS certificates are in place, and validates the compose file and the `Caddyfile` (`caddy validate`, with the image and variables Caddy will really start with).
 4. **Pre-flight**: every service's new image runs once with `--check-env`. If one rejects its configuration the deploy stops here and the running containers are not touched.
 5. `docker compose pull`, then `docker compose up -d --remove-orphans`. Only services whose image or configuration changed are recreated; everything is force-recreated only when the certificates were restored or regenerated. Caddy alone is recreated when the `Caddyfile` changed.
-6. **Health check**: each of the 5 services is probed from inside its own container, up to 12 times, 5 seconds apart. A failure triggers the rollback in 7.4.
+6. **Health check**: each of the 5 services is probed from inside its own container, and Caddy through its admin API, up to 12 times, 5 seconds apart. A failure here, or in step 5's `up -d`, triggers the rollback in 7.4.
+7. The `docker-compose.yml` and `Caddyfile` that passed are copied to `/home/deploybot/.last-good/`.
 
 ### 7.2 Security Boundary & Privilege Model
 > [!NOTE]
@@ -349,26 +350,26 @@ docker exec saas-api-gateway curl -sk https://localhost:8080/health
 
 ### 7.4 Rollback Procedures (Automated & Manual)
 
-#### Automated Health-Failure Rollback (Continuous Deployment)
-When `.github/workflows/deploy.yml` detects a health check failure across any of the 5 microservices during deployment, it triggers the automated `Rollback on Health Failure` step:
+#### Automated Rollback (Continuous Deployment)
+When `docker compose up -d` fails, or one of the 5 microservices or Caddy fails its health check, `.github/workflows/deploy.yml` runs its `Rollback on Failure` step:
 1. **Strict Shell Failure Mode (`set -euo pipefail`)**: Halts execution on any sub-command error, preventing silent masking of failed restore steps.
-2. **Compose Manifest Checkout**: Restores the previous working `docker-compose.yml` directly from Git history (`git checkout HEAD~1 -- docker-compose.yml`).
-3. **Container Recreation**: Runs `docker compose up -d --remove-orphans`; the restored image tags make compose recreate the affected services only.
-4. **Post-Rollback Health Verification (`verify_service_health`)**: Re-runs the full 5-service health retry loop against restored containers to verify recovery before exiting. If rollback containers also fail health checks, exits with code 1 and outputs `::error::CRITICAL: ROLLBACK FAILED HEALTH CHECK TOO`.
+2. **Restore**: Puts back `docker-compose.yml` and `Caddyfile` from `/home/deploybot/.last-good/`, the last version that passed the health checks. The previous commit is not used, because after two bad releases in a row it is the first bad one. Only while no good version is recorded (the first deploy with this step) does it take both files from `HEAD~1`.
+3. **Container Recreation**: Runs `docker compose up -d --remove-orphans`; the restored image tags make compose recreate the affected services only. Caddy is recreated when its `Caddyfile` changed.
+4. **Post-Rollback Health Verification (`verify_service_health`)**: Re-runs the full health retry loop (5 services and Caddy) against restored containers to verify recovery before exiting. If rollback containers also fail health checks, exits with code 1 and outputs `::error::CRITICAL: ROLLBACK FAILED HEALTH CHECK TOO`.
 
 #### Emergency Manual Rollback Procedure
 If automated deployment is interrupted, or if an issue requires manual operator intervention:
-1. Revert the last commit in any clone of `saas-core-deploy`; the push redeploys the previous version through the normal pipeline:
+1. Revert the last release commit in any clone of `saas-core-deploy` (the last commit there is not always a release, so find it by its message); the push redeploys the previous version through the normal pipeline:
    ```bash
-   git revert --no-edit HEAD
+   git revert --no-edit "$(git log -1 --format=%h --grep='^deploy: sync full structure')"
    git push origin main
    ```
-2. Or restore the previous image tags by hand on the production VM:
+2. Or restore the last good version by hand on the production VM. It is the last one that passed the health checks, so if that is the release you want to leave, use 1:
    ```bash
    cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
-   git fetch --deepen=1
-   git checkout HEAD~1 -- docker-compose.yml
+   cp --remove-destination /home/deploybot/.last-good/{docker-compose.yml,Caddyfile} .
    docker compose up -d --remove-orphans
+   docker compose up -d --force-recreate --no-deps caddy   # loads the restored Caddyfile
    docker compose ps
    docker exec saas-api-gateway curl -sk https://localhost:8080/health
    ```
@@ -492,6 +493,37 @@ Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one.
    docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning set jwt:store_generation 1 NX'
    ```
 
+##### Revocation marker in Redis (`jwt:store_generation`)
+
+Redis holds the list of revoked tokens. The marker says since when that list is complete: a Unix second, without a TTL. A token issued at or before it is refused, both on requests and on `POST /auth/refresh`, so its holder signs in again. `1` refuses nothing.
+
+| | Reads the marker | When it is missing |
+| :--- | :--- | :--- |
+| Chat (weft, newer than `sha-c01e05a`) | yes | writes the current second: every older token is refused |
+| saas-core services up to REVOKE-GEN | no: deleting it signs nobody out of them | nothing; tokens that were revoked work again if Redis loses its data |
+| saas-core services from REVOKE-GEN on | yes, in `jwtutil.ValidateToken` | if it was there before, writes the current second, as the chat does. The first time ever, auth-service writes `1` |
+
+auth-service remembers in MongoDB (`auth_db.service_state`) that the marker existed, so it also notices a Redis that lost its data while everything was stopped.
+
+**Before the release that contains REVOKE-GEN**, look at the marker, so that nobody has to sign in again:
+
+```bash
+docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning get jwt:store_generation'
+```
+
+- `1`: nothing to do.
+- Empty: set it to `1` with the `NX` command above. Without that, the chat may find it missing before auth-service writes it, and then every user signs in again.
+- A Unix second more than 8 days ago (`date -d @<value>`): nothing to do. A token can be used or refreshed for 8 days at most.
+- A later second: the chat wrote it when it first found no marker, or because Redis lost its data. The release makes every service refuse the tokens issued up to then. Wait until it is 8 days old, or accept that those users sign in again. Set it to `1` only if you are sure that Redis did not lose its data at that moment: otherwise revoked tokens work again.
+
+**To sign everyone out** (for example after a break-in), with REVOKE-GEN running everywhere:
+
+```bash
+docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning del jwt:store_generation'
+```
+
+Before REVOKE-GEN this command only affects the chat. A stolen signing key needs a new key as well (section 5.2), because its holder can sign new tokens.
+
 ##### Console service URLs (internal network)
 The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
 
@@ -562,6 +594,8 @@ sudo ufw enable
 docker compose logs -f
 docker compose logs -f auth-service
 ```
+
+Logs from before the last deploy: [MONITORING.md, Logs](runbooks/MONITORING.md#logs).
 
 ### Step 9.2: Back up now
 ```bash
@@ -937,6 +971,8 @@ docker exec -i saas-api-gateway sh -c 'curl -sk -X PUT -H "Content-Type: applica
 }
 EOF
 ```
+
+In 426 responses, the gateway selects the universal APK from `X-App-Client` (`waddify.apk`, `waddify-console.apk`, or `waddify-employees.apk`). Older single-app installs that omit `X-App-Client` receive the stored `download_url`, except that the legacy `app-release.apk` default sends them to the latest GitHub release page so they can pick the right app. Internal `/admin` routes (including `/admin/version` and `/admin/internal/audit`) are never blocked by the version gate, and `hostcheck.sh` sends `X-App-Version: 999.0.0` on user-check probes.
 
 
 

@@ -1563,7 +1563,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updBody =>
-      'This version doesn\'t work anymore. Install the new one to keep using Waddify.';
+      'This version doesn\'t work anymore. Install the new one, then delete the old one if it\'s still there. If your phone refuses the new one, delete the old one first and try again. Your account and orders are safe.';
 
   @override
   String get updInstalled => 'Installed version';
@@ -1681,6 +1681,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get ownCancelReqConflict =>
       'This request already changed, it may have run out. The order was refreshed.';
+
+  @override
+  String get ownCashReviewTitle => 'Cash differs from the price, review';
+
+  @override
+  String ownCashReviewBody(String recorded, String expected) {
+    return 'The courier recorded $recorded. The order price is $expected.';
+  }
 
   @override
   String get ownDistanceReviewTitle => 'Distance looked short, review';

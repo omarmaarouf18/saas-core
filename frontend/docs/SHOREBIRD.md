@@ -5,6 +5,8 @@ app that is already on the phone. A bug in a screen, a text or an animation can
 be fixed in minutes instead of waiting for a store release.
 
 **State: on.** The account, the three apps and the GitHub key exist since 2026-12-28.
+A patch and its rollback were tried on 2026-12-29 on a real Android phone (Employees,
+`3.0.0+870`, patch 1): both worked. On an iPhone, only the build of a patch was tried.
 From the first build on `main` of `quick-delivery-mobile` that has `shorebird.yaml`, each
 build is also uploaded to Shorebird and can be patched. To turn it off, remove
 `shorebird.yaml` and its line in `pubspec.yaml`: builds are then plain Flutter builds.
@@ -65,8 +67,9 @@ The account and its terms belong to the owner. Nobody else can do steps 1 and 3.
    flutter_version: 3.44.9
    ```
    `init` needs `android/gradlew`, which is not in git: build the Android app once first.
-   It also edits the main `AndroidManifest.xml` (the INTERNET permission, which our plugins
-   already add) and the macOS entitlements. Neither edit was kept: we ship no macOS app.
+   It also adds the INTERNET permission to the main `AndroidManifest.xml`. Keep it: without
+   it `shorebird release android` refuses to build. Its edit of the macOS entitlements is not
+   needed, we ship no macOS app.
 3. Create the key for GitHub: Shorebird console → organization **Settings** →
    **Service accounts** → **Create service account**, name `GitHub Actions`, role
    **Developer** → **Create key** (it expires after a year unless you choose otherwise).
@@ -118,6 +121,8 @@ as `3.0.0+91`. Patches are made for that exact version.
 | Website / GitHub APK | workflow run × 10 | `3.0.0+860` |
 | Play and TestFlight | workflow run × 10 + attempt (1 to 9) | `3.0.0+91` |
 
+The APKs are for phones only (no x86_64), and patches follow the release by themselves.
+
 Every channel and every version needs its own patch. If phones run both versions
 above, publish the patch twice.
 
@@ -150,6 +155,11 @@ A build that stops with *native changes* or *asset changes* is right: that chang
 needs a store release. Do not work around it.
 
 ---
+
+**When a release build fails part way,** do not use *Re-run jobs* on `build-apk.yml`: it keeps
+the build number, and Shorebird refuses a version it already has. Start a new run with
+*Run workflow*. For `store-testing.yml`, *Re-run all jobs* makes a new number; *Re-run failed
+jobs* does not.
 
 ## 5. Going back
 

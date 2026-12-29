@@ -206,6 +206,20 @@ void main() {
         isNull);
   });
 
+  test('extras parse the cash review', () {
+    final x = OwnerJobExtras.fromJson({
+      'cash_review': {'expected_amount': 100, 'recorded_amount': 1},
+    });
+    expect(x.cashReview?.expected, 100.0);
+    expect(x.cashReview?.recorded, 1.0);
+    expect(OwnerJobExtras.fromJson(null).cashReview, isNull);
+    expect(
+        OwnerJobExtras.fromJson({
+          'cash_review': {'expected_amount': 100}
+        }).cashReview,
+        isNull);
+  });
+
   test('employee parsing; kye_status only when present', () {
     final list = OwnerEmployee.listFrom([
       {

@@ -236,3 +236,32 @@ After `make release` succeeds and `build-and-publish.yml` triggers deployment on
        ```
      - Re-open the service card in the app to confirm the photo remains accessible.
      - Delete the test photo via the application.
+
+---
+
+## 7. What Must Pass Before a Release
+
+The gates marked **BLOCKING** must pass on the exact commit. `make release` enforces them by refusing a commit whose `CI Gate` or `Release Gate E2E` run is not green:
+
+| # | Quality Gate Area | Verification Command / Target | Pipeline Job Name | Pass Threshold | Blocking Level |
+| :-: | :--- | :--- | :--- | :---: | :---: |
+| 1 | **Code Formatting & Repository Integrity** | `gofmt -l .`, SHA check, `scripts/check-go-version.sh`, `scripts/compose-validate.sh` | `ci.yml / lint-formatting` | 0 format issues, 0 broken SHA refs (doc drift is tested in `build-test (shared/infra)`) | **BLOCKING** |
+| 2 | **Unit & Module Integration Suites** | `make ci-full` | `ci.yml / build-test` | 100% PASS across all 5 services + `shared/infra` | **BLOCKING** |
+| 3 | **Route & Schema Parity Check** | `make backend-frontend-parity-check` | `ci.yml / lint-formatting` (`continue-on-error`) | Report of routes without a consumer in the app or console | Informational |
+| 4 | **Inter-Service Schema Contracts** | `make contract-test` | Local gate & `ci.yml / contracts-test` | 100% PASS (0 drift) | **BLOCKING** |
+| 5 | **Staging Critical User Journeys (CUJs)** | `go test -v ./tests/e2e -run "TestCUJ_"` | `release-gate-e2e.yml / e2e-release-gate` | 9/9 Journeys Pass (CUJ-A through CUJ-I) | **BLOCKING** |
+| 6 | **Systematic API Contract Suite** | `go test -v ./tests/e2e -run "TestContract_"` | `release-gate-e2e.yml / e2e-release-gate` | 100% PASS (HTTP codes & schemas) | **BLOCKING** |
+| 7 | **Standalone Security Regression Suite** | `go test -v ./tests/e2e -run "TestSecurity_"` | `release-gate-e2e.yml / e2e-release-gate` | 6/6 Attack Class Test Suites Pass | **BLOCKING** |
+| 8 | **Static Security & Vulnerability Analysis** | `gosec ./...` && `govulncheck ./...` | `ci.yml / build-test` | 0 high/critical vulnerabilities | **BLOCKING** |
+| 9 | **Client Application Gate** | `cd frontend && flutter test` | `ci.yml / flutter-test` | 100% PASS, 0 analyzer errors | **BLOCKING** |
+
+- **One blocking gate fails**: no release, whatever the reason. Fix forward as in [section 4](#4-what-to-do-when-a-gate-is-red). A flaky result counts as a failure until it is understood.
+- **Only a cosmetic or documentation defect is open**: staging is fine, and the owner decides when it goes to production.
+- **Hotfixes** go through the same gates ([section 5](#5-hotfix-workflow-make-hotfix)). When GitHub is down, the GitLab pipeline runs the tests ([runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md)). The only exception is the owner's production CD hotfix in [CLAUDE.md](../CLAUDE.md): when the deploy pipeline itself is broken, the owner may commit the fix directly to `main` and must fast-forward `logic-exploitation` right after.
+- After a hotfix, add a regression test that reproduces the defect, and record the incident in the changelog entry of the fix.
+
+---
+
+## 8. Going Back to the Previous Version
+
+A deploy that fails its health check goes back by itself. To go back by hand, follow [DEPLOYMENT.md §7.4](DEPLOYMENT.md#74-rollback-procedures-automated--manual). It is the only place with those commands.

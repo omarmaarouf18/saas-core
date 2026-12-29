@@ -77,6 +77,12 @@ new `weft-saas-chat` or console image still comes from GHCR.
    month in the Free plan
    (*Settings > Usage quotas* of the group); when they are used up, GitLab builds
    nothing and only `deploy-direct.sh` is left.
+   GitLab asks GitHub whether it deployed the commit, and `saas-core-deploy` is
+   private, so it needs a token: on GitHub create a fine-grained personal access
+   token for the repository `saas-core-deploy` only, with only *Actions:
+   Read-only*, and save it in GitLab, project `saas-core`, *Settings > CI/CD >
+   Variables*, as `DEPLOY_STATUS_TOKEN` (masked and protected). Without it, or
+   after it expires, nothing breaks, but every release uses the full 35 minutes.
 4. Laptop: add its SSH key to GitLab (*Preferences > SSH Keys*), then run
    `ssh -T git@gitlab.com` once and accept the host key. `make release` pushes to
    GitLab with it.

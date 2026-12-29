@@ -1539,7 +1539,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get updBody =>
-      'النسخة دي مبقتش شغالة. نزّل النسخة الجديدة عشان تكمل على ودّيفاي.';
+      'النسخة دي مبقتش شغالة. نزّل النسخة الجديدة وثبّتها، وبعدها امسح القديمة لو لسه موجودة. لو الموبايل رفض يثبّت الجديدة، امسح القديمة الأول وجرّب تاني. حسابك وطلباتك محفوظين.';
 
   @override
   String get updInstalled => 'النسخة اللي عندك';
@@ -1658,6 +1658,14 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get ownCancelReqConflict =>
       'الطلب ده اتغيّر خلاص، ممكن وقته يكون خلص. حدّثنا الطلب.';
+
+  @override
+  String get ownCashReviewTitle => 'الكاش مختلف عن السعر، راجعه';
+
+  @override
+  String ownCashReviewBody(String recorded, String expected) {
+    return 'المندوب سجّل $recorded، وسعر الطلب $expected.';
+  }
 
   @override
   String get ownDistanceReviewTitle => 'المسافة باينة قصيرة، راجعها';

@@ -75,11 +75,12 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
    - `version` = the semver part of `pubspec.yaml` `version:`; `build_number` = `github.run_number` × 10 (store builds use the numbers between, see [SHOREBIRD.md](SHOREBIRD.md#4-publishing)); `full_version` = `<version>+<build_number>` (e.g. `3.0.0+570`).
    - `full_version` is compiled in with `--dart-define=APP_VERSION=...` and sent by the app as `X-App-Version` (`lib/core/app_version.dart`). The api-gateway gate strips the `+build` part, so only the semver is compared with `minimum_supported_version`.
 4. **Release Compilation**, once per app (`--flavor X --dart-define=APP_CLIENT=X` for `customer`, `console`, `employees`), each with `--build-number=<build_number>`, `API_BASE_URL`, `APP_VERSION`, `MAPS_API_KEY` and `GOOGLE_SERVER_CLIENT_ID`. The files go to `dist/`:
-   - `flutter build apk --release`: the **universal** APK (all three ABIs): `waddify.apk`, `waddify-console.apk`, `waddify-employees.apk`. `app-release.apk` is a copy of `waddify.apk`.
+   - `flutter build apk --release`: the **universal** APK (armeabi-v7a and arm64-v8a, which is every phone): `waddify.apk`, `waddify-console.apk`, `waddify-employees.apk`. `app-release.apk` is a copy of `waddify.apk`.
    - With `shorebird.yaml` in the repo the universal APK is built by `shorebird release android` instead, so it can be patched without a new release; split APKs never can. See [SHOREBIRD.md](SHOREBIRD.md).
-   - `flutter build apk --release --split-per-abi`: one APK per ABI, `<app>-armeabi-v7a.apk`, `<app>-arm64-v8a.apk` (most phones) and `<app>-x86_64.apk` (emulators, x86 Chromebooks).
+   - `flutter build apk --release --split-per-abi`: one APK per ABI, `<app>-armeabi-v7a.apk` and `<app>-arm64-v8a.apk` (most phones).
+   - All of them with `--target-platform android-arm,android-arm64`: x86_64 is only for emulators and some Chromebooks, and was a third of the universal APK. The Google Play bundle keeps it, because Play sends each phone only its own ABI. For an emulator, build locally.
    - `API_BASE_URL` defaults to `https://api.logiclinkeg.tech/api/v1` if the repository variable `vars.API_BASE_URL` is not set.
-   - **Version-code rule**: the universal APK's Android version code is the build number `n`; Flutter gives each split APK an ABI offset (armeabi-v7a `1000 + n`, arm64-v8a `2000 + n`, x86_64 `4000 + n`). Android refuses to install a lower version code over a higher one ("App not installed"), so a phone that installed a split cannot take the universal APK of any earlier, current or (until `n` passes the offset) later run.
+   - **Version-code rule**: the universal APK's Android version code is the build number `n`; Flutter gives each split APK an ABI offset (armeabi-v7a `1000 + n`, arm64-v8a `2000 + n`). Android refuses to install a lower version code over a higher one ("App not installed"), so a phone that installed a split cannot take the universal APK of any earlier, current or (until `n` passes the offset) later run.
    - **One channel**: the default download (`apk_url` on the website) and the in-app update (api-gateway `download_url`, `releases/latest/download/app-release.apk`) are always the **universal** `app-release.apk`. Split APKs are for manual install only, and a phone that installed a split must keep installing splits of the same ABI. Guarded twice: the workflow's jq check refuses to publish an `app-release.json` whose `apk_url` is not the universal file, and saas-core `scripts/test_apk_channel.sh` (run by `make check`) checks `build-apk.yml` and the gateway default.
 5. **Artifact Upload**: `actions/upload-artifact@v4` attaches every APK in `dist/` as artifact `app-release-<short_sha>`.
 6. **GitHub Release**: tag `app-release-<short_sha>` on `omarmaarouf18/quick-delivery-mobile` with all the APKs. `app-release.apk` keeps the pre-2.0 single-APK name, so `releases/latest/download/app-release.apk` (the api-gateway default `download_url` and the app's fallback link) always gives the customer app for any phone.
@@ -94,7 +95,6 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
      "apk_urls": {
        "armeabi-v7a": ".../waddify-armeabi-v7a.apk",
        "arm64-v8a": ".../waddify-arm64-v8a.apk",
-       "x86_64": ".../waddify-x86_64.apk",
        "universal": ".../app-release.apk"
      },
      "apps": {

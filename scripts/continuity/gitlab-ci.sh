@@ -23,7 +23,11 @@ run_in_tools() {
 # doubt, means false: then the full pipeline runs, which costs only minutes.
 github_deployed() {
 	[ "${CI_PIPELINE_SOURCE:-}" = "push" ] || return 1
-	wget -qO- "https://api.github.com/repos/omarmaarouf18/saas-core-deploy/actions/runs?status=success&per_page=20" 2>/dev/null |
+	# saas-core-deploy is private: without this token (fine-grained, read-only
+	# Actions access to that repository) the answer is always "no".
+	[ -n "${DEPLOY_STATUS_TOKEN:-}" ] || return 1
+	wget -qO- --header "Authorization: Bearer $DEPLOY_STATUS_TOKEN" \
+		"https://api.github.com/repos/omarmaarouf18/saas-core-deploy/actions/runs?status=success&per_page=20" 2>/dev/null |
 		grep -F "deploy: sync full structure and update image tags to commit $CI_COMMIT_SHA" >/dev/null
 }
 

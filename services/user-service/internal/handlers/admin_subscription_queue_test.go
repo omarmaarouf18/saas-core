@@ -18,7 +18,7 @@ import (
 
 func setupSubscriptionQueueTestEnv(t *testing.T) (*UserService, *store.MongoDB, string) {
 	t.Helper()
-	mongoURI := os.Getenv("MONGODB_URI")
+	mongoURI := os.Getenv("MONGO_URI")
 	if mongoURI == "" {
 		mongoURI = "mongodb://root:devpassword123@localhost:27017/saas_platform?authSource=admin"
 	}

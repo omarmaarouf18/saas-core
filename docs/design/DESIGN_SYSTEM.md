@@ -2,9 +2,7 @@
 
 This is the design system of the app (FE-DS onward). Since 2.0.0 (FE-CLEANUP)
 it is the only one: the old system (`frontend/lib/core/theme.dart`,
-`frontend/lib/widgets/`, described in
-[docs/frontend/DESIGN_SYSTEM.md](../frontend/DESIGN_SYSTEM.md), now a pointer
-here) was deleted with the old screens.
+`frontend/lib/widgets/`) was deleted with the old screens.
 
 **The theme is app-wide.** `main.dart` sets `MaterialApp.theme: qdLightTheme`
 and `darkTheme: qdDarkTheme` (`themeMode` from `ThemeProvider`: light, dark or
@@ -21,8 +19,6 @@ the light set only when a bare test app has no Qd theme.
   [ADR-0029](../adr/0029-rebrand-to-waddify.md) (Waddify palette: Ink `#10233F`,
   Nile `#0E7C7B`, Nile Light `#2FB5B3`, Sun `#F2A541`, Sand `#F7F6F2`). The
   tokens and Readex Pro font were implemented in REBRAND-THEME (#57).
-  The historical Quick Delivery identity ([docs/frontend/BRAND_IDENTITY.md](../frontend/BRAND_IDENTITY.md))
-  is superseded.
 - Code: `frontend/lib/ui/tokens.dart` (tokens), `frontend/lib/ui/qd_theme.dart`
   (`ThemeData`), `frontend/lib/ui/components/` (widgets, all prefixed `Qd`).
 - Debug gallery: route `/qd-gallery` (debug builds only) renders every component

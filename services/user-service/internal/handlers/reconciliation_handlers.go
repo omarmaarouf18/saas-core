@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -202,7 +201,7 @@ func (u *UserService) ResolveReconciliation(w http.ResponseWriter, r *http.Reque
 		}
 		completedViaMoney := false
 		if job.PaymentMethod == "cod" {
-			if err := u.store.CompleteCODJob(ctx, job.ID, 0, nil, releaseEntry); err != nil && !strings.Contains(err.Error(), "not active") {
+			if err := u.store.CompleteCODJob(ctx, job.ID, 0, nil, nil, releaseEntry); err != nil && !strings.Contains(err.Error(), "not active") {
 				log.Printf("[ERROR] Failed to complete COD job on reconciliation release for job %s: %v", job.ID, err)
 			} else if err == nil {
 				completedViaMoney = true
@@ -339,19 +338,7 @@ func (u *UserService) AdminGetReconciliationQueue(w http.ResponseWriter, r *http
 		return
 	}
 
-	page := int64(1)
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.ParseInt(pStr, 10, 64); err == nil && p > 0 {
-			page = p
-		}
-	}
-
-	limit := int64(20)
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.ParseInt(lStr, 10, 64); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
+	page, limit := handlerutil.ParsePaginationParams(r, 20, 100)
 
 	ctx := r.Context()
 	jobs, total, err := u.store.GetGlobalReconciliationQueue(ctx, page, limit)

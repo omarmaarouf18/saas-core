@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/app_client.dart';
 import 'package:frontend/features/auth/update_gate.dart';
 import 'package:frontend/features/auth/update_required_page.dart';
 import 'package:frontend/l10n/app_localizations.dart';
@@ -25,6 +26,7 @@ void main() {
   });
 
   tearDown(() {
+    AppClient.debugOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
   });
@@ -46,6 +48,7 @@ void main() {
     expect(find.text('Latest version'), findsNothing); // not sent
     expect(find.text('https://example.com/app.apk'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('update_copy')));
     await tester.tap(find.byKey(const Key('update_copy')));
     await tester.pump();
     expect(clipboard, ['https://example.com/app.apk']);
@@ -86,8 +89,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('update_download')));
     await tester.pump();
-    expect(launcher.tried, [Uri.parse(kFallbackDownloadUrl)]);
-    expect(clipboard, [kFallbackDownloadUrl]);
+    expect(launcher.tried, [Uri.parse(fallbackDownloadUrl())]);
+    expect(clipboard, [fallbackDownloadUrl()]);
     expect(
         find.text(
             'Link copied. Open it in your browser to install the new version.'),
@@ -99,11 +102,55 @@ void main() {
     await tester
         .pumpWidget(authApp(AuthTestDeps(), const UpdateRequiredPage()));
     await tester.pumpAndSettle();
-    expect(find.text(kFallbackDownloadUrl), findsOneWidget);
+    expect(find.text(fallbackDownloadUrl()), findsOneWidget);
     expect(find.text('Installed version'), findsNothing);
     await tester.tap(find.byKey(const Key('update_copy')));
     await tester.pump();
-    expect(clipboard, [kFallbackDownloadUrl]);
+    expect(clipboard, [fallbackDownloadUrl()]);
+  });
+
+  testWidgets('fallback link matches each AppClient', (tester) async {
+    usePhone(tester);
+    const expected = {
+      AppClient.customer:
+          'https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify.apk',
+      AppClient.console:
+          'https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify-console.apk',
+      AppClient.employees:
+          'https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify-employees.apk',
+    };
+
+    for (final entry in expected.entries) {
+      AppClient.debugOverride = entry.key;
+      expect(fallbackDownloadUrl(), entry.value);
+      // A key per app: an equal const widget would not be built again.
+      await tester.pumpWidget(authApp(
+          AuthTestDeps(), UpdateRequiredPage(key: ValueKey(entry.key))));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+    }
+  });
+
+  testWidgets('shows updated instructions in English and Arabic',
+      (tester) async {
+    usePhone(tester);
+    await tester
+        .pumpWidget(authApp(AuthTestDeps(), const UpdateRequiredPage()));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+          "This version doesn't work anymore. Install the new one, then delete the old one if it's still there. If your phone refuses the new one, delete the old one first and try again. Your account and orders are safe."),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+        authApp(AuthTestDeps(), const UpdateRequiredPage(), locale: ar));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+          'النسخة دي مبقتش شغالة. نزّل النسخة الجديدة وثبّتها، وبعدها امسح القديمة لو لسه موجودة. لو الموبايل رفض يثبّت الجديدة، امسح القديمة الأول وجرّب تاني. حسابك وطلباتك محفوظين.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('gate replaces the stack once; back stays on the page',

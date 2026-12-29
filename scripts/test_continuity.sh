@@ -83,7 +83,7 @@ remote_deploy() { # remote_deploy <compose content> <health: 0|1>
 		run_step env '' ok 'echo CERTS_CHANGED=1 >> "\$GITHUB_ENV"'
 		run_step health health-check ok 'echo "FAILED_SERVICES= svc" >> "\$GITHUB_OUTPUT"; [ "\$CERTS_CHANGED" = 1 ]; exit $2'
 		run_step after '' ok 'echo after >> "$tmp/trace"'
-		run_step rollback '' failed-health-check 'git checkout -q HEAD~1 -- docker-compose.yml; echo "rollback\${HEALTH_CHECK_FAILED_SERVICES}" >> "$tmp/trace"'
+		run_step rollback '' failed-deploy 'git checkout -q HEAD~1 -- docker-compose.yml; echo "rollback\${HEALTH_CHECK_FAILED_SERVICES}" >> "$tmp/trace"'
 		run_step cleanup '' always 'echo cleanup >> "$tmp/trace"'
 	EOF
 	: >"$tmp/trace"
@@ -93,7 +93,10 @@ remote_deploy v1 0
 check "a healthy deploy succeeds" $?
 [ "$(tr '\n' ' ' <"$tmp/trace")" = "after cleanup " ]
 check "a healthy deploy runs no rollback" $?
-remote_deploy v2 0
+ln "$tmp/ws/Caddyfile" "$tmp/mounted" # what the running Caddy has mounted
+echo caddy2 >"$tmp/payload/tree/Caddyfile"
+remote_deploy v2 0 && [ "$(cat "$tmp/mounted")" = caddy ] && [ "$(cat "$tmp/ws/Caddyfile")" = caddy2 ]
+check "a new Caddyfile is a new file, so deploy.yml sees the change" $?
 ! remote_deploy v3-bad 1
 check "a failed health check fails the deploy" $?
 [ "$(tr '\n' ' ' <"$tmp/trace")" = "rollback svc cleanup " ] && [ "$(cat "$tmp/ws/docker-compose.yml")" = v2 ]
@@ -223,7 +226,8 @@ check "deploy.yml ignores the record once GitHub deployed again" $?
 ci="$tmp/ci" && mkdir -p "$ci/bin" "$ci/work"
 cat >"$ci/bin/wget" <<'EOF'
 #!/bin/bash
-[ -e "$CI_ANSWER" ] && cat "$CI_ANSWER"
+# GitHub hides a private repository from a caller without the token.
+[[ "$*" == *"Authorization: Bearer test-token"* ]] && [ -e "$CI_ANSWER" ] && cat "$CI_ANSWER"
 EOF
 cat >"$ci/bin/docker" <<'EOF'
 #!/bin/bash
@@ -234,7 +238,7 @@ gitlab_job() { # gitlab_job <job> <pipeline source>
 	: >"$ci/log"
 	(cd "$ci/work" && git init -q . 2>/dev/null
 		CI_ANSWER="$ci/answer" CI_LOG="$ci/log" PATH="$ci/bin:$PATH" CI_PIPELINE_SOURCE="$2" CI_COMMIT_SHA="$sha" \
-			CI_COMMIT_BRANCH=work CI_REGISTRY=r CI_REGISTRY_USER=u CI_REGISTRY_PASSWORD=p CI_REGISTRY_IMAGE=r/i \
+			DEPLOY_STATUS_TOKEN="${status_token-test-token}" CI_COMMIT_BRANCH=work CI_REGISTRY=r CI_REGISTRY_USER=u CI_REGISTRY_PASSWORD=p CI_REGISTRY_IMAGE=r/i \
 			bash "$DIR/gitlab-ci.sh" "$1") >/dev/null 2>&1
 }
 mkdir -p "$ci/work/infrastructure/deploy"
@@ -244,6 +248,9 @@ gitlab_job e2e push && [ ! -s "$ci/log" ] && [ ! -e "$ci/work/ci-passed" ]
 check "a release that GitHub deployed is not tested again" $?
 gitlab_job publish push && [ ! -s "$ci/log" ]
 check "and not published" $?
+status_token="" gitlab_job e2e push && [ -s "$ci/log" ]
+check "without the read token it tests" $?
+rm -rf "$ci/work/ci-passed"
 gitlab_job e2e web && [ -s "$ci/log" ] && [ -e "$ci/work/ci-passed/e2e" ]
 check "a pipeline started by hand always tests" $?
 rm -rf "$ci/work/ci-passed" "$ci/answer"

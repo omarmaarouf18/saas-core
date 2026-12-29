@@ -109,6 +109,11 @@ func main() {
 		log.Fatalf("[AUTH] Failed to connect to Redis: %v", err)
 	}
 	jwtutil.SetRedisClient(redisClient)
+	genCtx, genCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer genCancel()
+	if err := initRevocationMarker(genCtx, mongoStore); err != nil {
+		log.Fatalf("[AUTH] Failed to check the revocation store: %v", err)
+	}
 
 	// Initialize local document storage for KYB/KYE with dedicated signing secret & AES-256-GCM encryption key
 	docStorage, err := storage.NewLocalStorage(cfg.StorageBaseDir, cfg.StorageBaseURL, cfg.DocumentSigningSecret, cfg.DocumentEncryptionKey, cfg.AppEnv)
@@ -188,4 +193,27 @@ func selectOTPDispatcher(appEnv, resendAPIKey, resendFromEmail string) (otp.OTPD
 		return nil, fmt.Errorf("no production OTP dispatcher configured: RESEND_API_KEY is required when APP_ENV=%q (refusing to start without a configured dispatcher)", appEnv)
 	}
 	return otp.NewResendDispatcher(resendAPIKey, resendFromEmail), nil
+}
+
+// markerMemory remembers, outside Redis, that Redis had its revocation marker.
+type markerMemory interface {
+	RevocationMarkerKnown(ctx context.Context) (bool, error)
+	RememberRevocationMarker(ctx context.Context) error
+}
+
+// initRevocationMarker creates the marker on the first start that knows it,
+// which signs nobody out. If it is missing on a later start, Redis lost the list
+// of revoked tokens, and every token issued until now is refused.
+func initRevocationMarker(ctx context.Context, m markerMemory) error {
+	known, err := m.RevocationMarkerKnown(ctx)
+	if err != nil {
+		return err
+	}
+	if err := jwtutil.InitGeneration(ctx, known); err != nil {
+		return err
+	}
+	if known {
+		return nil
+	}
+	return m.RememberRevocationMarker(ctx)
 }

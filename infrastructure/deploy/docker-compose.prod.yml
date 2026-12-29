@@ -10,14 +10,24 @@
 #   docker compose --env-file .env down
 # =============================================================================
 
-# Log rotation for every container (OPS-HARDEN). The VM has no daemon.json
+# Log rotation for the data stores (OPS-HARDEN). The VM has no daemon.json
 # limits, and the unbounded json-file log of mongo alone reached 1.6 GB.
-# 10 MB x 3 files caps each container at 30 MB of logs on disk.
+# 10 MB x 3 files caps each container at 30 MB of logs on disk. Their
+# containers are not replaced by a deploy, so these logs are not lost with it.
 x-logging: &default-logging
   driver: json-file
   options:
     max-size: "10m"
     max-file: "3"
+
+# The other containers log to the systemd journal: a deploy replaces them, and
+# the json-file log goes with the container. `docker logs` still works, for the
+# current container. Size and age are limited on the VM (monitor/journald.conf).
+# The tag keeps them out of /var/log/syslog (monitor/rsyslog.conf).
+x-app-logging: &app-logging
+  driver: journald
+  options:
+    tag: "{{.Name}}"
 
 # Memory (OPS-HARDEN): the VM has 891 MB of RAM. mem_limit values add up to
 # 728 MiB, which leaves about 160 MiB for the OS, dockerd and the Actions
@@ -103,7 +113,7 @@ services:
   api-gateway:
     image: ghcr.io/omarmaarouf18/saas-core-api-gateway:IMAGE_TAG
     container_name: saas-api-gateway
-    logging: *default-logging
+    logging: *app-logging
     mem_limit: 32m
     restart: unless-stopped
     # Not published on the host (OPS-HARDEN): the only public entry point is
@@ -122,7 +132,8 @@ services:
     environment:
       GOMEMLIMIT: 25MiB
       PORT: ${API_GATEWAY_PORT}
-      MONGO_URI: ${MONGO_URI}
+      # Per-service MongoDB user with fallback to the shared MONGO_URI (SEC-17); see docs/runbooks/MONGO-USERS.md.
+      MONGO_URI: ${GATEWAY_MONGO_URI:-${MONGO_URI}}
       REDIS_URI: ${REDIS_URI}
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
       USER_SERVICE_URL: ${USER_SERVICE_URL}
@@ -157,7 +168,7 @@ services:
   chat-service:
     image: ghcr.io/omarmaarouf18/weft-saas-chat:sha-02299f5@sha256:1d3d7487cf356a92cdef96a8dd603291d856e977a9b98a14e8c56e1c2030a6cd
     container_name: saas-chat-service
-    logging: *default-logging
+    logging: *app-logging
     mem_limit: 56m
     restart: unless-stopped
     expose:
@@ -174,7 +185,7 @@ services:
     environment:
       GOMEMLIMIT: 45MiB
       PORT: ${CHAT_SERVICE_PORT}
-      MONGO_URI: ${MONGO_URI}
+      MONGO_URI: ${CHAT_MONGO_URI:-${MONGO_URI}}
       # The original read MONGO_INITDB_DATABASE; same database, so tickets
       # and history carry over.
       MONGO_DATABASE: ${MONGO_INITDB_DATABASE}
@@ -222,7 +233,7 @@ services:
   auth-service:
     image: ghcr.io/omarmaarouf18/saas-core-auth-service:IMAGE_TAG
     container_name: saas-auth-service
-    logging: *default-logging
+    logging: *app-logging
     mem_limit: 56m
     restart: unless-stopped
     expose:
@@ -235,7 +246,7 @@ services:
     environment:
       GOMEMLIMIT: 45MiB
       PORT: ${AUTH_SERVICE_PORT}
-      MONGO_URI: ${MONGO_URI}
+      MONGO_URI: ${AUTH_MONGO_URI:-${MONGO_URI}}
       AUTH_MONGO_DATABASE: ${AUTH_MONGO_DATABASE:-auth_db}
       MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
       REDIS_URI: ${REDIS_URI}
@@ -282,7 +293,7 @@ services:
   user-service:
     image: ghcr.io/omarmaarouf18/saas-core-user-service:IMAGE_TAG
     container_name: saas-user-service
-    logging: *default-logging
+    logging: *app-logging
     mem_limit: 48m
     restart: unless-stopped
     expose:
@@ -297,7 +308,7 @@ services:
     environment:
       GOMEMLIMIT: 38MiB
       PORT: ${USER_SERVICE_PORT}
-      MONGO_URI: ${MONGO_URI}
+      MONGO_URI: ${USER_MONGO_URI:-${MONGO_URI}}
       USER_MONGO_DATABASE: ${USER_MONGO_DATABASE:-user_db}
       MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
       REDIS_URI: ${REDIS_URI}
@@ -332,7 +343,7 @@ services:
   notification-service:
     image: ghcr.io/omarmaarouf18/saas-core-notification-service:IMAGE_TAG
     container_name: saas-notification-service
-    logging: *default-logging
+    logging: *app-logging
     mem_limit: 32m
     restart: unless-stopped
     expose:
@@ -344,7 +355,7 @@ services:
     environment:
       GOMEMLIMIT: 25MiB
       PORT: ${NOTIFICATION_SERVICE_PORT}
-      MONGO_URI: ${MONGO_URI}
+      MONGO_URI: ${NOTIFICATION_MONGO_URI:-${MONGO_URI}}
       NOTIFICATION_MONGO_DATABASE: ${NOTIFICATION_MONGO_DATABASE:-notification_db}
       MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
       REDIS_URI: ${REDIS_URI}
@@ -383,7 +394,7 @@ services:
   kyc-reviewer-console:
     image: ghcr.io/omarmaarouf18/kyc-reviewer-console:${KYC_CONSOLE_IMAGE_TAG:?KYC_CONSOLE_IMAGE_TAG is required}
     container_name: saas-kyc-reviewer-console
-    logging: *default-logging
+    logging: *app-logging
     mem_limit: 16m
     restart: unless-stopped
     ports:
@@ -426,7 +437,7 @@ services:
   caddy:
     image: caddy:2.11.4-alpine
     container_name: saas-caddy
-    logging: *default-logging
+    logging: *app-logging
     mem_limit: 40m
     restart: unless-stopped
     ports:

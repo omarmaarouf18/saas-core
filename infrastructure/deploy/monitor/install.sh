@@ -18,6 +18,10 @@
 #                                 (not echoed) and pair it with the owner's
 #                                 account, then print the healthchecks.io
 #                                 webhook settings and exit
+#   sudo ./install.sh --set-probe creates the test account of the user check on
+#                                 the live API with a random password that
+#                                 stays on this server, asks for the code that
+#                                 the API emails to it, and exits
 #
 # Idempotent: re-running it updates the script and the units and keeps the
 # ping file, the restart-count state and the local state.
@@ -28,7 +32,10 @@
 #   /etc/quickdelivery-monitor/ping                          0600, optional (dead-man ping URL)
 #   /etc/quickdelivery-monitor/ping-warning                  0600, optional (same, for warnings)
 #   /etc/quickdelivery-monitor/bot                           0600, optional (bot token, owner id)
+#   /etc/quickdelivery-monitor/probe                         0600, optional (sign-in of the test account)
 #   /etc/quickdelivery-monitor/hostcheck.env                 optional overrides
+#   /etc/systemd/journald.conf.d/quickdelivery.conf          0644 (how long logs are kept)
+#   /etc/rsyslog.d/10-quickdelivery.conf                     0644 (container logs not in /var/log/syslog)
 #   /var/lib/quickdelivery-monitor/                          0700 (restart-count state)
 #   /etc/systemd/system/quickdelivery-monitor.{service,timer} 0644
 set -euo pipefail
@@ -98,10 +105,54 @@ if [ "${1:-}" = "--set-bot" ]; then
 	say "now run: sudo $0"
 	exit 0
 fi
-[ $# -eq 0 ] || die "usage: $0 [--set-ping | --set-ping-warning | --set-bot]"
+if [ "${1:-}" = "--set-probe" ]; then
+	api="${PROBE_URL:-https://api.logiclinkeg.tech}/api/v1/auth"
+	call() { # call <method> <path>, curl config lines (secrets) on stdin; prints the answer
+		curl -K - --silent --show-error --max-time 20 --request "$1" -H 'Content-Type: application/json' "$api/$2"
+	}
+	field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
+	email="monitor-probe@logiclinkeg.tech"
+	printf 'Email of the new test account, Enter for %s\n> ' "$email"
+	IFS= read -r typed
+	email="${typed:-$email}"
+	[[ "$email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || die "not an email address; nothing done"
+	# Hex, so neither JSON nor the curl config needs escaping.
+	password="$(openssl rand -hex 24)"
+	json() { printf 'data = "%s"\n' "${1//\"/\\\"}"; }
+	login="{\"email\":\"$email\",\"password\":\"$password\"}"
+	answer="$(json "{\"email\":\"$email\",\"password\":\"$password\",\"role\":\"user\",\"username\":\"monitor$(openssl rand -hex 3)\"}" | call POST signup)" ||
+		die "the API does not answer"
+	[[ "$answer" == *'"status":"success"'* ]] || die "sign-up refused: $(field error <<<"$answer")"
+	printf 'Type the 6-digit code sent to %s (it is in the Resend dashboard, under Emails).\n' "$email"
+	token=""
+	for _ in 1 2 3; do
+		printf '> '
+		IFS= read -r code
+		code="$(printf '%s' "$code" | tr -cd '0-9')"
+		answer="$(json "{\"email\":\"$email\",\"otp\":\"$code\"}" | call POST verify-otp)" || die "the API does not answer"
+		token="$(field token <<<"$answer")"
+		[ -z "$token" ] || break
+		say "not accepted: $(field error <<<"$answer")"
+	done
+	[ -n "$token" ] || die "no account created; run this again for a new code"
+	# With 2-step verification every check would wait for an emailed code.
+	answer="$({
+		printf 'header = "Authorization: Bearer %s"\n' "$token"
+		json "{\"two_factor_enabled\":false,\"password\":\"$password\"}"
+	} | call PUT user)" || die "the API does not answer"
+	answer="$(json "$login" | call POST login)" || die "the API does not answer"
+	[ -n "$(field token <<<"$answer")" ] || die "the account was created but cannot sign in without a code; delete it and run this again"
+	printf '%s' "$login" >"$CONF/probe.new"
+	chown root:root "$CONF/probe.new"
+	chmod 600 "$CONF/probe.new"
+	mv "$CONF/probe.new" "$CONF/probe"
+	say "test account $email ready, its password is only in $CONF/probe (mode 600). Now run: sudo $0"
+	exit 0
+fi
+[ $# -eq 0 ] || die "usage: $0 [--set-ping | --set-ping-warning | --set-bot | --set-probe]"
 
 say "1/5 checks"
-for f in hostcheck.sh bot.py quickdelivery-monitor.service quickdelivery-monitor.timer quickdelivery-monitor-bot.service; do
+for f in hostcheck.sh bot.py quickdelivery-monitor.service quickdelivery-monitor.timer quickdelivery-monitor-bot.service journald.conf rsyslog.conf; do
 	[ -f "$SRC/$f" ] || die "missing $SRC/$f: copy the whole infrastructure/deploy/monitor directory"
 done
 command -v docker >/dev/null || die "docker not found"
@@ -128,18 +179,21 @@ systemctl daemon-reload
 systemctl enable --now quickdelivery-monitor.timer
 systemctl list-timers --no-pager quickdelivery-monitor.timer
 
-say "5/5 first check"
-if systemctl start quickdelivery-monitor.service; then
-	# The check does not depend on ping being configured; show its one-line
-	# outcome so the owner sees the baseline immediately.
-	journalctl --no-pager -n 3 -o cat _SYSTEMD_UNIT=quickdelivery-monitor.service || true
-	say "first check ran; every 5 minutes from now on. Alerts need the ping file: sudo $0 --set-ping"
-else
-	systemctl --no-pager status quickdelivery-monitor.service || true
-	journalctl --no-pager -u quickdelivery-monitor.service -n 30 || true
-	die "first health check FAILED to start: see the log above and docs/runbooks/MONITORING.md"
+# Log retention. The services are restarted only on a change.
+changed() { # changed <source> <target>
+	cmp -s "$1" "$2" && return 1
+	install -m 0644 -o root -g root "$1" "$2" || die "cannot write $2"
+}
+install -d -m 0755 /etc/systemd/journald.conf.d
+if changed "$SRC/journald.conf" /etc/systemd/journald.conf.d/quickdelivery.conf; then
+	systemctl restart systemd-journald.service
+	say "logs are kept for 14 days, 1 GB at most"
+fi
+if [ -d /etc/rsyslog.d ] && changed "$SRC/rsyslog.conf" /etc/rsyslog.d/10-quickdelivery.conf; then
+	systemctl try-restart rsyslog.service
 fi
 
+# Before the first check, which looks whether the bot runs.
 if [ -f "$BOT_FILE" ]; then
 	systemctl enable quickdelivery-monitor-bot.service
 	systemctl restart quickdelivery-monitor-bot.service
@@ -149,4 +203,17 @@ if [ -f "$BOT_FILE" ]; then
 	say "Telegram bot running: send it /status"
 else
 	say "no Telegram bot yet: sudo $0 --set-bot"
+fi
+
+say "5/5 first check"
+if systemctl start quickdelivery-monitor.service; then
+	# The check does not depend on ping being configured; show its one-line
+	# outcome so the owner sees the baseline immediately.
+	journalctl --no-pager -n 3 -o cat _SYSTEMD_UNIT=quickdelivery-monitor.service || true
+	say "first check ran; every 5 minutes from now on. Alerts need the ping file: sudo $0 --set-ping"
+	[ -f "$CONF/probe" ] || say "no user check yet: sudo $0 --set-probe"
+else
+	systemctl --no-pager status quickdelivery-monitor.service || true
+	journalctl --no-pager -u quickdelivery-monitor.service -n 30 || true
+	die "first health check FAILED to start: see the log above and docs/runbooks/MONITORING.md"
 fi

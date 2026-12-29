@@ -3,9 +3,9 @@
 # scripts/continuity/deploy-remote.sh — the production-VM half of a deploy
 # without GitHub (CONTINUITY). Not run by hand: deploy-direct.sh sends it over
 # SSH, and updater.sh takes it from the GitLab release. It puts the new deployment files into the
-# runner's own workspace as a commit (deploy.yml's rollback restores HEAD~1),
-# checks that every image is present, then runs the deploy.yml steps rendered
-# by render_steps.py.
+# runner's own workspace as a commit (deploy.yml's rollback restores the last
+# good version, or HEAD~1 until one is recorded), checks that every image is
+# present, then runs the deploy.yml steps rendered by render_steps.py.
 #
 # usage: deploy-remote.sh <payload dir> <workspace> <commit sha>
 # exit 75: another deploy is running, nothing was done
@@ -57,7 +57,9 @@ OLD_HEAD="$(git rev-parse -q --verify HEAD || true)"
 
 for f in "${FILES[@]}"; do
 	mkdir -p "$(dirname "$f")"
-	cp "$PAYLOAD/tree/$f" "$f"
+	# A new file, not new content in the old one: the running Caddy has the old
+	# one mounted, and deploy.yml would then see no change to load.
+	cp --remove-destination "$PAYLOAD/tree/$f" "$f"
 done
 ln -sfn "$HOME/.env" .env
 
@@ -109,14 +111,14 @@ trap 'rm -rf "$STATE"' EXIT
 export GITHUB_ENV="$STATE/env"
 : >"$GITHUB_ENV"
 FAILED=0
-FAILED_HEALTH_CHECK=0
+FAILED_DEPLOY=0
 
 run_step() { # run_step <name> <id> <condition> <script>
 	local name="$1" id="$2" condition="$3" line rc=0
 	case "$condition" in
 	ok) [ "$FAILED" -eq 0 ] || return 0 ;;
 	failed) [ "$FAILED" -eq 1 ] || return 0 ;;
-	failed-health-check) [ "$FAILED_HEALTH_CHECK" -eq 1 ] || return 0 ;;
+	failed-deploy) [ "$FAILED_DEPLOY" -eq 1 ] || return 0 ;;
 	always) ;;
 	*) die "unknown condition $condition" ;;
 	esac
@@ -137,7 +139,7 @@ run_step() { # run_step <name> <id> <condition> <script>
 	if [ "$rc" -ne 0 ]; then
 		echo "##### FAILED (exit $rc): $name"
 		FAILED=1
-		[ "$id" != "health-check" ] || FAILED_HEALTH_CHECK=1
+		case "$id" in deploy | health-check) FAILED_DEPLOY=1 ;; esac
 	fi
 }
 
@@ -146,7 +148,7 @@ source "$PAYLOAD/steps.sh"
 
 echo
 if [ "$FAILED" -ne 0 ]; then
-	die "DEPLOY FAILED for $SHA; read the output above (deploy.yml rolls back by itself when the health check fails)"
+	die "DEPLOY FAILED for $SHA; read the output above (deploy.yml rolls back by itself when the containers do not start or are not healthy)"
 fi
 # deploy.yml reads this to refuse a delayed job that would deploy an older commit.
 mkdir -p "$HOME/.continuity/tree"
