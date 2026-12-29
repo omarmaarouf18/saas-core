@@ -29,7 +29,7 @@ CONDITIONS = {
     None: "ok",
     "always()": "always",
     "failure()": "failed",
-    "failure() && steps.health-check.outcome == 'failure'": "failed-health-check",
+    "failure() && (steps.deploy.outcome == 'failure' || steps.health-check.outcome == 'failure')": "failed-deploy",
 }
 # The checkout is replaced by the commit deploy-remote.sh makes.
 CHECKOUT = "actions/checkout@v4"

@@ -92,3 +92,21 @@ Audit of `infrastructure/deploy/deploy.yml`'s "Rollback on Health Failure" step 
 3. **Post-Rollback Health Verification (`verify_service_health`)**: Re-runs the full 5-service mTLS health check retry loop (12 attempts * 5s) against restored containers. Only logs `ROLLED BACK: ... successfully restored and verified healthy` if post-rollback health checks pass.
 4. **Post-Rollback Double Failure Alert**: If post-rollback health checks fail, logs `::error::CRITICAL: ROLLBACK FAILED HEALTH CHECK TOO — service is down, manual intervention required NOW` and exits 1.
 5. **No Previous Commit Hard Stop**: If `git show HEAD~1:docker-compose.yml` fails, logs `::error::Cannot rollback — no previous commit in git history. Manual intervention required immediately.` and exits 1.
+
+---
+
+## Addendum: Roll Back to the Last Good Version, Caddy Included (2026-12-29)
+
+### Problem Addressed
+1. The rollback restored `docker-compose.yml` only. The `Caddyfile` of the failed release stayed live.
+2. It restored `HEAD~1`. After two bad releases in a row that is the first bad one.
+3. It ran only when the health check failed. When `docker compose up -d` itself failed, nothing was restored.
+4. Nothing checked Caddy. `up -d` succeeds with a broken `Caddyfile`, Caddy restarts for ever, and the deploy ended green with the site down.
+
+### Decision
+1. A deploy that passes every health check copies both files to `/home/deploybot/.last-good/`, and the rollback restores them from there. `HEAD~1` is used only until the first good version is recorded.
+2. The rollback also runs when the deploy step fails.
+3. `caddy validate` runs before any container is touched, with the image and environment compose gives Caddy.
+4. The health check, before and after a rollback, also asks Caddy's admin API, which answers only once the `Caddyfile` is loaded.
+
+`.env`, the certificates and the data are not part of a rollback, as before.

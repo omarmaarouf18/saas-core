@@ -83,7 +83,7 @@ remote_deploy() { # remote_deploy <compose content> <health: 0|1>
 		run_step env '' ok 'echo CERTS_CHANGED=1 >> "\$GITHUB_ENV"'
 		run_step health health-check ok 'echo "FAILED_SERVICES= svc" >> "\$GITHUB_OUTPUT"; [ "\$CERTS_CHANGED" = 1 ]; exit $2'
 		run_step after '' ok 'echo after >> "$tmp/trace"'
-		run_step rollback '' failed-health-check 'git checkout -q HEAD~1 -- docker-compose.yml; echo "rollback\${HEALTH_CHECK_FAILED_SERVICES}" >> "$tmp/trace"'
+		run_step rollback '' failed-deploy 'git checkout -q HEAD~1 -- docker-compose.yml; echo "rollback\${HEALTH_CHECK_FAILED_SERVICES}" >> "$tmp/trace"'
 		run_step cleanup '' always 'echo cleanup >> "$tmp/trace"'
 	EOF
 	: >"$tmp/trace"
@@ -93,7 +93,10 @@ remote_deploy v1 0
 check "a healthy deploy succeeds" $?
 [ "$(tr '\n' ' ' <"$tmp/trace")" = "after cleanup " ]
 check "a healthy deploy runs no rollback" $?
-remote_deploy v2 0
+ln "$tmp/ws/Caddyfile" "$tmp/mounted" # what the running Caddy has mounted
+echo caddy2 >"$tmp/payload/tree/Caddyfile"
+remote_deploy v2 0 && [ "$(cat "$tmp/mounted")" = caddy ] && [ "$(cat "$tmp/ws/Caddyfile")" = caddy2 ]
+check "a new Caddyfile is a new file, so deploy.yml sees the change" $?
 ! remote_deploy v3-bad 1
 check "a failed health check fails the deploy" $?
 [ "$(tr '\n' ' ' <"$tmp/trace")" = "rollback svc cleanup " ] && [ "$(cat "$tmp/ws/docker-compose.yml")" = v2 ]

@@ -326,10 +326,11 @@ Production deployments on `omarmaarouf18/saas-core-deploy` are automatically exe
 ### 7.1 Automated Deployment Flow
 1. When developer changes are pushed to `main` in `saas-core`, `build-and-publish.yml` builds the service images, pushes them to GHCR, and copies `docker-compose.prod.yml` (with the new image tags), `Caddyfile` and `deploy.yml` from `infrastructure/deploy/` to `saas-core-deploy`. The chat image is whatever tag `docker-compose.prod.yml` pins.
 2. The push to `saas-core-deploy`'s `main` branch automatically triggers `.github/workflows/deploy.yml` on the self-hosted runner.
-3. The runner links `/home/deploybot/.env` into its checkout, makes sure the mTLS certificates are in place, and validates the compose file.
+3. The runner links `/home/deploybot/.env` into its checkout, makes sure the mTLS certificates are in place, and validates the compose file and the `Caddyfile` (`caddy validate`, with the image and variables Caddy will really start with).
 4. **Pre-flight**: every service's new image runs once with `--check-env`. If one rejects its configuration the deploy stops here and the running containers are not touched.
 5. `docker compose pull`, then `docker compose up -d --remove-orphans`. Only services whose image or configuration changed are recreated; everything is force-recreated only when the certificates were restored or regenerated. Caddy alone is recreated when the `Caddyfile` changed.
-6. **Health check**: each of the 5 services is probed from inside its own container, up to 12 times, 5 seconds apart. A failure triggers the rollback in 7.4.
+6. **Health check**: each of the 5 services is probed from inside its own container, and Caddy through its admin API, up to 12 times, 5 seconds apart. A failure here, or in step 5's `up -d`, triggers the rollback in 7.4.
+7. The `docker-compose.yml` and `Caddyfile` that passed are copied to `/home/deploybot/.last-good/`.
 
 ### 7.2 Security Boundary & Privilege Model
 > [!NOTE]
@@ -349,12 +350,12 @@ docker exec saas-api-gateway curl -sk https://localhost:8080/health
 
 ### 7.4 Rollback Procedures (Automated & Manual)
 
-#### Automated Health-Failure Rollback (Continuous Deployment)
-When `.github/workflows/deploy.yml` detects a health check failure across any of the 5 microservices during deployment, it triggers the automated `Rollback on Health Failure` step:
+#### Automated Rollback (Continuous Deployment)
+When `docker compose up -d` fails, or one of the 5 microservices or Caddy fails its health check, `.github/workflows/deploy.yml` runs its `Rollback on Failure` step:
 1. **Strict Shell Failure Mode (`set -euo pipefail`)**: Halts execution on any sub-command error, preventing silent masking of failed restore steps.
-2. **Compose Manifest Checkout**: Restores the previous working `docker-compose.yml` directly from Git history (`git checkout HEAD~1 -- docker-compose.yml`).
-3. **Container Recreation**: Runs `docker compose up -d --remove-orphans`; the restored image tags make compose recreate the affected services only.
-4. **Post-Rollback Health Verification (`verify_service_health`)**: Re-runs the full 5-service health retry loop against restored containers to verify recovery before exiting. If rollback containers also fail health checks, exits with code 1 and outputs `::error::CRITICAL: ROLLBACK FAILED HEALTH CHECK TOO`.
+2. **Restore**: Puts back `docker-compose.yml` and `Caddyfile` from `/home/deploybot/.last-good/`, the last version that passed the health checks. The previous commit is not used, because after two bad releases in a row it is the first bad one. Only while no good version is recorded (the first deploy with this step) does it take both files from `HEAD~1`.
+3. **Container Recreation**: Runs `docker compose up -d --remove-orphans`; the restored image tags make compose recreate the affected services only. Caddy is recreated when its `Caddyfile` changed.
+4. **Post-Rollback Health Verification (`verify_service_health`)**: Re-runs the full health retry loop (5 services and Caddy) against restored containers to verify recovery before exiting. If rollback containers also fail health checks, exits with code 1 and outputs `::error::CRITICAL: ROLLBACK FAILED HEALTH CHECK TOO`.
 
 #### Emergency Manual Rollback Procedure
 If automated deployment is interrupted, or if an issue requires manual operator intervention:
@@ -363,12 +364,12 @@ If automated deployment is interrupted, or if an issue requires manual operator 
    git revert --no-edit HEAD
    git push origin main
    ```
-2. Or restore the previous image tags by hand on the production VM:
+2. Or restore the last good version by hand on the production VM. It is the last one that passed the health checks, so if that is the release you want to leave, use 1:
    ```bash
    cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
-   git fetch --deepen=1
-   git checkout HEAD~1 -- docker-compose.yml
+   cp --remove-destination /home/deploybot/.last-good/{docker-compose.yml,Caddyfile} .
    docker compose up -d --remove-orphans
+   docker compose up -d --force-recreate --no-deps caddy   # loads the restored Caddyfile
    docker compose ps
    docker exec saas-api-gateway curl -sk https://localhost:8080/health
    ```
