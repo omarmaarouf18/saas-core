@@ -1683,6 +1683,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'This request already changed, it may have run out. The order was refreshed.';
 
   @override
+  String get ownCashReviewTitle => 'Cash differs from the price, review';
+
+  @override
+  String ownCashReviewBody(String recorded, String expected) {
+    return 'The courier recorded $recorded. The order price is $expected.';
+  }
+
+  @override
   String get ownDistanceReviewTitle => 'Distance looked short, review';
 
   @override

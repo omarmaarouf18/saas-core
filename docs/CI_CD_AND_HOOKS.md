@@ -73,6 +73,7 @@ The scope is the union over all changed paths; for each path the first matching 
      - **integration** — the test binary links `go.mongodb.org/mongo-driver` or `github.com/redis/go-redis`: `go test -count=1`, always run, under the CI lock;
      - **repo-reader** — `shared/infra/docgen` (walks docs/, frontend/, services/): `go test -count=1`, no lock;
      - **unit** — everything else: plain `go test`, so an unchanged package is served from the Go test cache (`(cached)`), no lock.
+     Every group runs through `scripts/go-test-noskip.sh`: a skipped test blocks, because a skip here means a missing Mongo or Redis or a wrong address.
      The split is by linkage, so it fails safe: a test cannot reach Mongo/Redis without linking a driver, and a package that links one only for a fake still runs every time. Timing lines: `go-test-unit:<mod>`, `go-test-repo-reader:<mod>`, `go-test-integration:<mod>`.
    - `GOWORK=off govulncheck -format json ./...` via `scripts/govulncheck-module.sh` (warns on called stdlib vulnerabilities, blocks on called third-party vulnerabilities; see [Pinned tool versions](#pinned-tool-versions-toolsversionsenv) for the CI difference). A govulncheck error blocks too, printing `BLOCKED: govulncheck error in <mod>` and govulncheck's stderr: an exit code other than 0 or 3, or output with no JSON `config` message. In `-format json` mode govulncheck v1.8.0 exits 0 even when it finds vulnerabilities (3 is text mode only), 1 on errors such as packages that fail to load, and 2 on usage errors. Setting `GOVULNCHECK_BIN` in the environment overrides the pinned binary, with a `NOTE:` line (used to test this path, e.g. `GOVULNCHECK_BIN=/bin/false make ci-full`).
    - `gosec ./...`
@@ -184,7 +185,7 @@ Unlike local Git hooks, GitHub Actions CI is **authoritative and non-bypassable*
 2. **`build-test`**:
    - Spawns MongoDB (`mongo:7`) and Redis (`redis:7-alpine`) service containers.
    - Matrix execution across 6 Go modules (`api-gateway`, `auth-service`, `chat-service`, `notification-service`, `user-service`, `shared-infra`).
-   - Executes `go mod download`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, then `bash scripts/install-tools.sh` (same pinned versions as the local hook) and the resulting `govulncheck ./...` (with `GOWORK=off`) and `gosec ./...` binaries.
+   - Executes `go mod download`, `go build ./...`, `go vet ./...`, `scripts/go-test-noskip.sh -count=1 ./...` (a skipped test fails, as in the local gate), then `bash scripts/install-tools.sh` (same pinned versions as the local hook) and the resulting `govulncheck ./...` (with `GOWORK=off`) and `gosec ./...` binaries.
 3. **`secret-scan`** (WF-03): installs the pinned gitleaks with `scripts/install-tools.sh` and runs `scripts/gitleaks-scan.sh range` on `github.event.before..github.sha` for a push (an all-zero or unknown `before` scans the head commit only) or base..head for a pull request.
 4. **`contracts-test`** (WF-03): `go test -v -count=1 ./...` in `tests/contracts` — the local gate always ran it; CI did not before WF-03.
 5. **`e2e-hermetic`** (check name `Hermetic E2E`): `scripts/e2e-hermetic.sh` with Mongo and Redis service containers, on every pull request and push.

@@ -1660,6 +1660,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'الطلب ده اتغيّر خلاص، ممكن وقته يكون خلص. حدّثنا الطلب.';
 
   @override
+  String get ownCashReviewTitle => 'الكاش مختلف عن السعر، راجعه';
+
+  @override
+  String ownCashReviewBody(String recorded, String expected) {
+    return 'المندوب سجّل $recorded، وسعر الطلب $expected.';
+  }
+
+  @override
   String get ownDistanceReviewTitle => 'المسافة باينة قصيرة، راجعها';
 
   @override

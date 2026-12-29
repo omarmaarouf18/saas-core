@@ -187,6 +187,19 @@ class _OwnerOrderDetailPageState extends State<OwnerOrderDetailPage> {
               ),
               const SizedBox(height: QdSpace.x4),
             ],
+            if (extras.cashReview case final review?) ...[
+              QdBanner(
+                key: const Key('own_cash_review'),
+                tone: QdBannerTone.warning,
+                icon: Icons.payments_outlined,
+                title: l10n.ownCashReviewTitle,
+                message: l10n.ownCashReviewBody(
+                  formatMoney(l10n, review.recorded),
+                  formatMoney(l10n, review.expected),
+                ),
+              ),
+              const SizedBox(height: QdSpace.x4),
+            ],
             if (extras.distanceReview != null) ...[
               QdBanner(
                 key: const Key('own_distance_review'),

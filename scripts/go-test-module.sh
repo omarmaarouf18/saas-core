@@ -24,6 +24,9 @@
 # Integration packages run under the CI lock (scripts/ci-lock.sh) once that
 # lock is narrowed to them; see .githooks/pre-push.
 #
+# Every group runs through scripts/go-test-noskip.sh: a skipped test is a
+# failure, as in CI.
+#
 # Prints "[timing] go-test-<group>:<module> <seconds>s" per non-empty group.
 set -euo pipefail
 
@@ -75,11 +78,11 @@ done < <(go list "$@")
 echo "-- go test $mod: ${#unit[@]} unit (cached), ${#repo_reader[@]} repo-reader (-count=1), ${#integration[@]} integration (-count=1) package(s) --"
 
 if [ "${#unit[@]}" -gt 0 ]; then
-	timed "go-test-unit:$mod" go test "${unit[@]}"
+	timed "go-test-unit:$mod" bash "$ROOT/scripts/go-test-noskip.sh" "${unit[@]}"
 fi
 if [ "${#repo_reader[@]}" -gt 0 ]; then
-	timed "go-test-repo-reader:$mod" go test -count=1 "${repo_reader[@]}"
+	timed "go-test-repo-reader:$mod" bash "$ROOT/scripts/go-test-noskip.sh" -count=1 "${repo_reader[@]}"
 fi
 if [ "${#integration[@]}" -gt 0 ]; then
-	timed "go-test-integration:$mod" bash "$ROOT/scripts/ci-lock.sh" go test -count=1 "${integration[@]}"
+	timed "go-test-integration:$mod" bash "$ROOT/scripts/ci-lock.sh" bash "$ROOT/scripts/go-test-noskip.sh" -count=1 "${integration[@]}"
 fi

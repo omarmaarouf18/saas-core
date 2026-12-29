@@ -12,27 +12,26 @@ import (
 )
 
 func TestRealDockerRedis_MultiInstanceChatHub(t *testing.T) {
-	redisAddr := os.Getenv("REDIS_ADDR")
-	if redisAddr == "" {
-		redisAddr = "localhost:6380"
+	// The same address as the other tests; the dev compose Redis by default.
+	redisURI := os.Getenv("REDIS_URI")
+	if redisURI == "" {
+		redisURI = "redis://:devpassword123@localhost:6380"
 	}
-	// Same default as the notification-service twin: the dev compose Redis
-	// requires a password (without it the test skipped with NOAUTH).
-	redisPassword := os.Getenv("REDIS_PASSWORD")
-	if redisPassword == "" {
-		redisPassword = "devpassword123"
+	redisOpts, err := redis.ParseURL(redisURI)
+	if err != nil {
+		t.Fatalf("REDIS_URI is not a Redis URL: %v", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	rdb1 := redis.NewClient(&redis.Options{Addr: redisAddr, Password: redisPassword})
-	rdb2 := redis.NewClient(&redis.Options{Addr: redisAddr, Password: redisPassword})
+	rdb1 := redis.NewClient(redisOpts)
+	rdb2 := redis.NewClient(redisOpts)
 	defer rdb1.Close()
 	defer rdb2.Close()
 
 	if err := rdb1.Ping(ctx).Err(); err != nil {
-		t.Skipf("Skipping real Docker Redis integration test: Redis not reachable at %s (%v)", redisAddr, err)
+		t.Skipf("Skipping real Docker Redis integration test: Redis not reachable at %s (%v)", redisOpts.Addr, err)
 		return
 	}
 
