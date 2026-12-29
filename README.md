@@ -131,7 +131,7 @@ The full index, with what is current and what is historical, is [docs/README.md]
 *   [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Production deployment guide, VPS requirements, environment variables, reverse proxy, and troubleshooting.
 *   **[docs/CI_CD_AND_HOOKS.md](docs/CI_CD_AND_HOOKS.md)** — Comprehensive breakdown of local Git hooks, GitHub Actions CI, and GHCR build/publish workflows.
 *   **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — The release steps in order on one page, and where to go when something breaks.
-*   **[docs/runbooks/](docs/runbooks/)** — [Backup and restore](docs/runbooks/BACKUP-RESTORE.md), [monitoring and alerts](docs/runbooks/MONITORING.md), [working without GitHub](docs/runbooks/GITHUB-DOWN.md).
+*   **[docs/runbooks/](docs/runbooks/)** — [Backup and restore](docs/runbooks/BACKUP-RESTORE.md), [monitoring and alerts](docs/runbooks/MONITORING.md), [working without GitHub](docs/runbooks/GITHUB-DOWN.md), [one MongoDB user per service](docs/runbooks/MONGO-USERS.md), [sign-in with Google and Apple](docs/runbooks/SOCIAL-SIGN-IN.md).
 *   **[docs/STAGING.md](docs/STAGING.md)** — The staging stack and the live end-to-end tests.
 *   **[docs/api/ADMIN_API.md](docs/api/ADMIN_API.md)** — The API behind the staff console.
 *   **[docs/adr/README.md](docs/adr/README.md)** — Architectural Decision Records (ADRs) index capturing system decisions, escrow boundaries, mTLS, and multi-repo architectures.

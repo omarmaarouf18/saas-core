@@ -269,7 +269,7 @@ A push to `main` that touches `frontend/**` force-pushes that folder to `omarmaa
 
 ## 5. Mobile Build & Release Pipeline (`build-apk.yml`)
 
-The source is [frontend/.github/workflows/build-apk.yml](../frontend/.github/workflows/build-apk.yml); it runs in `quick-delivery-mobile` after each sync and publishes the signed APKs of the three apps, the GitHub release and the website's `app-release.json`. The steps are in [frontend/docs/CI_CD.md](../frontend/docs/CI_CD.md), section 3. The manual store workflows (`store-testing.yml`, `store-promote.yml`, `store-ios-signing.yml`) are in [frontend/docs/STORE_TESTING.md](../frontend/docs/STORE_TESTING.md).
+The source is [frontend/.github/workflows/build-apk.yml](../frontend/.github/workflows/build-apk.yml); it runs in `quick-delivery-mobile` after each sync and publishes the signed APKs of the three apps, the GitHub release and the website's `app-release.json`. The steps are in [frontend/docs/CI_CD.md](../frontend/docs/CI_CD.md), section 3. `store-testing.yml` runs on the same push and uploads the store builds to Google Play internal testing and TestFlight; `store-promote.yml` and `store-ios-signing.yml` are started by hand ([frontend/docs/STORE_TESTING.md](../frontend/docs/STORE_TESTING.md)). `shorebird-patch.yml`, also by hand, sends a Dart fix to installed apps without a release ([frontend/docs/SHOREBIRD.md](../frontend/docs/SHOREBIRD.md)).
 
 ---
 
@@ -282,9 +282,11 @@ This table is the only secrets inventory; other documents link here. The platfor
 | `APP_ID` | `omarmaarouf18/saas-core`<br>`omarmaarouf18/quick-delivery-mobile` | `build-and-publish`, `sync-mobile-frontend`, `trigger-reviewer-console-sync`, `build-apk` | GitHub App ID for `quick-delivery-automation`. Used to mint short-lived installation tokens. | **Active (Primary)** |
 | `APP_PRIVATE_KEY` | `omarmaarouf18/saas-core`<br>`omarmaarouf18/quick-delivery-mobile` | `build-and-publish`, `sync-mobile-frontend`, `trigger-reviewer-console-sync`, `build-apk` | RSA Private Key for `quick-delivery-automation`. Used to mint short-lived installation tokens. | **Active (Primary)** |
 | `GITLAB_MIRROR_TOKEN` | `omarmaarouf18/saas-core` | `mirror-gitlab` | Pushes to the GitLab copy ([runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md)) | **Active** |
-| `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing` | Android upload key; one key for every release | **Active** |
-| `MAPS_API_KEY` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing` | Google Maps key inside the apps | **Active** |
-| `GOOGLE_SERVICES_JSON_B64` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing` | Firebase config for push | **Active** |
+| `DEPLOY_STATUS_TOKEN` | GitLab, project `saas-core` (CI/CD variable, not a GitHub secret) | `.gitlab-ci.yml` | Reads the Actions runs of `saas-core-deploy`, so GitLab skips a release GitHub already deployed ([runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md)) | Optional: without it every release uses the full GitLab pipeline |
+| `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing`, `shorebird-patch` | Android upload key; one key for every release | **Active** |
+| `MAPS_API_KEY` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing`, `shorebird-patch` | Google Maps key inside the apps | **Active** |
+| `GOOGLE_SERVICES_JSON_B64` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing`, `shorebird-patch` | Firebase config for push | **Active** |
+| `SHOREBIRD_TOKEN` | `omarmaarouf18/quick-delivery-mobile` | `build-apk`, `store-testing`, `shorebird-patch` | Signs in to Shorebird ([SHOREBIRD.md](../frontend/docs/SHOREBIRD.md)); the builds stop without it | **Active** |
 | `ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_KEY_P8_B64`, `MATCH_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON` | `omarmaarouf18/quick-delivery-mobile` | `store-*` | App Store Connect, iOS signing and Google Play ([STORE_TESTING.md](../frontend/docs/STORE_TESTING.md)) | Needed for the store workflows only |
 | `DEPLOY_REPO_PAT` | `omarmaarouf18/saas-core` | None | Formerly `Contents: Read and write` on `saas-core-deploy` | **Decommissioned & Revoked** |
 | `MOBILE_REPO_PAT` | `omarmaarouf18/saas-core` | None | Formerly `Contents: Read and write`, `Workflows: Read and write` on `quick-delivery-mobile` | **Decommissioned & Revoked** |

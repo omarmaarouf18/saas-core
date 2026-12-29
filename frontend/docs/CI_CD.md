@@ -81,9 +81,9 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
    - All of them with `--target-platform android-arm,android-arm64`: x86_64 is only for emulators and some Chromebooks, and was a third of the universal APK. The Google Play bundle keeps it, because Play sends each phone only its own ABI. For an emulator, build locally.
    - `API_BASE_URL` defaults to `https://api.logiclinkeg.tech/api/v1` if the repository variable `vars.API_BASE_URL` is not set.
    - **Version-code rule**: the universal APK's Android version code is the build number `n`; Flutter gives each split APK an ABI offset (armeabi-v7a `1000 + n`, arm64-v8a `2000 + n`). Android refuses to install a lower version code over a higher one ("App not installed"), so a phone that installed a split cannot take the universal APK of any earlier, current or (until `n` passes the offset) later run.
-   - **One channel**: the default download (`apk_url` on the website) and the in-app update (api-gateway `download_url`, `releases/latest/download/app-release.apk`) are always the **universal** `app-release.apk`. Split APKs are for manual install only, and a phone that installed a split must keep installing splits of the same ABI. Guarded twice: the workflow's jq check refuses to publish an `app-release.json` whose `apk_url` is not the universal file, and saas-core `scripts/test_apk_channel.sh` (run by `make check`) checks `build-apk.yml` and the gateway default.
+   - **One channel**: the default download (`apk_url` on the website) and the in-app update are always a **universal** APK. In a forced update the gateway gives each app the link of its own file (`waddify.apk`, `waddify-console.apk`, `waddify-employees.apk`) from `X-App-Client`; an app from before the split goes to the latest release page. Split APKs are for manual install only, and a phone that installed a split must keep installing splits of the same ABI. Guarded twice: the workflow's jq check refuses to publish an `app-release.json` whose `apk_url` is not the universal file, and saas-core `scripts/test_apk_channel.sh` (run by `make check`) checks `build-apk.yml` and the links in the gateway.
 5. **Artifact Upload**: `actions/upload-artifact@v4` attaches every APK in `dist/` as artifact `app-release-<short_sha>`.
-6. **GitHub Release**: tag `app-release-<short_sha>` on `omarmaarouf18/quick-delivery-mobile` with all the APKs. `app-release.apk` keeps the pre-2.0 single-APK name, so `releases/latest/download/app-release.apk` (the api-gateway default `download_url` and the app's fallback link) always gives the customer app for any phone.
+6. **GitHub Release**: tag `app-release-<short_sha>` on `omarmaarouf18/quick-delivery-mobile` with all the APKs and install instructions in Arabic and English. `app-release.apk` keeps the pre-2.0 single-APK name, so `releases/latest/download/app-release.apk` always gives the customer app for any phone.
 7. **Website** (`omarmaarouf18/logiclink`, GitHub App token): writes `app-release.json`:
    ```json
    {
@@ -111,7 +111,7 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
      "size_mb": "<universal APK size>"
    }
    ```
-   `apk_url` is the universal `app-release.apk`, the same file as `apk_urls.universal` and the in-app update (see the version-code rule in step 4); the per-ABI `apk_urls` are optional smaller downloads for manual install. Use `apps` for the download links of each app.
+   `apk_url` is the universal `app-release.apk`, the same file as `apk_urls.universal` and `waddify.apk` (see the version-code rule in step 4); the per-ABI `apk_urls` are optional smaller downloads for manual install. Use `apps` for the download links of each app.
 8. **Job Summary**: version, artifact name, short commit SHA, target API Base URL, and the one-channel note for the website team.
 
 ---
@@ -121,7 +121,7 @@ The same push also starts `store-testing.yml` (Google Play and TestFlight testin
 1. Navigate to [omarmaarouf18/quick-delivery-mobile/actions](https://github.com/omarmaarouf18/quick-delivery-mobile/actions), or the **Releases** page.
 2. Select the latest **Build Release APKs** workflow run.
 3. Scroll down to the **Artifacts** section and download `app-release-<sha>`.
-4. Install the universal APK of the app you want (`waddify.apk`, `waddify-console.apk`, `waddify-employees.apk`): `waddify.apk` is what the website and the in-app update hand out, so later updates install over it. Install a split (`-arm64-v8a` on a current phone, `-armeabi-v7a` on an old 32-bit phone) only on a phone that will keep getting split APKs of the same ABI by hand; it cannot take the universal update.
+4. Install the universal APK of the app you want (`waddify.apk`, `waddify-console.apk`, `waddify-employees.apk`): these are what the in-app update hands out, so later updates install over them. Install a split (`-arm64-v8a` on a current phone, `-armeabi-v7a` on an old 32-bit phone) only on a phone that will keep getting split APKs of the same ABI by hand; it cannot take the universal update.
 
 ---
 
