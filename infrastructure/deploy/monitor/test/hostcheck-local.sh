@@ -380,6 +380,7 @@ for _ in $(seq 1 50); do [ -s "$WORK/api-port" ] && break; sleep 0.1; done
 PROBE_URL="http://127.0.0.1:$(cat "$WORK/api-port")"
 printf '{"email":"t@example.com","password":"test-pass-word"}' >"$WORK/probe"
 export PROBE_URL PROBE_ADDR="${PROBE_URL#http://}" PROBE_FILE="$WORK/probe" PROBE_SLOW_MS=500
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$PROBE_URL/api/v1/users/services?limit=1")" = 426 ] || fail "fake api did not enforce X-App-Version"
 run_hc 16-ok
 expect_pings ok ok
 for name in sign-in 'services list' orders tickets notifications; do

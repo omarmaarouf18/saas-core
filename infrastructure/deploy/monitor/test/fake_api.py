@@ -21,7 +21,9 @@ class Handler(BaseHTTPRequestHandler):
         with open(LOG, "a") as f:
             f.write(f"{self.command} {self.path.split('?')[0]}\n")
         status, answer = 200, {}
-        if "/auth/login" in self.path:
+        if self.headers.get("X-App-Version") != "999.0.0":
+            status = 426
+        elif "/auth/login" in self.path:
             good = self.command == "POST" and json.loads(body) == {"email": "t@example.com", "password": "test-pass-word"}
             status, answer = (200, {"status": "success", "token": "test.to-ken_1"}) if good else (401, {})
         elif "/services" not in self.path and not signed_in:

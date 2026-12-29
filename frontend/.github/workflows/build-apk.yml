@@ -211,10 +211,33 @@ jobs:
         run: |
           TAG="app-release-${{ steps.vars.outputs.short_sha }}"
           APKS=$(ls dist/*.apk)
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          ### اختار التطبيق المناسب ليك
+
+          - **للعملا (Waddify):** [تحميل waddify.apk](https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/${TAG}/waddify.apk)
+          - **لأصحاب الشركات (Waddify Console):** [تحميل waddify-console.apk](https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/${TAG}/waddify-console.apk)
+          - **للمندوبين والموظفين (Waddify Employees):** [تحميل waddify-employees.apk](https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/${TAG}/waddify-employees.apk)
+
+          نزّل التطبيق بتاعك وثبّته، وبعدها امسح التطبيق القديم. لو الموبايل رفض يثبّت الجديد، امسح القديم الأول وجرّب تاني. حسابك وطلباتك محفوظين.
+
+          ---
+
+          ### Choose your app
+
+          - **Customers (Waddify):** [Download waddify.apk](https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/${TAG}/waddify.apk)
+          - **Business owners (Waddify Console):** [Download waddify-console.apk](https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/${TAG}/waddify-console.apk)
+          - **Staff (Waddify Employees):** [Download waddify-employees.apk](https://github.com/omarmaarouf18/quick-delivery-mobile/releases/download/${TAG}/waddify-employees.apk)
+
+          Download and install your app, then delete the old app. If your phone refuses to install the new one, delete the old one first and try again. Your account and orders are safe.
+
+          ---
+
+          Automated release built from version ${{ steps.vars.outputs.full_version }} (commit ${{ steps.vars.outputs.short_sha }}). Three apps: waddify.apk (customers), waddify-console.apk (business owners), waddify-employees.apk (staff); each also per ABI (most phones need arm64-v8a). app-release.apk is a copy of waddify.apk for the legacy download link.
+          EOF
           gh release create "$TAG" $APKS \
             --repo omarmaarouf18/quick-delivery-mobile \
             --title "App Release ${{ steps.vars.outputs.full_version }} (${{ steps.vars.outputs.short_sha }})" \
-            --notes "Automated release built from version ${{ steps.vars.outputs.full_version }} (commit ${{ steps.vars.outputs.short_sha }}). Three apps: waddify.apk (customers), waddify-console.apk (business owners), waddify-employees.apk (staff); each also per ABI (most phones need arm64-v8a). app-release.apk is a copy of waddify.apk for the legacy download link." \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
             || gh release upload "$TAG" $APKS \
                --repo omarmaarouf18/quick-delivery-mobile \
                --clobber

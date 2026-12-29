@@ -317,7 +317,8 @@ probe_body="" # of the last request
 probe_get() { # probe_get <name> <wanted status> <path> [curl config lines]
 	local out code seconds ms state=ok
 	# The token reaches curl through stdin, like the ping URLs.
-	out="$(printf 'url = "%s%s"\n%s\n' "$PROBE_URL" "$3" "${4:-}" |
+	# Send X-App-Version so probes pass the version gate when enforcement is on.
+	out="$(printf 'url = "%s%s"\nheader = "X-App-Version: 999.0.0"\n%s\n' "$PROBE_URL" "$3" "${4:-}" |
 		curl -K - --silent --http1.1 --max-time "$PROBE_MAX_TIME" --connect-timeout "$CONNECT_TIMEOUT" \
 			${PROBE_ADDR:+--connect-to "::$PROBE_ADDR"} --write-out '\n%{http_code} %{time_starttransfer}' 2>/dev/null | tr -d '\0' || true)"
 	probe_body="${out%$'\n'*}"

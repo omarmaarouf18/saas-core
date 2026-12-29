@@ -45,6 +45,44 @@ func TestValidateDownloadURL(t *testing.T) {
 	}
 }
 
+func TestPlatformVersions_DownloadURLFor(t *testing.T) {
+	const (
+		wantCustomer  = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify.apk"
+		wantConsole   = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify-console.apk"
+		wantEmployees = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify-employees.apk"
+		wantRelease   = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest"
+		customPlayURL = "https://play.google.com/store/apps/details?id=app.waddify"
+	)
+
+	tests := []struct {
+		name        string
+		downloadURL string
+		client      string
+		want        string
+	}{
+		{name: "customer with default", downloadURL: allowedTestDownloadURL, client: "customer", want: wantCustomer},
+		{name: "console with default", downloadURL: allowedTestDownloadURL, client: "console", want: wantConsole},
+		{name: "employees with default", downloadURL: allowedTestDownloadURL, client: "employees", want: wantEmployees},
+		{name: "empty client with legacy default gets release page", downloadURL: allowedTestDownloadURL, client: "", want: wantRelease},
+		{name: "unknown client with legacy default gets release page", downloadURL: allowedTestDownloadURL, client: "other", want: wantRelease},
+		{name: "empty client with custom URL keeps custom URL", downloadURL: customPlayURL, client: "", want: customPlayURL},
+		{name: "unknown client with custom URL keeps custom URL", downloadURL: customPlayURL, client: "legacy", want: customPlayURL},
+		{name: "customer with custom URL still gets customer APK", downloadURL: customPlayURL, client: "customer", want: wantCustomer},
+		{name: "console with custom URL still gets console APK", downloadURL: customPlayURL, client: "console", want: wantConsole},
+		{name: "employees with custom URL still gets employees APK", downloadURL: customPlayURL, client: "employees", want: wantEmployees},
+		{name: "empty client with empty URL returns empty", downloadURL: "", client: "", want: ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := PlatformVersions{DownloadURL: tc.downloadURL}
+			if got := cfg.DownloadURLFor(tc.client); got != tc.want {
+				t.Errorf("DownloadURLFor(%q) with DownloadURL=%q = %q, want %q", tc.client, tc.downloadURL, got, tc.want)
+			}
+		})
+	}
+}
+
 func setupTestVersionMongo(t *testing.T) (*mongo.Client, string, func()) {
 	mongoURI := os.Getenv("MONGO_URI")
 	if mongoURI == "" {
