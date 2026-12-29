@@ -505,7 +505,8 @@ Nobody is locked out on the way: a token from before this change keeps working a
 2. **Console**. The other way round nobody can sign in, because the new console needs the new endpoints. Everyone signs in again, with "sign in with the token only".
 3. **The owner**, on the server: `--renew-token` for their own id (above). Scan the QR code, enter the code, keep the token and the backup codes in two places. Then sign in to the console with the code and the token.
 4. **Everyone else**, from the team page: renew, send the token and the QR picture in two separate places, enter the code that they send back. When the last old token is renewed or stopped, the token-only choice disappears by itself.
-5. **The shared username and password in Caddy** come off last, as a change of their own, after everyone has signed in with a code. Until then they stay as they are.
+5. **The alert for guessed codes** does not come with the release, because no workflow installs the monitor. Copy the new scripts to the server as in step 4 of [MONITORING.md](runbooks/MONITORING.md), then run `sudo ./install.sh` in `~/qd-monitor/infrastructure/deploy/monitor`. It asks for nothing that was set before.
+6. **The shared username and password in Caddy** come off last, as a change of their own, after everyone has signed in with a code. Until then they stay as they are.
 
 To go back, deploy the previous console first, then the previous auth-service. The previous auth-service ignores the app fields, so renewed tokens then work alone.
 

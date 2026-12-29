@@ -78,7 +78,8 @@ Owner decision, 2026-12-29 (issue #125). A stolen token alone must not open the 
 - **The token no longer goes with every request.** Sign-in gives a session of at most 12 hours, stored as a digest. Stopping someone or renewing their token ends it at once.
 - **Token and app secret are made together** and shown once. An admin registers the app with a code that the member sends, which proves that the QR code reached the right phone. For an admin this happens on the server only, their own renewal included. The secret is stored encrypted with `OTP_AES_KEY`.
 - **Backup codes** are for admins, whom nobody in the console can help: 8 codes, each works once, made with `onboard-reviewer`. For everyone else a lost phone means a new token.
-- **The console serves nothing before the code.** Without its signed cookie every path except the sign-in page and its files answers 401, the console's own scripts included. The cookie is a cover, not the control: every request is still checked by the owning service.
+- **The console serves nothing before the code.** Without its signed cookie only the sign-in page, its files and the sign-in and sign-out calls answer. Every other file is a 404, the console's own scripts included, and every other `/api/` path a 401. The cookie is a cover, not the control: every request is still checked by the owning service.
+- **A chat that is already open outlives a sign-out.** The chat checks the reviewer once, when the socket opens. The console closes its own socket when someone signs out, and a stop, a renewal or a level change closes it on the server.
 - **Tokens from before this change** work alone until they are renewed or their 90 days are over. When the last one is gone, sign-in without a code ends by itself.
 
 ---
