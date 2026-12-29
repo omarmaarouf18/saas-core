@@ -23,7 +23,6 @@ Compose with MongoDB and Redis. The client is one Flutter codebase that builds t
 | `tools/` | `docgen` (generates the APPLICATION_MAP endpoint table), `paritycheck`, and pinned CI tool versions (`versions.env`). |
 | `scripts/` | Staging up/down, release, gate and frontend audit scripts. `continuity/` deploys without GitHub. |
 | `docs/` | ADRs, changelogs, runbooks, frontend docs. Index: [docs/README.md](docs/README.md). |
-| `design/` | Google Stitch design exports, used only as reference for frontend work. |
 
 The reviewer/ops console lives in a separate repo (`kyc-reviewer-console`). The deploy and mobile-release
 repos are described in [docs/REPOSITORY_MAP.md](docs/REPOSITORY_MAP.md).

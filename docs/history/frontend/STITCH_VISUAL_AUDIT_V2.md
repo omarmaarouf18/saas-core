@@ -1,5 +1,8 @@
 # Stitch Visual Design Brief Comparison & Gap Audit (V2 — Corrected Reference)
 
+> The mockups under `design/stitch-export/` were removed in DOCS-CLEAN-1. To get them back:
+> `git checkout 4e35e0b3 -- design/stitch-export`.
+
 > **Date**: August 17, 2026  
 > **Status**: 100% IMPLEMENTED & VERIFIED ON LOGIC-EXPLOITATION (All 28 Screens Rebuilt from Stitch DOM + Consistency Pass)  
 > **Supersedes**: `STITCH_VISUAL_AUDIT.md` (V1 was audited against `quick_delivery_ui_brief` / `velocity_logistics` which had only 18 screens and lacked 11 core screens. V2 is audited against the authoritative `logistics_core_unified` export containing all 40 screen folders).  
