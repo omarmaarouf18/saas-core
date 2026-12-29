@@ -45,10 +45,17 @@ check "apk_urls.universal is app-release.apk" $? "apk_url_universal line missing
 
 # The per-ABI links name files the build step really puts in dist/ (the split
 # APKs are waddify-<abi>.apk since SPLIT-APPS; app-<abi>-release.apk is a 404).
-for abi in armeabi-v7a arm64-v8a x86_64; do
+for abi in armeabi-v7a arm64-v8a; do
 	grep -qF "echo \"apk_url_${abi//-/_}=\${BASE}/waddify-$abi.apk\"" "$WORKFLOW"
 	check "apk_urls.$abi is waddify-$abi.apk" $? "link does not match the uploaded file name"
 done
+
+# APK-SIZE: without x86_64, the plugins' x86_64 libraries have to go too, or an
+# x86_64 device installs an app that has no libflutter.so.
+[ "$(grep -cF -- '--target-platform "$PLATFORMS"' "$WORKFLOW")" -eq 3 ] &&
+	grep -qF 'PLATFORMS=android-arm,android-arm64' "$WORKFLOW" &&
+	grep -qF 'excludes += "lib/x86_64/**"' "$ROOT/frontend/android/app/build.gradle.kts"
+check "release APKs are for phones only, plugins included" $? "build-apk.yml or build.gradle.kts changed"
 
 # The workflow's own publish-time guard is still there.
 grep -qF '(.apk_url | endswith("/app-release.apk")) and (.apk_url == .apk_urls.universal)' "$WORKFLOW"

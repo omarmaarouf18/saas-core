@@ -112,6 +112,14 @@ android {
             }
         }
     }
+
+    // APK-SIZE: `flutter build --target-platform` drops Flutter's own x86_64
+    // libraries but not the plugins'. With those left in, an x86_64 device
+    // installs the APK as x86_64 and crashes at start: no libflutter.so.
+    val targetPlatforms = (project.findProperty("target-platform") as String?)?.split(",")
+    if (targetPlatforms != null && "android-x64" !in targetPlatforms) {
+        packaging { jniLibs { excludes += "lib/x86_64/**" } }
+    }
 }
 
 kotlin {
