@@ -30,7 +30,15 @@
 #      did, nothing below the minimum
 #  13. 5xx answers in the gateway log are counted, a path that looks like one
 #      is not
-#  14. a certificate close to its end, and one that cannot be read, warn
+#  14. a few errors at a quiet hour and slow reads warn; the container's own
+#      healthcheck, streams and uploads do not count
+#  15. failed push notifications, and a notification-service without its
+#      database, warn
+#  16. the user check: every part that fails is critical, a slow one warns, one
+#      that recovers before the recheck does not alert, and neither the password
+#      nor the token is printed
+#  17. a certificate close to its end, and one that cannot be read, warn
+#  18. a Telegram bot that is set up and does not run warns
 # shellcheck disable=SC2015 # "A && B || fail" is meant here: fail when either is false
 set -euo pipefail
 export LC_ALL=C
@@ -55,12 +63,14 @@ HC_U="$ID-unheal"  # failing healthcheck
 HC_L="$ID-logs"    # prints service log lines (not part of the project)
 PING_PID=""
 TLS_PID=""
+API_PID=""
 PING_SECRET=""
 
 cleanup() {
 	local rc=$?
 	[ -z "$PING_PID" ] || kill "$PING_PID" 2>/dev/null || true
 	[ -z "$TLS_PID" ] || kill "$TLS_PID" 2>/dev/null || true
+	[ -z "$API_PID" ] || kill "$API_PID" 2>/dev/null || true
 	docker rm -f "$HC_A" "$HC_R" "$HC_U" "$HC_L" >/dev/null 2>&1 || true
 	rm -rf "$WORK"
 	if [ "$rc" -eq 0 ]; then echo "HOSTCHECK RESULT: PASS"; else echo "HOSTCHECK RESULT: FAIL (exit $rc)"; fi
@@ -90,7 +100,8 @@ echo "fake ping endpoint on 127.0.0.1:$PPORT (path kept in $WORK/ping, never ech
 export COMPOSE_PROJECT="$PROJ" STATUS_DIR="$WORK/status" STATE_DIR="$WORK/state" BACKUP_STATE_DIR="$WORK/backupstate" \
 	UPDATER_STATE_DIR="$WORK/updaterstate" \
 	PING_FILE="$WORK/ping" WARN_PING_FILE="$WORK/ping-warning" DISK_MAX_PCT=101 DISK_CRIT_PCT=101 MEM_MIN_MB=80 \
-	RECHECK_DELAY=0 CERT_HOSTS="" AUTH_CONTAINER="$HC_L" GATEWAY_CONTAINER="$HC_L"
+	RECHECK_DELAY=0 CERT_HOSTS="" AUTH_CONTAINER="$HC_L" GATEWAY_CONTAINER="$HC_L" NOTIF_CONTAINER="$HC_L" \
+	PROBE_FILE="$WORK/no-such-probe" BOT_FILE="$WORK/no-such-bot"
 
 run_hc() { # run_hc <label> [extra env via the caller's command prefix]
 	local label="$1"
@@ -306,7 +317,7 @@ expect_pings ok ok
 fake_logs "$bad" "$bad" "$bad" "$good"
 run_hc 12-some
 expect_pings ok "OTP emails: 3 failed, 1 sent"
-grep -qx 'recent=15 0 1 3' "$WORK/status/status" || fail "status file lacks the OTP counts"
+grep -qx 'recent=15 0 1 3 0 0' "$WORK/status/status" || fail "status file lacks the OTP counts"
 fake_logs "$bad" "$bad" "$bad"
 run_hc 12-none
 expect_pings "OTP emails: 3 failed, none sent" ok
@@ -322,12 +333,84 @@ HTTP_5XX_MIN=3 run_hc 13-below
 expect_pings ok ok
 HTTP_5XX_MIN=2 run_hc 13-5xx
 expect_pings ok "gateway answered 2 requests with 5xx"
-grep -qx 'recent=15 2 0 0' "$WORK/status/status" || fail "status file lacks the 5xx count"
+grep -qx 'recent=15 2 0 0 0 0' "$WORK/status/status" || fail "status file lacks the 5xx count"
 pass "5xx answers counted by their real status"
+
+# --- 14. quiet hours and slow reads --------------------------------------------------
+section "14. share of 5xx answers, slow reads"
+ok='2026/12/25 10:00:00 [TRAFFIC] GET /api/v1/jobs → 200 (1.2ms)'
+health='2026/12/25 10:00:00 [TRAFFIC] GET /health → 200 (50µs)'
+fake_logs "$e5" "$e5" "$e5" "$e5" "$e5" "$ok" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health" "$health"
+run_hc 14-share
+expect_pings ok "gateway answered 5 of 6 requests with 5xx in 10m"
+HTTP_5XX_PCT=90 run_hc 14-share-below
+expect_pings ok ok
+t='2026/12/25 10:00:00 [TRAFFIC]'
+fake_logs "$t GET /a → 200 (5.1s)" "$t GET /a → 200 (12s)" "$t GET /a → 200 (1m2.5s)" "$t GET /a → 200 (4.9s)" "$t GET /a → 200 (512.3ms)" \
+	"$t POST /upload → 200 (30s)" "$t GET /api/v1/notifications/stream → 200 (59.1s)" "$t GET /api/v1/chat/ws → 101 (2h3m9.5s)"
+HTTP_SLOW_MIN=4 run_hc 14-slow-below
+expect_pings ok ok
+HTTP_SLOW_MIN=3 run_hc 14-slow
+expect_pings ok "gateway took 5s or more for 3 reads in 10m"
+pass "errors at a quiet hour and slow reads are found"
+
+# --- 15. notifications ----------------------------------------------------------------
+section "15. push notifications"
+bad='2026/12/25 10:00:00 [FCM-PUSH] Push to user abc123 failed: fcm: HTTP 403: denied'
+good='2026/12/25 10:00:00 [FCM-PUSH] Push delivered successfully to token abcd...'
+fake_logs "$bad" "$bad" "$good"
+run_hc 15-few
+expect_pings ok ok
+fake_logs "$bad" "$bad" "$bad" "$good"
+run_hc 15-push
+expect_pings ok "push notifications: 3 failed, 1 sent in 30m"
+grep -qx 'recent=15 0 0 0 1 3' "$WORK/status/status" || fail "status file lacks the push counts"
+fake_logs '2026/12/25 10:00:00 [WARN] MongoDB initialization failed (no server) - running without notification persistence'
+run_hc 15-nodb
+expect_pings ok "notifications are not saved"
+pass "push failures and a notification service without its database are found"
 docker rm -f "$HC_L" >/dev/null
 
-# --- 14. certificates --------------------------------------------------------------
-section "14. TLS certificate expiry"
+# --- 16. user check ---------------------------------------------------------------------
+section "16. user check"
+echo ok >"$WORK/api-mode"
+python3 -I "$HERE/fake_api.py" "$WORK/api-port" "$WORK/api-mode" "$WORK/api-log" >"$WORK/api-out" 2>&1 &
+API_PID=$!
+for _ in $(seq 1 50); do [ -s "$WORK/api-port" ] && break; sleep 0.1; done
+PROBE_URL="http://127.0.0.1:$(cat "$WORK/api-port")"
+printf '{"email":"t@example.com","password":"test-pass-word"}' >"$WORK/probe"
+export PROBE_URL PROBE_ADDR="${PROBE_URL#http://}" PROBE_FILE="$WORK/probe" PROBE_SLOW_MS=500
+run_hc 16-ok
+expect_pings ok ok
+for name in sign-in 'services list' orders tickets notifications; do
+	grep -qE "^probe=ok [0-9]+ 200 $name\$" "$WORK/status/status" || fail "status file lacks the $name check"
+done
+grep -qE '^probe=ok [0-9]+ 101 live chat$' "$WORK/status/status" || fail "status file lacks the live chat check"
+grep -vE '^(POST /api/v1/auth/login|GET .*)$' "$WORK/api-log" && fail "the user check wrote something"
+expect_probe() { # expect_probe <label> <mode> <critical> <warning>
+	echo "$2" >"$WORK/api-mode"
+	run_hc "16-$1"
+	expect_pings "$3" "$4"
+}
+expect_probe login /auth/login:502 "user check: sign-in failed (HTTP 502)" ok
+expect_probe code /auth/login:no-token "user check: sign-in failed (HTTP no-token)" ok
+expect_probe parts "/jobs/mine:503 /chat/ws:403" "user check: orders failed (HTTP 503); user check: live chat failed (HTTP 403)" ok
+expect_probe slow /history:slow ok "user check: notifications took"
+echo /jobs/mine:503 >"$WORK/api-mode"
+(sleep 5 && echo ok >"$WORK/api-mode") &
+RECHECK_DELAY=6 run_hc 16-recheck
+expect_pings ok ok
+kill "$API_PID"
+wait "$API_PID" 2>/dev/null || true
+API_PID=""
+run_hc 16-dead
+expect_pings "user check: sign-in failed (HTTP 000)" ok
+if grep -qE 'test-pass-word|test\.to-ken_1' "$WORK"/log-* "$WORK/pinglog" "$WORK/status/status"; then fail "the password or the token was printed"; fi
+export PROBE_FILE="$WORK/no-such-probe"
+pass "broken, slow and recovered parts are told apart, nothing secret printed"
+
+# --- 17. certificates --------------------------------------------------------------
+section "17. TLS certificate expiry"
 openssl req -x509 -newkey rsa:2048 -nodes -days 5 -subj /CN=t.example \
 	-keyout "$WORK/tls.key" -out "$WORK/tls.crt" 2>/dev/null
 TPORT="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
@@ -335,16 +418,29 @@ openssl s_server -accept "127.0.0.1:$TPORT" -cert "$WORK/tls.crt" -key "$WORK/tl
 TLS_PID=$!
 sleep 1
 export CERT_HOSTS=t.example CERT_ADDR="127.0.0.1:$TPORT"
-CERT_MIN_DAYS=3 run_hc 14-valid
+CERT_MIN_DAYS=3 run_hc 17-valid
 expect_pings ok ok
 grep -qxE 'cert=t.example [45]' "$WORK/status/status" || fail "status file lacks the days left"
-CERT_MIN_DAYS=10 run_hc 14-soon
+CERT_MIN_DAYS=10 run_hc 17-soon
 expect_pings ok "certificate of t.example expires in less than 10 days"
 kill "$TLS_PID"
 wait "$TLS_PID" 2>/dev/null || true
 TLS_PID=""
-run_hc 14-unread
+run_hc 17-unread
 expect_pings ok "certificate of t.example could not be read"
 grep -qxE 'cert=t.example ?' "$WORK/status/status" || fail "status file should have no days for an unread certificate"
 pass "certificate valid, close to its end, unreadable"
+export CERT_HOSTS=""
+
+# --- 18. Telegram bot -------------------------------------------------------------
+section "18. Telegram bot"
+mkdir "$WORK/bin"
+printf '#!/bin/sh\n[ "$*" = "is-active --quiet quickdelivery-monitor-bot.service" ] && exit "$BOT_RC"\nexit 9\n' >"$WORK/bin/systemctl"
+chmod +x "$WORK/bin/systemctl"
+: >"$WORK/bot"
+BOT_RC=0 BOT_FILE="$WORK/bot" PATH="$WORK/bin:$PATH" run_hc 18-up
+expect_pings ok ok
+BOT_RC=3 BOT_FILE="$WORK/bot" PATH="$WORK/bin:$PATH" run_hc 18-down
+expect_pings ok "the Telegram bot is not running"
+pass "a stopped bot warns"
 if grep -qF "$WARN_SECRET" "$WORK"/log-*; then fail "warning ping URL printed in a log"; fi

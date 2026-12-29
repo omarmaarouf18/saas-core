@@ -32,6 +32,10 @@ Checked
   user           DOWN (exited)
   caddy          up
 
+USER CHECK
+  Sign-in        ok       89 ms
+  Live chat      FAIL
+
 SERVER
   Disk           41%      alert at 85%
   Free memory    310 MB   alert at 80 MB
@@ -39,6 +43,7 @@ SERVER
 LAST 15 MIN
   5xx errors     2
   OTP emails     12 sent, 1 failed
+  Push           7 sent, 3 failed
 
 BACKUP
   Last success   01 Jan
@@ -155,7 +160,7 @@ class BotTest(unittest.TestCase):
         self.clock += 1
         with open(self.path("status.new"), "w") as f:
             f.write(f"time={at or self.clock}\ndisk=41\nmem=310\ncrit={crit}\nwarn={warn}\nbackup=2026-01-01T01:30:00Z\n")
-            f.write("disk_max=85\nmem_min=80\nrecent=15 2 12 1\ncert=api.example 61\ncert=kyc.example\n")
+            f.write("disk_max=85\nmem_min=80\nrecent=15 2 12 1 7 3\nprobe=ok 89 200 sign-in\nprobe=fail 0 502 live chat\ncert=api.example 61\ncert=kyc.example\n")
             f.write("container=saas-caddy running none\ncontainer=saas-mongo running healthy\n")
             f.write("container=saas-user-service exited unhealthy\n")
         os.replace(self.path("status.new"), self.path("status"))
@@ -181,6 +186,21 @@ class BotTest(unittest.TestCase):
         self.start()
         self.telegram.message("/status")
         self.assertIn("SERVICES  1/1 up", self.telegram.wait_sent(1)[0]["text"])
+
+    def test_user_check_reasons(self):
+        self.start()
+        crit = "user check: sign-in failed (HTTP 502); user check: live chat failed (HTTP 000); user check: sign-in failed (HTTP no-token)"
+        self.check(crit=crit, warn="gateway answered 5 of 6 requests with 5xx in 10m; user check: orders took 4100ms")
+        self.telegram.message("/status")
+        text = self.telegram.wait_sent(1)[0]["text"]
+        for line in (
+            "- User check: sign-in failed (HTTP 502)",
+            "- User check: live chat does not answer",
+            "- User check: 2-step verification is on for the test account",
+            "- 5 of 6 requests failed in 10m",
+            "- User check: orders slow (4100 ms)",
+        ):
+            self.assertIn(line + "\n", text)
 
     def test_markup_in_a_reason_is_escaped(self):
         """A stray < would make Telegram refuse the message, and lose it."""
