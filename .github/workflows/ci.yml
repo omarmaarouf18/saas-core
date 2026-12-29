@@ -131,7 +131,8 @@ jobs:
           MONGO_URI: mongodb://localhost:27017
           REDIS_URI: redis://localhost:6379
           MONGO_INITDB_DATABASE: saas_platform_test
-        run: go test ./... -count=1
+        # Fails on a skipped test too. Same script as the local gate.
+        run: bash "$GITHUB_WORKSPACE/scripts/go-test-noskip.sh" -count=1 ./...
 
       # Same pinned versions and build recipe as the local gate
       # (.githooks/pre-push): versions live only in tools/versions.env.
