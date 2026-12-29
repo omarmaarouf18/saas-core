@@ -7,7 +7,7 @@ the document that owns each one. Details live there, not here.
 |---|---|---|---|
 | 1. Work on a task branch | author | `make worktree-new`, then `make check && make commit FILES="..." MSG="..."` | [WORKFLOW.md](WORKFLOW.md) |
 | 2. Merge into `logic-exploitation` and push | owner | `make push` from the main worktree, or merge the pull request | [WORKFLOW.md](WORKFLOW.md) |
-| 3. Wait for the gates | GitHub | CI Gate and Release Gate E2E must be green on that commit | [CI_CD_AND_HOOKS.md](CI_CD_AND_HOOKS.md) |
+| 3. Wait for the gates | GitHub | CI Gate and Release Gate E2E must be green on that commit | [RELEASE.md §7](RELEASE.md#7-what-must-pass-before-a-release) |
 | 4. Release | owner | `make release-status`, then `make release` | [RELEASE.md](RELEASE.md) |
 | 5. Build and deploy | automatic | `build-and-publish.yml` builds the images and updates `saas-core-deploy`; the runner on the VM deploys it | [DEPLOYMENT.md §7](DEPLOYMENT.md#7-automated-upgrades--continuous-deployment-self-hosted-runner-cd) |
 | 6. Check production | owner | health, console, one real sign-in | [RELEASE.md §6](RELEASE.md#6-post-deploy-verification) |

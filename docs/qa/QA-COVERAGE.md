@@ -687,10 +687,10 @@ In accordance with product owner guidelines, uncovered items discovered during t
 
 ## 6. Living Reference Links
 
-- **Release Gate Specification**: [../RELEASE-GATE.md](../RELEASE-GATE.md)
+- **Release gates**: [../RELEASE.md §7](../RELEASE.md#7-what-must-pass-before-a-release)
 - **Staging Runbook & Topology**: [../STAGING.md](../STAGING.md)
 - **Application Architecture Map**: [../APPLICATION_MAP.md](../APPLICATION_MAP.md)
-- **Backend Capabilities & Messaging Backlog**: [../frontend/MESSAGING_BACKLOG.md](../frontend/MESSAGING_BACKLOG.md)
+- **Backend Capabilities & Messaging Backlog**: [MESSAGING_BACKLOG.md](../history/frontend/MESSAGING_BACKLOG.md)
 - **Reviewer Console Rejection Reason**: [../adr/0021-kyc-kyb-kye-reviewer-console.md](../adr/0021-kyc-kyb-kye-reviewer-console.md)
 - **Modular Ops Console Expansion**: [../adr/0023-modular-ops-console-expansion.md](../adr/0023-modular-ops-console-expansion.md)
 - **Reverse-Proxy SSE Buffering Resolution**: [../changelog/bug-fixes.md](../changelog/bug-fixes.md)

@@ -252,27 +252,7 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 
 ## 4. Mobile Frontend Subtree Sync (`.github/workflows/sync-mobile-frontend.yml`)
 
-### Workflow Overview & Purpose
-`sync-mobile-frontend.yml` decouples the Flutter mobile application from the primary Go monorepo (`omarmaarouf18/saas-core`) by extracting the `frontend/` directory into a standalone repository (`omarmaarouf18/quick-delivery-mobile`).
-
-### Execution & Triggering
-- **Automatic Trigger**: Fires on `push` to `main` whenever changes touch `frontend/**` paths.
-- **Manual Trigger**: Can be manually executed anytime via `workflow_dispatch` on `main` or `logic-exploitation`.
-
-### Subtree Split Mechanism & Authentication
-1. **Checkout Repository**: Checks out `saas-core` with `fetch-depth: 0` (full history required for subtree splitting) and explicit `persist-credentials: false`.
-2. **Subtree Split**: Runs `git subtree split --prefix=frontend` to isolate `frontend/` history into a clean commit SHA.
-3. **App Token Generation & Remote Force-Push**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` scoped strictly to `quick-delivery-mobile`, and force-pushes the split SHA to `omarmaarouf18/quick-delivery-mobile:main` using:
-   ```bash
-   git push "https://x-access-token:${APP_TOKEN}@github.com/omarmaarouf18/quick-delivery-mobile.git" "${SPLIT_SHA}:refs/heads/main" --force
-   ```
-
-### Consumed Secrets & Required Scopes
-- **Primary Secrets**: `APP_ID` and `APP_PRIVATE_KEY` (GitHub App `quick-delivery-automation`).
-- **Repository Location**: Stored in `omarmaarouf18/saas-core` Actions secrets.
-- **Required App Installation Permissions**:
-  - **`Contents: Read and write`**: Required to force-push repository commits and branches to `quick-delivery-mobile`.
-  - **`Workflows: Read and write`**: **CRITICAL**. Required because `frontend/` contains `.github/workflows/build-apk.yml`. Pushing changes that modify files under `.github/workflows/` is rejected by GitHub API if the installation token lacks explicit workflow permissions.
+A push to `main` that touches `frontend/**` force-pushes that folder to `omarmaarouf18/quick-delivery-mobile:main`. It can also be started by hand (`workflow_dispatch`). The steps, the token and the known failures are in [frontend/docs/CI_CD.md](../frontend/docs/CI_CD.md), sections 2 and 6.
 
 ---
 
@@ -287,27 +267,9 @@ When `build-and-publish.yml` pushes an updated `docker-compose.yml` to `saas-cor
 
 ---
 
-## 5. Standalone Mobile Build & Release Pipeline (`build-apk.yml`)
+## 5. Mobile Build & Release Pipeline (`build-apk.yml`)
 
-### Workflow Location & Synchronization
-- **Source Location**: [frontend/.github/workflows/build-apk.yml](../frontend/.github/workflows/build-apk.yml) in `saas-core`.
-- **Target Location**: Root `.github/workflows/build-apk.yml` in `omarmaarouf18/quick-delivery-mobile` (propagated automatically via `sync-mobile-frontend.yml`).
-
-### Pipeline Execution Steps
-1. **Trigger**: Fires on `push` to `main` (or `workflow_dispatch`) inside `quick-delivery-mobile`.
-2. **Required secrets**: stops if the Android signing secrets are missing, or `MAPS_API_KEY` is (unless the variable `ALLOW_BUILD_WITHOUT_MAPS` is `true`).
-3. **Toolchain Setup**: Configures Java JDK 17 (Temurin) and Flutter.
-4. **Build Release APKs**: builds the three apps (Waddify, Waddify Console, Waddify Employees), each as a universal APK and one per ABI, signed with the upload key.
-5. **Artifact Upload**: Uploads the APKs as a run artifact (`app-release-<short_sha>`).
-6. **Create GitHub Release**: Uses `gh release create` to publish tag `app-release-<short_sha>` on `quick-delivery-mobile` with all APKs, plus `app-release.apk`, a copy of `waddify.apk` that the in-app update uses. Requires job permission `permissions: contents: write`.
-7. **Publish Release Info to Website**: Generates a short-lived GitHub App installation token via `actions/create-github-app-token@v1` (scoped to `logiclink`), clones `omarmaarouf18/logiclink` marketing website, updates `app-release.json` with version, live release URL, timestamp, and size in MB, then commits and pushes to `logiclink:main`.
-
-The same repository also has manual workflows for the stores: `store-testing.yml`, `store-promote.yml` and `store-ios-signing.yml` ([frontend/docs/STORE_TESTING.md](../frontend/docs/STORE_TESTING.md)).
-
-### Consumed Secrets
-- **Primary Secrets**: `APP_ID` and `APP_PRIVATE_KEY` (GitHub App `quick-delivery-automation`), plus the build and signing secrets in section 6.
-- **Repository Location**: Stored in `omarmaarouf18/quick-delivery-mobile` Actions secrets.
-- **Required App Installation Scope**: `Contents: Read and write` on `omarmaarouf18/logiclink`.
+The source is [frontend/.github/workflows/build-apk.yml](../frontend/.github/workflows/build-apk.yml); it runs in `quick-delivery-mobile` after each sync and publishes the signed APKs of the three apps, the GitHub release and the website's `app-release.json`. The steps are in [frontend/docs/CI_CD.md](../frontend/docs/CI_CD.md), section 3. The manual store workflows (`store-testing.yml`, `store-promote.yml`, `store-ios-signing.yml`) are in [frontend/docs/STORE_TESTING.md](../frontend/docs/STORE_TESTING.md).
 
 ---
 
@@ -332,44 +294,7 @@ This table is the only secrets inventory; other documents link here. The platfor
 
 ## 7. End-to-End Operational Lifecycle
 
-The trigger and data flow across the repositories:
-
-```text
-                     [ Developer Work ]
-                             │
-                             ▼
-              Push to 'logic-exploitation'
-                             │
-            (Local Pre-Push Hook: .githooks/pre-push)
-                             │
-                             ▼
-       GitHub Actions CI (.github/workflows/ci.yml)
-           (Lint, Go Mod Build/Test/Sec, Flutter)
-                             │
-                             ▼
-      `make release` (fast-forwards 'main' when both gates pass)
-                             │
-           ┌─────────────────┴─────────────────┐
-           ▼                                   ▼
-.github/workflows/build-and-publish.yml    .github/workflows/sync-mobile-frontend.yml
-  ├─► Build GHCR Docker images               ├─► `git subtree split --prefix=frontend`
-  └─► Sync the deploy files                  └─► Force-push to `quick-delivery-mobile:main`
-      in `saas-core-deploy`                       (using a GitHub App token)
-           │                                           │
-           ▼                                           ▼
-   `deploy.yml` on the VM's runner        .github/workflows/build-apk.yml
-   (pre-flight, pull, up,                 (in `quick-delivery-mobile`)
-   health check, rollback)                            │
-                                                      ├─► Three signed release APKs
-                                                      ├─► `gh release create app-release-<sha>`
-                                                      └─► Push `app-release.json` update
-                                                          to `logiclink:main`
-                                                          (using a GitHub App token)
-                                                               │
-                                                               ▼
-                                                      Vercel Production Web Site
-                                                      (logiclinkeg.tech auto-deploy)
-```
+The flow across the repositories, from a push to the VM and the website, is the diagram in [REPOSITORY_MAP.md §1](REPOSITORY_MAP.md#1-architectural-flowchart--pipeline-triggers).
 
 ---
 

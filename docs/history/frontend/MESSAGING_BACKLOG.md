@@ -115,7 +115,7 @@ pie title Breakdown of Backend Gaps by UI Surface Impact
 
 * **Severity / Priority**: **High (P1)** — **[RESOLVED & VERIFIED]**
 * **Impact Classification**: **Needs Net-New Screen** (Resolved: `TicketChatScreen` implemented)
-* **Related ADR**: [ADR-0013](../adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0023](../adr/0023-modular-ops-console-expansion.md)
+* **Related ADR**: [ADR-0013](../../adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0023](../../adr/0023-modular-ops-console-expansion.md)
 
 #### Detailed Finding & Implementation
 - **Backend Capability**:
@@ -134,7 +134,7 @@ pie title Breakdown of Backend Gaps by UI Surface Impact
 
 * **Severity / Priority**: **High (P1)** — **[RESOLVED & VERIFIED]**
 * **Impact Classification**: **Needs Net-New Screen** + **Backend Query Extension** (Resolved: `GET /chat/tickets/mine` & `CustomerTicketsScreen`)
-* **Related ADR**: [ADR-0013](../adr/0013-support-agent-console-as-separate-client-application.md)
+* **Related ADR**: [ADR-0013](../../adr/0013-support-agent-console-as-separate-client-application.md)
 
 #### Detailed Finding & Implementation
 - **Backend Capability & Implementation**:
@@ -155,7 +155,7 @@ pie title Breakdown of Backend Gaps by UI Surface Impact
 
 * **Severity / Priority**: **Low (P3 - Technical Debt)**
 * **Impact Classification**: **Orphan Backend Scaffolding**
-* **Related ADR**: [ADR-0013](../adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0023](../adr/0023-modular-ops-console-expansion.md)
+* **Related ADR**: [ADR-0013](../../adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0023](../../adr/0023-modular-ops-console-expansion.md)
 * **Status**: **Closed** in `logic-exploitation` branch
 
 #### Detailed Finding
@@ -173,7 +173,7 @@ pie title Breakdown of Backend Gaps by UI Surface Impact
 
 * **Severity / Priority**: **Medium (P2)**
 * **Impact Classification**: **Addition to Existing Screen**
-* **Related ADR**: [ADR-0008](../adr/0008-live-employee-map-tracking.md), [ADR-0019](../adr/0019-independent-solo-driver-accounts.md)
+* **Related ADR**: [ADR-0008](../../adr/0008-live-employee-map-tracking.md), [ADR-0019](../../adr/0019-independent-solo-driver-accounts.md)
 * **Status**: **Closed** in `63e43c937df74e5a4154dc9272fd42eba310fcfe`
 
 #### Detailed Finding
@@ -194,7 +194,7 @@ pie title Breakdown of Backend Gaps by UI Surface Impact
 
 * **Severity / Priority**: **Low (P3)**
 * **Impact Classification**: **Addition to Existing Screen**
-* **Related ADR**: [ADR-0022](../adr/0022-account-suspension-and-reviewer-directory.md)
+* **Related ADR**: [ADR-0022](../../adr/0022-account-suspension-and-reviewer-directory.md)
 * **Status**: **Closed** in `d618da95712dcae1ff2f15ce32319823c56eda57`
 
 #### Detailed Finding

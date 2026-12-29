@@ -110,32 +110,20 @@ The repository enforces a strict two-tier branch safety model:
 
 ## 4. Day-to-Day Operator Runbook & Verification Commands
 
-### 4.1 Releasing `logic-exploitation` to `main` (Promoting a Release)
-Release promotion is managed via `make release` (see [docs/RELEASE.md](RELEASE.md)), which verifies that the tree is clean, both GitHub gates are green on that commit, then fast-forwards `origin/main` to it.
+### 4.1 Releasing, Deploying and Rolling Back
 
-There is no manual alternative: the hooks block a push from `main`.
+| To do | Follow |
+| :--- | :--- |
+| Release `logic-exploitation` to `main` | [RELEASE.md](RELEASE.md) (`make release` is the only way: the hooks block a push from `main`) |
+| Understand the automatic deploy, or deploy by hand when the runner is offline | [DEPLOYMENT.md §7](DEPLOYMENT.md#7-automated-upgrades--continuous-deployment-self-hosted-runner-cd) |
+| Go back to the previous version | [DEPLOYMENT.md §7.4](DEPLOYMENT.md#74-rollback-procedures-automated--manual) |
+| Follow or repair the mobile builds | [frontend/docs/CI_CD.md](../frontend/docs/CI_CD.md) |
 
-### 4.2 Automated Release Flow & Production Deployment (`quickdelivery-vm`)
-1. **Backend Service Deployment**: When `main` is updated, GitHub Actions workflow `build-and-publish.yml` compiles multi-stage production Docker images, pushes them to GitHub Container Registry (`ghcr.io/omarmaarouf18/saas-core-*:<sha>`), and commits updated image tags to `omarmaarouf18/saas-core-deploy:main`. This triggers `deploy.yml` on the self-hosted runner (`saas-vm-runner`) on `quickdelivery-vm`.
-2. **Mobile App Release Pipeline**: When commits touching `frontend/**` land on `main`, `sync-mobile-frontend.yml` splits the `frontend/` subtree and pushes to `omarmaarouf18/quick-delivery-mobile:main`. That repository's `build-apk.yml` compiles release APKs (universal + split ABIs), creates a GitHub Release `app-release-<sha>`, and updates `app-release.json` in `omarmaarouf18/logiclink` (Vercel marketing site at `logiclinkeg.tech`) with the latest APK download URL. (Internal pipeline steps in `quick-delivery-mobile` and `logiclink` are unverified here).
+### 4.2 Reaching the Services on the VM
 
-Per [ADR-0015](adr/0015-strict-cd-preflight-validation.md) and OPS-HARDEN:
-- Caddy runs as a compose-managed service (`saas-caddy`), using `infrastructure/deploy/Caddyfile` and persisting TLS certificates across deployments via the external `caddy_data` volume. Caddy is never started by hand.
-- The API Gateway (`api-gateway`) has no published host port. All external traffic terminates at Caddy (ports 80/443). Internal health checks from the VM host execute inside the container: `docker exec saas-api-gateway curl -sk https://localhost:8080/health`.
-- The admin API (`/api/v1/admin/*`, version configuration) returns `404` at Caddy edge and is strictly accessible from the VM host via `docker exec saas-api-gateway` with `X-Admin-Token`.
-- The pipeline executes strict pre-flight environment checks (`--check-env`), `docker compose pull`, `docker compose up -d --remove-orphans`, health checks across all services, and automated health-gated rollback on failure.
-
-#### Manual Fallback (if runner is offline or undergoing maintenance)
-```bash
-ssh deploybot@quickdelivery-vm
-cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy
-git pull origin main
-docker compose pull
-docker compose up -d --remove-orphans
-docker exec saas-api-gateway curl -sk https://localhost:8080/health
-```
-
-*Note: For internal mTLS certificate regeneration, ensure `openssl x509 -req` includes `-copy_extensions copy` to preserve Subject Alternative Name (SAN) extensions (see [DEPLOYMENT.md §5.3](DEPLOYMENT.md#step-53-generate-internal-mtls-certificates)).*
+- Caddy is the compose service `saas-caddy`; never start it by hand. It is the only container with public ports (80 and 443).
+- The gateway has no host port. Check it from inside its container: `docker exec saas-api-gateway curl -sk https://localhost:8080/health`.
+- `/api/v1/admin/*` answers `404` from the internet; on the VM use `docker exec saas-api-gateway` with `X-Admin-Token` ([DEPLOYMENT.md §11.3](DEPLOYMENT.md#113-app-version-management--minimum-version-enforcement)).
 
 ### 4.3 Verifying Currently Deployed Image & Commit SHA
 To inspect the exact container image tag active on the server:

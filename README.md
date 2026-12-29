@@ -72,40 +72,23 @@ If the CLI tool is unavailable, approvals can be handled manually by an operatio
 
 ## Manual Tenant Subscription Activation Process (Ops Runbook)
 
-To prevent unverified upgrades and unauthorized access to premium features, transitioning a tenant's subscription to the `"paid"` tier is deliberately **not** automated or self-service via the API. Upgrades are requested in the app (which flags the subscription as `"pending_payment"`), and a manager activates them in the console's subscriptions queue, with a reason, once the payment is confirmed. The database steps below are the fallback, and leave no audit record.
+An owner asks for the paid plan in the app, which sets the subscription to `pending_payment`. After the payment is confirmed, a manager activates it on the subscriptions page of the console, with a reason and a number of days. There is no self-service activation, on purpose.
 
-### MongoDB Configuration Details
-* **Database**: `user_db` (`USER_MONGO_DATABASE`)
-* **Collection**: `subscriptions`
-* **Subscription Tier Field**: `tier`
-* **Paid Value**: `"paid"`
-* **Pending Payment Value**: `"pending_payment"`
+If the console is down, or on a local stack, activate it in the database. This leaves no audit record. Set `expires_at` too: a paid subscription without it never ends.
 
----
-
-### Step-by-Step Activation Instructions
-
-1. **Access the MongoDB database instance** (e.g., via `mongosh` or your database admin tool).
-2. **Switch to the user service database**:
-   ```javascript
-   use user_db;
-   ```
-3. **Locate the tenant subscription** by their tenant ID to verify their current status is `pending_payment`:
-   ```javascript
-   db.subscriptions.find({ tenant_id: "tenant_owner_id" });
-   ```
-4. **Activate the paid tier** by updating the `tier` field to `"paid"`:
-   ```javascript
-   db.subscriptions.updateOne(
-     { tenant_id: "tenant_owner_id" },
-     { $set: { tier: "paid" } }
-   );
-   ```
-5. **Verify the update** succeeded:
-   ```javascript
-   db.subscriptions.find({ tenant_id: "tenant_owner_id" });
-   // Expected output includes: "tier": "paid"
-   ```
+```javascript
+use user_db;
+db.subscriptions.find({ tenant_id: "tenant_owner_id" });   // check it is pending_payment
+db.subscriptions.updateOne(
+  { tenant_id: "tenant_owner_id", tier: "pending_payment" },
+  { $set: {
+      tier: "paid",
+      started_at: new Date(),
+      expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),   // 30 days
+      updated_at: new Date()
+  } }
+);
+```
 
 ---
 
@@ -157,7 +140,7 @@ The full index, with what is current and what is historical, is [docs/README.md]
 ### Frontend (Flutter Client)
 *   **[frontend/README.md](frontend/README.md)** — Practical developer-facing setup, run instructions, and target platform build scripts.
 *   **[frontend/CONNECTING_TO_BACKEND.md](frontend/CONNECTING_TO_BACKEND.md)** — Per-platform network setup guide for connecting emulators and physical devices to the local backend.
-*   **[docs/frontend/STATUS.md](docs/frontend/STATUS.md)** — Current frontend phase completion progress and verified client capabilities.
+*   **[docs/frontend/STATUS.md](docs/frontend/STATUS.md)** — Current state of the client: files, pages, open gaps.
 *   **[docs/design/WADDIFY_BRAND.md](docs/design/WADDIFY_BRAND.md)** — The Waddify brand: assets, tokens, copy.
 *   **[docs/design/DESIGN_SYSTEM.md](docs/design/DESIGN_SYSTEM.md)** — The current design system: tokens, components, theme.
 *   **[docs/frontend/ARCHITECTURE.md](docs/frontend/ARCHITECTURE.md)** — Technical design specifications of the client, state managers, directory layouts, and socket subscribers.

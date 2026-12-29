@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-09-24
-- **Related**: None (first change to the password-reset flow since the consolidated single-screen flow, see `docs/frontend/STATUS.md` Phase 14)
+- **Related**: None (first change to the password-reset flow since the consolidated single-screen flow, see `docs/history/frontend/STATUS-PHASES.md` Phase 14)
 - **Implementation**: backend verify-code endpoint + `ResetPassword` rework land as the step-2 commit; the three-screen frontend split lands as the step-3 commit (see `docs/changelog/new-features.md` and `docs/changelog/security-fixes.md`).
 
 ## Context

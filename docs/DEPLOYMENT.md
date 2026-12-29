@@ -359,9 +359,9 @@ When `docker compose up -d` fails, or one of the 5 microservices or Caddy fails 
 
 #### Emergency Manual Rollback Procedure
 If automated deployment is interrupted, or if an issue requires manual operator intervention:
-1. Revert the last commit in any clone of `saas-core-deploy`; the push redeploys the previous version through the normal pipeline:
+1. Revert the last release commit in any clone of `saas-core-deploy` (the last commit there is not always a release, so find it by its message); the push redeploys the previous version through the normal pipeline:
    ```bash
-   git revert --no-edit HEAD
+   git revert --no-edit "$(git log -1 --format=%h --grep='^deploy: sync full structure')"
    git push origin main
    ```
 2. Or restore the last good version by hand on the production VM. It is the last one that passed the health checks, so if that is the release you want to leave, use 1:

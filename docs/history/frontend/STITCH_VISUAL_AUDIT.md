@@ -1,5 +1,8 @@
 # Stitch Visual Design Brief Comparison & Gap Audit (V1 — Superseded)
 
+> The mockups under `design/stitch-export/` were removed in DOCS-CLEAN-1. To get them back:
+> `git checkout 4e35e0b3 -- design/stitch-export`.
+
 > Historical — superseded by [STITCH_VISUAL_AUDIT_V2.md](STITCH_VISUAL_AUDIT_V2.md).
 
 > [!WARNING]
