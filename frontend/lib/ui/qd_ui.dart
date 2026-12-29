@@ -2,6 +2,7 @@
 /// See docs/design/DESIGN_SYSTEM.md.
 library;
 
+export 'art_fit.dart';
 export 'components/qd_avatar.dart';
 export 'components/qd_banner.dart';
 export 'components/qd_bottom_nav.dart';

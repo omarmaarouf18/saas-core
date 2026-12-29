@@ -8,7 +8,7 @@
 
 ## Decisions taken
 - Launch: the pigeon flies one loop and cuts the circle out; the circle becomes the one of the sign-in page. A tap skips it. A slow session restore shows a spinner after the intro.
-- A signed-in user goes straight to the home screen, without the intro (owner request after trying the build; it was the loop, then the circle opening). A signed-out user still gets the intro, which leads into the sign-in page.
+- A signed-in user gets the intro at every cold start too, with "أهلاً يا <name>" in the circle, which opens into the home screen as after a sign-in (owner request; the earlier request for a faster start was about performance, not the animation). Home is built from the first frame, so it loads behind the animation, and it is painted only when the circle opens. About 3.5 s in all, home shows after about 2.5 s, a tap skips it; with animations off home opens at once. A signed-out user gets the intro into the sign-in page as before.
 - The native launch screens are plain Ink without the mark, so no icon shows before the first screen. This undoes the splash mark of the brand fix, on the owner's request. Android 12+ always draws its own launch screen; its icon is set to transparent.
 - While the stored session is read the app shows the same plain Ink; a spinner only after 1.2 s.
 - Signed-out pages are always on the dark palette with white fields; the theme button there still sets the theme of the app.
@@ -32,6 +32,8 @@
 3. `fix(AUTH-FLIGHT): name lands on staff home screens, no icon before the app`
 4. `fix(AUTH-FLIGHT): the circle fits the screen by itself`
 5. `fix(AUTH-FLIGHT): the keyboard does not resize the circle`
+6. `refactor(AUTH-FLIGHT): the drawing size rule is in the design system` (`qdArtScale` in `frontend/lib/ui/art_fit.dart`; same sizes, no golden image changed)
+7. `feat(AUTH-FLIGHT): the pigeon greets a signed-in user at launch`
 
 ## Verification
 - `SCOPE_BASE=origin/logic-exploitation make check` — PASS before the commit

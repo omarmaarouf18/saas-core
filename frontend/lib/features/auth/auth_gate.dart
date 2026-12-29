@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_client.dart';
 import '../../providers/auth_provider.dart';
+import '../../ui/motion.dart';
+import 'flight/arrival.dart';
 import 'flight/flight_paint.dart';
 import 'launch_splash.dart';
 import 'login_page.dart';
 import 'role_home.dart';
 
 /// Launch router (UX-17): [LaunchWait] while the stored session is read
-/// (AuthProvider.isRestoringSession), then the role's home ([RoleHome]) at
-/// once, or the intro ([LaunchSplash]) and [LoginPage]. AuthProvider.isLoading
+/// (AuthProvider.isRestoringSession), then the intro. It leads a signed-in
+/// user into the role's home ([RoleHome]), which loads behind it
+/// ([ArrivalPage.launch]), and a signed-out one to [LoginPage].
+/// AuthProvider.isLoading
 /// is also true during every sign-in request; keying the splash off it would
 /// unmount the sign-in page mid-request, so a sign-in that needs a code
 /// would never reach the code page (HOTFIX-LOGIN).
@@ -30,11 +35,23 @@ class _AuthGateState extends State<AuthGate> {
   /// The sign-in page is showing: its own navigation opens the home screen.
   bool _signingIn = false;
 
+  /// The name that this launch greets; null when home opened without it.
+  String? _greeted;
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (auth.isRestoringSession) return widget.splash ?? const LaunchWait();
     if (auth.isAuthenticated || widget.splash != null) {
+      final user = auth.user;
+      final name = user?.username.trim() ?? '';
+      if (!_introDone &&
+          widget.splash == null &&
+          name.isNotEmpty &&
+          AppClient.current.allows(user?.role) &&
+          !QdMotion.off(context)) {
+        _greeted = name;
+      }
       // Signed out later, the sign-in page opens without the intro.
       _introDone = true;
     }
@@ -51,9 +68,14 @@ class _AuthGateState extends State<AuthGate> {
     final covered = ModalRoute.of(context)?.isCurrent == false;
     if (auth.isAuthenticated && !(_signingIn && covered)) {
       _signingIn = false;
-      return const RoleHome();
+      final name = _greeted;
+      // The same widget for as long as home is here: it keeps its state.
+      return name == null
+          ? const RoleHome()
+          : ArrivalPage.launch(name: name, child: const RoleHome());
     }
     _signingIn = true;
+    _greeted = null;
     return FlightFrom(snapshot: _from, child: const LoginPage());
   }
 }

@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../../l10n/l10n.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../ui/qd_ui.dart';
+import '../launch_splash.dart';
 import 'flight_paint.dart';
 
 /// Lets the home screen under an [ArrivalPage] take part: where its name
@@ -80,12 +81,24 @@ class ArrivalName extends StatelessWidget {
 /// says hello, grows into the page, and the pigeon pulls the name to its
 /// place at the top of the home screen ([ArrivalName]), then flies off. With
 /// motion off [child] shows at once. A tap skips it.
+///
+/// [ArrivalPage.launch] is the same for a signed-in user who opens the app:
+/// the launch intro comes first ([LaunchSplash]) and the rest is faster.
+/// [child] is built from the first frame, so it loads behind the animation.
 class ArrivalPage extends StatefulWidget {
   const ArrivalPage(
-      {super.key, required this.child, required this.from, required this.name});
+      {super.key,
+      required this.child,
+      required FlightSnapshot this.from,
+      required this.name});
+
+  const ArrivalPage.launch({super.key, required this.child, required this.name})
+      : from = null;
 
   final Widget child;
-  final FlightSnapshot from;
+
+  /// Where the circle and the pigeon are; null plays the intro first.
+  final FlightSnapshot? from;
   final String name;
 
   @override
@@ -97,15 +110,25 @@ class _ArrivalPageState extends State<ArrivalPage>
   static const double _total = 2.6;
   static const double _openAt = 1.05;
 
+  /// After the intro: from when the pigeon leaves its place, and this much
+  /// faster. The greeting is already in the circle.
+  static const double _launchFrom = 0.2;
+  static const double _launchPace = 1.25;
+
+  late final bool _launch = widget.from == null;
+  late FlightSnapshot? _from = widget.from;
   late final AnimationController _time = AnimationController(
-      vsync: this, duration: Duration(milliseconds: (_total * 1000).round()))
+      vsync: this,
+      duration: Duration(
+          milliseconds: (_total * 1000 / (_launch ? _launchPace : 1)).round()))
     ..addListener(_tick);
   final ValueNotifier<bool> _landed = ValueNotifier(false);
   final Completer<void> _settled = Completer();
   final GlobalKey _name = GlobalKey();
   bool _started = false;
   bool _over = false;
-  bool _build = false;
+  late bool _build = _launch;
+  bool _shown = false;
 
   /// Where the name goes, fixed when the pull starts: the home screen may
   /// still change under it when its data arrives.
@@ -119,7 +142,11 @@ class _ArrivalPageState extends State<ArrivalPage>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    QdMotion.off(context) ? _finish() : _time.forward();
+    if (QdMotion.off(context)) {
+      _finish();
+    } else if (!_launch) {
+      _time.forward();
+    }
   }
 
   @override
@@ -130,10 +157,16 @@ class _ArrivalPageState extends State<ArrivalPage>
     super.dispose();
   }
 
+  void _introDone(FlightSnapshot from) {
+    if (_over) return;
+    setState(() => _from = from);
+    _time.forward(from: _launchFrom / _total);
+  }
+
   void _tick() {
     if (_over) return;
-    // Built behind the circle, just before it opens.
-    if (!_build && _t >= 0.85) setState(() => _build = true);
+    // Built (or painted) behind the circle, just before it opens.
+    if (!_shown && _t >= 0.85) setState(() => _build = _shown = true);
     if (_t >= 2.3) _landed.value = true;
     if (_time.isCompleted) setState(_finish);
   }
@@ -162,7 +195,7 @@ class _ArrivalPageState extends State<ArrivalPage>
 
   void _finish() {
     _over = true;
-    _build = true;
+    _build = _shown = true;
     _time.stop();
     _landed.value = true;
     if (!_settled.isCompleted) _settled.complete();
@@ -173,6 +206,7 @@ class _ArrivalPageState extends State<ArrivalPage>
     final c = QdColors.of(context);
     final name = firstName(widget.name);
     final greeting = context.l10n.authWelcomeName(name);
+    final from = _from;
     return ArrivalScope._(
       nameKey: _name,
       landed: _landed,
@@ -180,8 +214,21 @@ class _ArrivalPageState extends State<ArrivalPage>
       child: Stack(
         children: [
           Positioned.fill(
-              child: _build ? widget.child : const SizedBox.shrink()),
-          if (!_over)
+            // Behind the intro it loads and is laid out, but not painted.
+            child: Offstage(
+              offstage: !_shown,
+              child: _build ? widget.child : const SizedBox.shrink(),
+            ),
+          ),
+          if (!_over && from == null)
+            Positioned.fill(
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerUp: (_) => setState(_finish),
+                child: LaunchSplash(greeting: greeting, onDone: _introDone),
+              ),
+            )
+          else if (!_over)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -193,7 +240,8 @@ class _ArrivalPageState extends State<ArrivalPage>
                     painter: _ArrivalPainter(
                       time: _time,
                       total: _total,
-                      from: widget.from,
+                      from: from!,
+                      greeted: _launch,
                       greeting: greeting,
                       name: name,
                       home: _home,
@@ -219,6 +267,7 @@ class _ArrivalPainter extends CustomPainter {
     required this.time,
     required this.total,
     required this.from,
+    required this.greeted,
     required this.greeting,
     required this.name,
     required this.home,
@@ -232,6 +281,9 @@ class _ArrivalPainter extends CustomPainter {
   final Animation<double> time;
   final double total;
   final FlightSnapshot from;
+
+  /// The circle already says [greeting].
+  final bool greeted;
   final String greeting;
   final String name;
 
@@ -287,7 +339,7 @@ class _ArrivalPainter extends CustomPainter {
 
     final hello = greeting;
     final swap = smooth(w / 0.18);
-    if (swap < 1) _old(canvas, at, disc, 1 - swap);
+    if (swap < 1 && !greeted) _old(canvas, at, disc, 1 - swap);
 
     // The sentence, sized to the circle; the name is a piece of it.
     var font = from.titleSize;
@@ -309,8 +361,8 @@ class _ArrivalPainter extends CustomPainter {
             .reduce((a, b) => a.expandToInclude(b))
             .shift(origin);
 
-    final shown = smooth((w - 0.12) / 0.18);
-    final pop = 0.7 + 0.3 * overshoot((w - 0.12) / 0.4);
+    final shown = greeted ? 1.0 : smooth((w - 0.12) / 0.18);
+    final pop = greeted ? 1.0 : 0.7 + 0.3 * overshoot((w - 0.12) / 0.4);
     final rest = 1 - smooth((w - 1.1) / 0.25);
     if (shown > 0 && rest > 0 && i >= 0) {
       Color ink(double a) => _ink.withValues(alpha: a);

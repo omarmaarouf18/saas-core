@@ -204,21 +204,19 @@ class AuthStageState extends State<AuthStage> with TickerProviderStateMixin {
     _width = width;
     // The drawings leave 28 dp for the status bar.
     _top = math.max(0, media.viewPadding.top - 28);
-    // As large as the width allows, in the height that the form leaves.
-    final wide = (width / 390).clamp(0.82, 1.15);
     final disc = widget.disc;
     final content = identical(_contentOf, disc) ? _content : null;
-    if (content == null) {
-      _k = wide * (media.size.height / 760).clamp(0.78, 1.0);
-      return;
-    }
-    final left = media.size.height -
-        _top -
-        media.viewPadding.bottom -
-        QdSpace.x5 -
-        content;
-    final least = math.min(wide, _smallest / (2 * kDisc * disc.scale));
-    _k = (left / disc.form).clamp(least, wide);
+    _k = content == null
+        // The first frame only.
+        ? qdArtWidthScale(width) * (media.size.height / 760).clamp(0.78, 1.0)
+        : qdArtScale(
+            screen: media,
+            width: width,
+            height: disc.form,
+            content: content,
+            gaps: _top + QdSpace.x5,
+            least: _smallest / (2 * kDisc * disc.scale),
+          );
   }
 
   /// Measures the content. True when it changed: the page builds again.

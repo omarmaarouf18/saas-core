@@ -57,6 +57,9 @@ the light set only when a bare test app has no Qd theme.
     `QdMoney` (intl), never `$` or a bare number.
 12. **Every user-visible string** in a component comes from ARB (EN + Egyptian
     Arabic). Component strings are prefixed `qd` in the ARB files.
+13. **Drawings and maps above content take their size from the screen**, never a
+    fixed size or the width alone: `qdArtScale` (the room that the content
+    leaves) for a drawing, `qdMapHeight` for a map.
 
 ## Tokens
 
