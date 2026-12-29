@@ -38,6 +38,7 @@
 #      that recovers before the recheck does not alert, and neither the password
 #      nor the token is printed
 #  17. a certificate close to its end, and one that cannot be read, warn
+#  18. a Telegram bot that is set up and does not run warns
 # shellcheck disable=SC2015 # "A && B || fail" is meant here: fail when either is false
 set -euo pipefail
 export LC_ALL=C
@@ -100,7 +101,7 @@ export COMPOSE_PROJECT="$PROJ" STATUS_DIR="$WORK/status" STATE_DIR="$WORK/state"
 	UPDATER_STATE_DIR="$WORK/updaterstate" \
 	PING_FILE="$WORK/ping" WARN_PING_FILE="$WORK/ping-warning" DISK_MAX_PCT=101 DISK_CRIT_PCT=101 MEM_MIN_MB=80 \
 	RECHECK_DELAY=0 CERT_HOSTS="" AUTH_CONTAINER="$HC_L" GATEWAY_CONTAINER="$HC_L" NOTIF_CONTAINER="$HC_L" \
-	PROBE_FILE="$WORK/no-such-probe"
+	PROBE_FILE="$WORK/no-such-probe" BOT_FILE="$WORK/no-such-bot"
 
 run_hc() { # run_hc <label> [extra env via the caller's command prefix]
 	local label="$1"
@@ -429,4 +430,17 @@ run_hc 17-unread
 expect_pings ok "certificate of t.example could not be read"
 grep -qxE 'cert=t.example ?' "$WORK/status/status" || fail "status file should have no days for an unread certificate"
 pass "certificate valid, close to its end, unreadable"
+export CERT_HOSTS=""
+
+# --- 18. Telegram bot -------------------------------------------------------------
+section "18. Telegram bot"
+mkdir "$WORK/bin"
+printf '#!/bin/sh\n[ "$*" = "is-active --quiet quickdelivery-monitor-bot.service" ] && exit "$BOT_RC"\nexit 9\n' >"$WORK/bin/systemctl"
+chmod +x "$WORK/bin/systemctl"
+: >"$WORK/bot"
+BOT_RC=0 BOT_FILE="$WORK/bot" PATH="$WORK/bin:$PATH" run_hc 18-up
+expect_pings ok ok
+BOT_RC=3 BOT_FILE="$WORK/bot" PATH="$WORK/bin:$PATH" run_hc 18-down
+expect_pings ok "the Telegram bot is not running"
+pass "a stopped bot warns"
 if grep -qF "$WARN_SECRET" "$WORK"/log-*; then fail "warning ping URL printed in a log"; fi

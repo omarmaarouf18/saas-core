@@ -74,6 +74,7 @@ PHRASES = [
     (r"user check: (.+) took (\d+)ms", lambda m: f"User check: {m[1]} slow ({m[2]} ms)"),
     (r"push notifications: (\d+) failed, (\d+) sent in (\S+)", lambda m: f"Push notifications: {m[1]} failed, {m[2]} sent in {m[3]}"),
     (r"notifications are not saved: .*", lambda m: "Notifications are not saved: restart notification"),
+    (r"the Telegram bot is not running", lambda m: "The bot stopped: alerts are not repeated"),
     (r"certificate of (\S+) expires.*", lambda m: f"The certificate of {m[1]} is about to expire"),
     (r"certificate of (\S+) could not.*", lambda m: f"The certificate of {m[1]} could not be read"),
 ]

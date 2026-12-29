@@ -17,9 +17,10 @@
 
 ## Changes per commit (message only — NO SHAs)
 1. `feat(MONITOR-PROBE): check the app as a user would, keep container logs across deploys`
+2. `feat(MONITOR-PROBE): warn when the Telegram bot does not run`
 
 ## Verification
-- `infrastructure/deploy/monitor/test/hostcheck-local.sh` — HOSTCHECK RESULT: PASS (sections 14-16 are new)
+- `infrastructure/deploy/monitor/test/hostcheck-local.sh` — HOSTCHECK RESULT: PASS (sections 14-16 and 18 are new)
 - `scripts/test_monitor_bot.sh` — 14 tests, OK
 - The staging stack, run locally: Mongo, Redis, auth-service, chat-service stopped one at a time while `/health` stayed 200 or the containers stayed "healthy"; the check went critical each time. `--set-probe` created an account there, after refusing a wrong code.
 - A local journald and rsyslog: the log of a deleted container is still readable, and only with the rule it stays out of the syslog file.

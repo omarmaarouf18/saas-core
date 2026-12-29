@@ -43,6 +43,8 @@
 #      this does not. Read-only: it leaves no orders, messages or tickets
 #  11. push notifications: failed sends in the last PUSH_WINDOW, and a
 #      notification-service that started without its database and stays so
+#  12. the Telegram bot runs, if one is set up. Without it critical alerts are
+#      not repeated; the warning arrives, because healthchecks.io sends it
 # Only counts leave the logs of 6, 7 and 11: they hold emails and paths.
 #
 # Secrets: both ping URLs and the test account are secrets. They live in the root-only ping files
@@ -94,6 +96,7 @@ PROBE_URL="${PROBE_URL:-https://api.logiclinkeg.tech}"
 PROBE_ADDR="${PROBE_ADDR-127.0.0.1:443}" # the local Caddy, whatever DNS says
 PROBE_SLOW_MS="${PROBE_SLOW_MS:-3000}"
 PROBE_MAX_TIME="${PROBE_MAX_TIME:-8}"
+BOT_FILE="${BOT_FILE:-/etc/quickdelivery-monitor/bot}"
 # What /status shows; the alerts use the two windows above.
 RECENT_MIN="${RECENT_MIN:-15}"
 # The names in the Caddyfile, asked of the local Caddy. Empty: check off.
@@ -381,6 +384,11 @@ fi
 notif_start="$(docker inspect --format '{{.State.StartedAt}}' "$NOTIF_CONTAINER" 2>/dev/null || true)"
 if [ -n "$notif_start" ] && [ "$(count_log "$NOTIF_CONTAINER" "$notif_start" 'running without notification persistence$')" -gt 0 ]; then
 	fail_add "notifications are not saved: $NOTIF_CONTAINER started without its database"
+fi
+
+# --- 12. Telegram bot -------------------------------------------------------------------
+if [ -f "$BOT_FILE" ] && ! systemctl is-active --quiet quickdelivery-monitor-bot.service; then
+	fail_add "the Telegram bot is not running"
 fi
 
 # --- result: ping, then log the outcome (the log is neutral: ok or findings) ------

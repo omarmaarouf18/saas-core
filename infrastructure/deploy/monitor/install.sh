@@ -193,6 +193,18 @@ if [ -d /etc/rsyslog.d ] && changed "$SRC/rsyslog.conf" /etc/rsyslog.d/10-quickd
 	systemctl try-restart rsyslog.service
 fi
 
+# Before the first check, which looks whether the bot runs.
+if [ -f "$BOT_FILE" ]; then
+	systemctl enable quickdelivery-monitor-bot.service
+	systemctl restart quickdelivery-monitor-bot.service
+	sleep 3
+	systemctl is-active --quiet quickdelivery-monitor-bot.service ||
+		die "the Telegram bot did not start: journalctl -u quickdelivery-monitor-bot.service"
+	say "Telegram bot running: send it /status"
+else
+	say "no Telegram bot yet: sudo $0 --set-bot"
+fi
+
 say "5/5 first check"
 if systemctl start quickdelivery-monitor.service; then
 	# The check does not depend on ping being configured; show its one-line
@@ -204,15 +216,4 @@ else
 	systemctl --no-pager status quickdelivery-monitor.service || true
 	journalctl --no-pager -u quickdelivery-monitor.service -n 30 || true
 	die "first health check FAILED to start: see the log above and docs/runbooks/MONITORING.md"
-fi
-
-if [ -f "$BOT_FILE" ]; then
-	systemctl enable quickdelivery-monitor-bot.service
-	systemctl restart quickdelivery-monitor-bot.service
-	sleep 3
-	systemctl is-active --quiet quickdelivery-monitor-bot.service ||
-		die "the Telegram bot did not start: journalctl -u quickdelivery-monitor-bot.service"
-	say "Telegram bot running: send it /status"
-else
-	say "no Telegram bot yet: sudo $0 --set-bot"
 fi
