@@ -223,7 +223,8 @@ check "deploy.yml ignores the record once GitHub deployed again" $?
 ci="$tmp/ci" && mkdir -p "$ci/bin" "$ci/work"
 cat >"$ci/bin/wget" <<'EOF'
 #!/bin/bash
-[ -e "$CI_ANSWER" ] && cat "$CI_ANSWER"
+# GitHub hides a private repository from a caller without the token.
+[[ "$*" == *"Authorization: Bearer test-token"* ]] && [ -e "$CI_ANSWER" ] && cat "$CI_ANSWER"
 EOF
 cat >"$ci/bin/docker" <<'EOF'
 #!/bin/bash
@@ -234,7 +235,7 @@ gitlab_job() { # gitlab_job <job> <pipeline source>
 	: >"$ci/log"
 	(cd "$ci/work" && git init -q . 2>/dev/null
 		CI_ANSWER="$ci/answer" CI_LOG="$ci/log" PATH="$ci/bin:$PATH" CI_PIPELINE_SOURCE="$2" CI_COMMIT_SHA="$sha" \
-			CI_COMMIT_BRANCH=work CI_REGISTRY=r CI_REGISTRY_USER=u CI_REGISTRY_PASSWORD=p CI_REGISTRY_IMAGE=r/i \
+			DEPLOY_STATUS_TOKEN="${status_token-test-token}" CI_COMMIT_BRANCH=work CI_REGISTRY=r CI_REGISTRY_USER=u CI_REGISTRY_PASSWORD=p CI_REGISTRY_IMAGE=r/i \
 			bash "$DIR/gitlab-ci.sh" "$1") >/dev/null 2>&1
 }
 mkdir -p "$ci/work/infrastructure/deploy"
@@ -244,6 +245,9 @@ gitlab_job e2e push && [ ! -s "$ci/log" ] && [ ! -e "$ci/work/ci-passed" ]
 check "a release that GitHub deployed is not tested again" $?
 gitlab_job publish push && [ ! -s "$ci/log" ]
 check "and not published" $?
+status_token="" gitlab_job e2e push && [ -s "$ci/log" ]
+check "without the read token it tests" $?
+rm -rf "$ci/work/ci-passed"
 gitlab_job e2e web && [ -s "$ci/log" ] && [ -e "$ci/work/ci-passed/e2e" ]
 check "a pipeline started by hand always tests" $?
 rm -rf "$ci/work/ci-passed" "$ci/answer"
