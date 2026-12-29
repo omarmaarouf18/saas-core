@@ -38,6 +38,35 @@ func DefaultVersions() PlatformVersions {
 	}
 }
 
+const (
+	legacyDefaultDownloadURL = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/app-release.apk"
+	latestReleasePageURL     = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest"
+	customerDownloadURL      = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify.apk"
+	consoleDownloadURL       = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify-console.apk"
+	employeesDownloadURL     = "https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/waddify-employees.apk"
+)
+
+// DownloadURLFor returns the update link for the requesting app client
+// (X-App-Client: customer, console, or employees). Callers without a known
+// client (including older single-app installs) receive c.DownloadURL, except
+// when c.DownloadURL is still the legacy default APK, in which case they are
+// sent to the latest release page to pick the right app.
+func (c PlatformVersions) DownloadURLFor(client string) string {
+	switch client {
+	case "customer":
+		return customerDownloadURL
+	case "console":
+		return consoleDownloadURL
+	case "employees":
+		return employeesDownloadURL
+	default:
+		if strings.TrimSpace(c.DownloadURL) == legacyDefaultDownloadURL {
+			return latestReleasePageURL
+		}
+		return c.DownloadURL
+	}
+}
+
 // Store handles persistence and thread-safe caching of version configuration.
 type Store struct {
 	mu          sync.RWMutex

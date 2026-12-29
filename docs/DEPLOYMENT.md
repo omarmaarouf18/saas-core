@@ -972,6 +972,8 @@ docker exec -i saas-api-gateway sh -c 'curl -sk -X PUT -H "Content-Type: applica
 EOF
 ```
 
+In 426 responses, the gateway selects the universal APK from `X-App-Client` (`waddify.apk`, `waddify-console.apk`, or `waddify-employees.apk`). Older single-app installs that omit `X-App-Client` receive the stored `download_url`, except that the legacy `app-release.apk` default sends them to the latest GitHub release page so they can pick the right app. Internal `/admin` routes (including `/admin/version` and `/admin/internal/audit`) are never blocked by the version gate, and `hostcheck.sh` sends `X-App-Version: 999.0.0` on user-check probes.
+
 
 
 

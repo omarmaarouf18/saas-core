@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/app_client.dart';
 import '../../l10n/l10n.dart';
 import '../../ui/qd_ui.dart';
 import 'widgets/auth_scaffold.dart';
 
-/// Release download used when the server sends no `download_url` (the
-/// same fallback as the old UpdateRequiredScreen).
-const String kFallbackDownloadUrl =
-    'https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/app-release.apk';
+const String _kReleaseDownloadBase =
+    'https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download';
+
+/// Release APK used when the server sends no `download_url`.
+String fallbackDownloadUrl([AppClient? client]) {
+  return switch (client ?? AppClient.current) {
+    AppClient.customer => '$_kReleaseDownloadBase/waddify.apk',
+    AppClient.console => '$_kReleaseDownloadBase/waddify-console.apk',
+    AppClient.employees => '$_kReleaseDownloadBase/waddify-employees.apk',
+  };
+}
 
 /// Forced update (HTTP 426, ADR-0018): no way back into the app.
 ///
@@ -32,7 +40,7 @@ class UpdateRequiredPage extends StatelessWidget {
   final String? downloadUrl;
 
   String get url => downloadUrl == null || downloadUrl!.trim().isEmpty
-      ? kFallbackDownloadUrl
+      ? fallbackDownloadUrl()
       : downloadUrl!.trim();
 
   Future<void> _download(BuildContext context) {

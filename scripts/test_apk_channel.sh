@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 #
 # scripts/test_apk_channel.sh — the website download and the in-app update
-# must hand out the same APK (FE-APK-CHANNEL).
+# must hand out universal APKs that the release really builds (FE-APK-CHANNEL).
 #
 #   bash scripts/test_apk_channel.sh
 #   APK_WORKFLOW=<path> bash scripts/test_apk_channel.sh   # check another copy
 #
 # Flutter gives split-per-ABI APKs a version-code offset (arm64-v8a = 2000+n)
-# while the universal app-release.apk has code n. The api-gateway default
-# download_url (forced-update gate) is releases/latest/download/app-release.apk,
-# so the website's default download (app-release.json `apk_url`, written by
-# frontend/.github/workflows/build-apk.yml) must be that universal file too:
-# a phone that installed a split could never install the gate's update.
+# while the universal APKs have code n. The api-gateway default download_url
+# stays releases/latest/download/app-release.apk (a copy of waddify.apk),
+# matching app-release.json `apk_url`; DownloadURLFor selects each app's
+# universal APK (waddify.apk, waddify-console.apk, waddify-employees.apk) via
+# X-App-Client, and sends legacy installs without X-App-Client to the release
+# page when the legacy default is stored. Every file linked by the gateway or
+# website must be built into dist/ by frontend/.github/workflows/build-apk.yml.
 # No `set -e`: a failing check must be reported, not abort the run.
 set -uo pipefail
 
@@ -64,6 +66,25 @@ check "workflow verifies app-release.json before publishing" $? "jq guard missin
 # The update gate links the same file.
 grep -qE 'DownloadURL:[[:space:]]+"https://github\.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/app-release\.apk"' "$GATEWAY"
 check "api-gateway download_url is the universal app-release.apk" $? "$GATEWAY default DownloadURL changed"
+
+# DownloadURLFor links each app client to its universal APK, and build-apk.yml
+# puts each of those files in dist/ via NAME[$CLIENT].
+grep -qF "cp \"\$OUT/app-\$CLIENT-release.apk\" \"dist/\${NAME[\$CLIENT]}.apk\"" "$WORKFLOW"
+has_dist_copy=$?
+for pair in customer:waddify console:waddify-console employees:waddify-employees; do
+	client="${pair%%:*}"
+	apk="${pair#*:}"
+	grep -qF "\"https://github.com/omarmaarouf18/quick-delivery-mobile/releases/latest/download/${apk}.apk\"" "$GATEWAY"
+	check "version.go DownloadURLFor($client) links ${apk}.apk" $? "$GATEWAY missing ${apk}.apk link"
+	if [ "$has_dist_copy" -eq 0 ] &&
+		grep -qE "declare -A NAME=\(.*\[${client}\]=${apk}([[:space:]]|\))" "$WORKFLOW" &&
+		grep -qE "^[[:space:]]*for CLIENT in (.*[[:space:]])?${client}([[:space:]]|;|$)" "$WORKFLOW"; then
+		rc=0
+	else
+		rc=1
+	fi
+	check "build-apk.yml puts ${apk}.apk in dist/" "$rc" "$WORKFLOW does not build dist/${apk}.apk"
+done
 
 if [ "$fails" -ne 0 ]; then
 	printf '%d check(s) failed\n' "$fails"

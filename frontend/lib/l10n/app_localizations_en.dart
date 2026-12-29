@@ -1563,7 +1563,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updBody =>
-      'This version doesn\'t work anymore. Install the new one to keep using Waddify.';
+      'This version doesn\'t work anymore. Install the new one, then delete the old one if it\'s still there. If your phone refuses the new one, delete the old one first and try again. Your account and orders are safe.';
 
   @override
   String get updInstalled => 'Installed version';
