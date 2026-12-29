@@ -492,6 +492,37 @@ Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one.
    docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning set jwt:store_generation 1 NX'
    ```
 
+##### Revocation marker in Redis (`jwt:store_generation`)
+
+Redis holds the list of revoked tokens. The marker says since when that list is complete: a Unix second, without a TTL. A token issued at or before it is refused, both on requests and on `POST /auth/refresh`, so its holder signs in again. `1` refuses nothing.
+
+| | Reads the marker | When it is missing |
+| :--- | :--- | :--- |
+| Chat (weft, newer than `sha-c01e05a`) | yes | writes the current second: every older token is refused |
+| saas-core services up to REVOKE-GEN | no: deleting it signs nobody out of them | nothing; tokens that were revoked work again if Redis loses its data |
+| saas-core services from REVOKE-GEN on | yes, in `jwtutil.ValidateToken` | if it was there before, writes the current second, as the chat does. The first time ever, auth-service writes `1` |
+
+auth-service remembers in MongoDB (`auth_db.service_state`) that the marker existed, so it also notices a Redis that lost its data while everything was stopped.
+
+**Before the release that contains REVOKE-GEN**, look at the marker, so that nobody has to sign in again:
+
+```bash
+docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning get jwt:store_generation'
+```
+
+- `1`: nothing to do.
+- Empty: set it to `1` with the `NX` command above. Without that, the chat may find it missing before auth-service writes it, and then every user signs in again.
+- A Unix second more than 8 days ago (`date -d @<value>`): nothing to do. A token can be used or refreshed for 8 days at most.
+- A later second: the chat wrote it when it first found no marker, or because Redis lost its data. The release makes every service refuse the tokens issued up to then. Wait until it is 8 days old, or accept that those users sign in again. Set it to `1` only if you are sure that Redis did not lose its data at that moment: otherwise revoked tokens work again.
+
+**To sign everyone out** (for example after a break-in), with REVOKE-GEN running everywhere:
+
+```bash
+docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning del jwt:store_generation'
+```
+
+Before REVOKE-GEN this command only affects the chat. A stolen signing key needs a new key as well (section 5.2), because its holder can sign new tokens.
+
 ##### Console service URLs (internal network)
 The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
 

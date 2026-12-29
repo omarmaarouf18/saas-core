@@ -644,17 +644,17 @@ func TestValidateToken_GracefulDegradation(t *testing.T) {
 		rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 		defer rdb.Close()
 
-		// Hook that fails only on "get" command (per-user check), exactly once
+		// Hook that fails only on "mget" command (per-user check), exactly once
 		var getFailCount int
 		var getMu sync.Mutex
 		hook := &customCmdHook{
 			onProcess: func(ctx context.Context, cmd redis.Cmder) error {
-				if cmd.Name() == "get" {
+				if cmd.Name() == "mget" {
 					getMu.Lock()
 					defer getMu.Unlock()
 					if getFailCount == 0 {
 						getFailCount++
-						return errors.New("temporary redis timeout on get")
+						return errors.New("temporary redis timeout on mget")
 					}
 				}
 				return nil
@@ -677,6 +677,9 @@ func TestValidateToken_GracefulDegradation(t *testing.T) {
 		}
 		if claims == nil || claims.UserID != "user-blip-usercheck" {
 			t.Errorf("expected valid claims, got: %+v", claims)
+		}
+		if getFailCount != 1 {
+			t.Errorf("the blip did not happen: %d failures", getFailCount)
 		}
 	})
 

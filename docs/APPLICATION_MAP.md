@@ -92,6 +92,7 @@ The platform is comprised of **5 microservices** and **1 compile-time shared pac
   * `reviewers`: Console staff, with their level and the hash of their token (ADR-0033).
   * `pending_signups`, `pending_email_changes`: Signups and email changes that wait for their code.
   * `restore_keys`: Keys that restore a sign-in on a new Android phone.
+  * `service_state`: One document that remembers that Redis had its revocation marker (`jwt:store_generation`).
   * `admin_audit`: Console actions. The other services keep a collection of the same name.
 * **Security & TLS Policy**: Internal mTLS-only server.
 * **Inbound HTTP calls**:
