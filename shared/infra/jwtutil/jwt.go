@@ -100,6 +100,7 @@ func Init(secret string) {
 
 func SetRedisClient(client *redis.Client) {
 	redisClient = client
+	generationSeen.Store(false)
 }
 
 func getSecret() []byte {
@@ -230,25 +231,26 @@ func ValidateToken(tokenStr string) (*Claims, error) {
 	}
 
 	// Redis-backed per-user token invalidation check (tokens issued at or
-	// before the stored timestamp). We explicitly fail-closed if Redis is
-	// unreachable to maintain security integrity.
-	if redisClient != nil && claims.UserID != "" {
+	// before the stored timestamp), and in the same request the marker that
+	// tells whether Redis still has the list of revoked tokens at all
+	// (generation.go). We explicitly fail-closed if Redis is unreachable to
+	// maintain security integrity.
+	if redisClient != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		invalidatedStr, err := redisClient.Get(ctx, "jwt:invalidated_before:"+claims.UserID).Result()
+		marks, err := readMarks(ctx, claims.UserID)
 		cancel()
 
-		if err != nil && !errors.Is(err, redis.Nil) {
+		if err != nil {
 			healthTracker.recordFailure()
 			if healthTracker.canRetryBlip() {
 				retryCtx, retryCancel := context.WithTimeout(context.Background(), healthTracker.retryTimeout)
-				retryStr, retryErr := redisClient.Get(retryCtx, "jwt:invalidated_before:"+claims.UserID).Result()
+				retryMarks, retryErr := readMarks(retryCtx, claims.UserID)
 				retryCancel()
 
-				if retryErr == nil || errors.Is(retryErr, redis.Nil) {
+				if retryErr == nil {
 					healthTracker.recordSuccess()
 					log.Printf("[REDIS] Transient connectivity blip absorbed, user invalidation check succeeded on retry for user_id: %s", claims.UserID)
-					invalidatedStr = retryStr
-					err = retryErr
+					marks = retryMarks
 				} else {
 					healthTracker.recordFailure()
 					log.Printf("[SECURITY CRITICAL] Redis error checking user token invalidation (FAIL CLOSED after retry): %v. Rejecting user_id: %s", retryErr, claims.UserID)
@@ -262,8 +264,19 @@ func ValidateToken(tokenStr string) (*Claims, error) {
 			healthTracker.recordSuccess()
 		}
 
-		if err == nil && invalidatedStr != "" {
-			ts, parseErr := strconv.ParseInt(invalidatedStr, 10, 64)
+		genCtx, genCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		floor, err := currentGeneration(genCtx, marks.generation, marks.hasGeneration)
+		genCancel()
+		if err != nil {
+			log.Printf("[SECURITY CRITICAL] Redis error starting a new revocation generation (FAIL CLOSED): %v. Rejecting user_id: %s", err, claims.UserID)
+			return nil, fmt.Errorf("jwtutil: security check failed (revocation generation): %w", err)
+		}
+		if floor > 0 && (claims.IssuedAt == nil || claims.IssuedAt.Time.Unix() <= floor) {
+			return nil, errStoreReset
+		}
+
+		if marks.invalidatedBefore != "" {
+			ts, parseErr := strconv.ParseInt(marks.invalidatedBefore, 10, 64)
 			if parseErr != nil {
 				log.Printf("[SECURITY CRITICAL] Redis error parsing user token invalidation timestamp (FAIL CLOSED): %v. Rejecting user_id: %s", parseErr, claims.UserID)
 				return nil, fmt.Errorf("jwtutil: security check failed (invalid timestamp format): %w", parseErr)
@@ -296,6 +309,30 @@ func ValidateToken(tokenStr string) (*Claims, error) {
 	}
 
 	return claims, nil
+}
+
+// revocationMarks is what Redis says about the tokens of one user.
+type revocationMarks struct {
+	generation        string
+	hasGeneration     bool
+	invalidatedBefore string // empty: never revoked
+}
+
+func readMarks(ctx context.Context, userID string) (revocationMarks, error) {
+	keys := []string{generationKey}
+	if userID != "" {
+		keys = append(keys, "jwt:invalidated_before:"+userID)
+	}
+	vals, err := redisClient.MGet(ctx, keys...).Result()
+	if err != nil {
+		return revocationMarks{}, err
+	}
+	var m revocationMarks
+	m.generation, m.hasGeneration = vals[0].(string)
+	if len(vals) > 1 {
+		m.invalidatedBefore, _ = vals[1].(string)
+	}
+	return m, nil
 }
 
 // RevokeAllUserTokens invalidates all tokens issued for a specific user at or

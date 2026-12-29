@@ -116,7 +116,10 @@ backed up nor listed there as deliberately left out.
 ### What is NOT in the backup
 
 - The age private key itself (by design: keep it offline, step 1).
-- Redis (cache-like data with TTLs, by decision).
+- Redis (cache-like data with TTLs, by decision). It also holds the list of
+  revoked tokens, so an empty Redis next to a restored MongoDB signs everyone out
+  on purpose ([revocation marker](../DEPLOYMENT.md#revocation-marker-in-redis-jwtstore_generation)).
+  Services from before REVOKE-GEN do not: there, revoked tokens work again.
 - The mTLS certs in the deploy dir's `certs/` (regenerable) and `caddy_config`.
 - Point-in-time consistency: a standalone mongod has no oplog, so writes made
   during the few seconds of the dump can land in some collections and not
