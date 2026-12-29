@@ -422,7 +422,7 @@ The KYC/KYB/KYE reviewer console (`kyc-reviewer-console` service) is kept off th
 
 To protect the console against automated scanning and unauthorized access, access is gated by **two independent layers**:
 1. **Edge Gate (Caddy `basic_auth` & Edge Security Headers)**: Caddy terminates TLS on `kyc.logiclinkeg.tech` and enforces HTTP Basic Authentication before any request reaches the console container. Caddy also injects edge security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, and `X-Frame-Options: DENY`). If either `KYC_CONSOLE_BASIC_AUTH_HASH` or `KYC_CONSOLE_BASIC_AUTH_USER` is empty or unset, Caddy fails closed with `HTTP 503 Service Unavailable`.
-2. **Application Gate (`X-Reviewer-Token`)**: The console UI and its API proxies require a valid cryptographic reviewer token verified upstream by `auth-service` via `/auth/reviewer/verify`.
+2. **Application Gate (authenticator app and token)**: the console serves only its sign-in page until someone entered the code of a registered authenticator app and the token of the same person. Every API call is then checked by `auth-service` (ADR-0033, section 8).
 
 ##### Owner Steps: Reviewer Console Edge Gate Setup
 Follow these steps on the production VM to configure or rotate the console edge gate:
@@ -455,7 +455,7 @@ Follow these steps on the production VM to configure or rotate the console edge 
 4. **Verify Dual Gates**:
    - Without credentials: `curl -i https://kyc.logiclinkeg.tech/` returns `401 Unauthorized` with `Www-Authenticate: Basic realm="restricted"`.
    - Edge security headers present: verify `Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`.
-   - With valid HTTP basic auth: browser opens the Reviewer Console login screen prompting for `X-Reviewer-Token`.
+   - With valid HTTP basic auth: the browser opens the sign-in page, which asks for the code of the authenticator app.
    - If `KYC_CONSOLE_BASIC_AUTH_HASH` is blanked or unset: Caddy answers `503 Service Unavailable` immediately (fail-closed).
 
 ##### Console staff levels (ADR-0033)
@@ -465,10 +465,14 @@ Every reviewer is `support`, `manager` or `admin`, or has a custom role an admin
 docker exec saas-auth-service /bin/onboard-reviewer --list
 docker exec saas-auth-service /bin/onboard-reviewer --set-role --id=<reviewer-id> --role=admin
 docker exec -it saas-auth-service /bin/onboard-reviewer --id=<new-id> --name="<name>" --role=support
-docker exec saas-auth-service /bin/onboard-reviewer --renew-token --id=<reviewer-id>
+docker exec -it saas-auth-service /bin/onboard-reviewer --renew-token --id=<reviewer-id>
+docker exec -it saas-auth-service /bin/onboard-reviewer --register --id=<reviewer-id>
+docker exec -it saas-auth-service /bin/onboard-reviewer --backup-codes --id=<reviewer-id>
 ```
 
-Tokens work for 90 days. Admins manage support and managers from the console's team page. Nothing in the console gives admin access: making someone an admin, and `--renew-token` for an admin who can no longer sign in, are done with this command only.
+Tokens work for 90 days. Admins manage support and managers from the console's team page. Nothing in the console gives admin access: making someone an admin, and `--renew-token` for an admin, are done with this command only.
+
+Whoever gets a token gets a QR code for an authenticator app with it. The command shows both once and asks for the code that the app shows; `--register` asks again later. An admin also gets 8 backup codes, for a day without the phone; `--backup-codes` replaces them. The secrets are encrypted with `OTP_AES_KEY`: with another key nobody's code works, and everyone needs `--renew-token`.
 
 **Before the first release with levels**, set the owner's level in the database, otherwise nobody is an admin until the command above runs. The running services ignore the field, so this is safe to do early:
 
@@ -492,6 +496,18 @@ Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one.
    ```bash
    docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning set jwt:store_generation 1 NX'
    ```
+
+##### Turning on sign-in with an authenticator app (issue #125)
+
+Nobody is locked out on the way: a token from before this change keeps working alone until it is renewed.
+
+1. **auth-service** first. The console of today keeps working with it. Until step 2 is done, add nobody and renew no token: a new token does not work without a code, and the old console cannot ask for one.
+2. **Console**. The other way round nobody can sign in, because the new console needs the new endpoints. Everyone signs in again, with "sign in with the token only".
+3. **The owner**, on the server: `--renew-token` for their own id (above). Scan the QR code, enter the code, keep the token and the backup codes in two places. Then sign in to the console with the code and the token.
+4. **Everyone else**, from the team page: renew, send the token and the QR picture in two separate places, enter the code that they send back. When the last old token is renewed or stopped, the token-only choice disappears by itself.
+5. **The shared username and password in Caddy** come off last, as a change of their own, after everyone has signed in with a code. Until then they stay as they are.
+
+To go back, deploy the previous console first, then the previous auth-service. The previous auth-service ignores the app fields, so renewed tokens then work alone.
 
 ##### Revocation marker in Redis (`jwt:store_generation`)
 

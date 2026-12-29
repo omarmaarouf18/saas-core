@@ -39,6 +39,8 @@
 #      nor the token is printed
 #  17. a certificate close to its end, and one that cannot be read, warn
 #  18. a Telegram bot that is set up and does not run warns
+#  19. wrong codes and tokens at the console sign-in warn from the minimum on;
+#      a line that only quotes one is not counted
 # shellcheck disable=SC2015 # "A && B || fail" is meant here: fail when either is false
 set -euo pipefail
 export LC_ALL=C
@@ -444,4 +446,19 @@ expect_pings ok ok
 BOT_RC=3 BOT_FILE="$WORK/bot" PATH="$WORK/bin:$PATH" run_hc 18-down
 expect_pings ok "the Telegram bot is not running"
 pass "a stopped bot warns"
+
+# --- 19. console sign-in ------------------------------------------------------------
+section "19. wrong console sign-ins"
+code='2026/12/29 10:00:00 [CONSOLE-LOGIN] wrong code from "ip:203.0.113.7"'
+token='2026/12/29 10:00:00 [CONSOLE-LOGIN] wrong token from "staff-1"'
+quoted='2026/12/29 10:00:00 [AUTH] bad name "[CONSOLE-LOGIN] wrong code from x"'
+fake_logs "$code" "$code" "$code" "$token" "$quoted"
+run_hc 19-few
+expect_pings ok ok
+fake_logs "$code" "$code" "$code" "$token" "$token"
+run_hc 19-many
+expect_pings ok "console sign-in: 5 wrong codes or tokens in 15m"
+if grep -qE '203\.0\.113\.7|staff-1' "$WORK"/log-19-* "$WORK/pinglog" "$WORK/status/status"; then fail "an address or a name left the service log"; fi
+docker rm -f "$HC_L" >/dev/null
+pass "wrong console sign-ins are counted, without saying whose"
 if grep -qF "$WARN_SECRET" "$WORK"/log-*; then fail "warning ping URL printed in a log"; fi

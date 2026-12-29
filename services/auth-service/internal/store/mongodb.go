@@ -38,6 +38,7 @@ type MongoDB struct {
 	pendingSignups      *mongo.Collection
 	pendingEmailChanges *mongo.Collection
 	restoreKeys         *mongo.Collection
+	consoleLogins       *mongo.Collection
 	cipher              *otpcrypto.Cipher // AES-256-GCM for OTP encryption at rest
 }
 
@@ -67,6 +68,7 @@ func NewMongoDB(ctx context.Context, uri, dbName string, otpCipher *otpcrypto.Ci
 		pendingSignups:      db.Collection("pending_signups"),
 		pendingEmailChanges: db.Collection("pending_email_changes"),
 		restoreKeys:         db.Collection("restore_keys"),
+		consoleLogins:       db.Collection("console_logins"),
 		cipher:              otpCipher,
 	}
 
@@ -87,6 +89,9 @@ func NewMongoDB(ctx context.Context, uri, dbName string, otpCipher *otpcrypto.Ci
 		return nil, err
 	}
 	if err := s.ensureSocialIndexes(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.ensureConsoleLoginIndexes(ctx); err != nil {
 		return nil, err
 	}
 
@@ -1096,9 +1101,16 @@ func MatchesStoredReviewerCredential(stored, presented string) bool {
 }
 
 // AddReviewer saves a new reviewer to the reviewers collection.
-// The token is stored as a SHA-256 digest, never plaintext.
+// The token is stored as a SHA-256 digest, never plaintext, and AppSecret is
+// encrypted.
 func (s *MongoDB) AddReviewer(ctx context.Context, rev *models.Reviewer) error {
 	rev.Token = hashToken(rev.Token)
+	if rev.AppSecret != "" {
+		var err error
+		if rev.AppSecret, err = s.encryptAppSecret(rev.AppSecret); err != nil {
+			return err
+		}
+	}
 	_, err := s.reviewers.InsertOne(ctx, rev)
 	if err != nil {
 		if mongo.IsDuplicateKeyError(err) {

@@ -28,6 +28,7 @@ const (
 	auditTeamRole          = "team.role_change"
 	auditTeamStop          = "team.stop"
 	auditTeamToken         = "team.token_renew"
+	auditTeamRegister      = "team.app_register"
 	auditRoleAdd           = "role.add"
 	auditRoleChange        = "role.change"
 	auditRoleDelete        = "role.delete"

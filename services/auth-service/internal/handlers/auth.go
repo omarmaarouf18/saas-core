@@ -262,6 +262,11 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/team/{id}/role", a.AdminSetTeamRole)
 	mux.HandleFunc("POST /admin/team/{id}/stop", a.AdminStopTeamMember)
 	mux.HandleFunc("POST /admin/team/{id}/token", a.AdminRenewTeamToken)
+	mux.HandleFunc("POST /admin/team/{id}/register", a.AdminRegisterTeamApp)
+	mux.HandleFunc("GET /admin/login", a.ConsoleLoginInfo)
+	mux.HandleFunc("POST /admin/login/code", a.ConsoleLoginCode)
+	mux.HandleFunc("POST /admin/login/token", a.ConsoleLoginToken)
+	mux.HandleFunc("POST /admin/logout", a.ConsoleLogout)
 }
 
 // ---------------------------------------------------------------------------
@@ -2969,6 +2974,12 @@ func writeReviewerAuthError(w http.ResponseWriter, err error) {
 		body["code"], body["message"] = "reviewer_token_expired", "this token has expired, ask an admin for a new one"
 	case errors.Is(err, errReviewerStopped):
 		body["code"], body["message"] = "reviewer_stopped", "this account has been stopped"
+	case errors.Is(err, errReviewerUnregistered):
+		body["code"], body["message"] = "app_not_registered", "an admin has to register your authenticator app first"
+	case errors.Is(err, errReviewerCodeRequired):
+		body["code"], body["message"] = "code_required", "sign in with the code of your authenticator app first"
+	case errors.Is(err, errSessionEnded):
+		body["code"], body["message"] = "session_ended", "this session is over, sign in again"
 	}
 	writeJSON(w, http.StatusUnauthorized, body)
 }
@@ -2977,6 +2988,11 @@ func writeReviewerAuthError(w http.ResponseWriter, err error) {
 var (
 	errReviewerExpired = errors.New("reviewer token expired")
 	errReviewerStopped = errors.New("reviewer stopped")
+	// errReviewerUnregistered: the app of a new token is not registered yet.
+	errReviewerUnregistered = errors.New("reviewer app not registered")
+	// errReviewerCodeRequired: the token alone, of someone with an app.
+	errReviewerCodeRequired = errors.New("reviewer code required")
+	errSessionEnded         = errors.New("console session ended")
 )
 
 // authenticateReviewer verifies the reviewer's credentials.
@@ -3065,6 +3081,13 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	}
 
 	ctx := r.Context()
+	if strings.HasPrefix(reviewerToken, consoleSessionPrefix) {
+		rev, err := a.reviewerBySession(ctx, reviewerToken)
+		if errors.Is(err, errSessionEnded) && relayed {
+			recordFailure(clientIP)
+		}
+		return rev, err
+	}
 	rev, err := a.store.GetReviewerByToken(ctx, reviewerToken)
 	if err != nil {
 		if remaining := recordFailure(clientIP, tokenPrefixKey); remaining > 0 {
@@ -3087,11 +3110,12 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 	// A stopped or expired token is its holder's own, not a guess, so it does
 	// not count toward the lockout that other reviewers share.
 	now := time.Now().UTC()
-	switch rev.Access(now) {
-	case models.ReviewerStopped:
-		return nil, errReviewerStopped
-	case models.ReviewerExpired:
-		return nil, errReviewerExpired
+	if err := reviewerAccess(rev, now); err != nil {
+		return nil, err
+	}
+	// Only a token from before sign-in codes works by itself.
+	if rev.AppSecret != "" {
+		return nil, errReviewerCodeRequired
 	}
 	if rev.TokenIssuedAt == nil {
 		if err := a.store.StartReviewerTokenClock(ctx, rev.ID, now); err != nil {

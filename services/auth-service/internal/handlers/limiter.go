@@ -171,6 +171,67 @@ func (rl *RateLimiter) recordCeilingFailure(key string) time.Duration {
 	return time.Duration(sec) * time.Second
 }
 
+// takeTryScript counts a try before it is checked, so tries sent at the same
+// moment cannot exceed the limit. The window starts at the first one.
+const takeTryScript = `
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return {count, redis.call('TTL', KEYS[1])}
+`
+
+// refundTryScript leaves a counter alone that has expired meanwhile.
+const refundTryScript = `
+if redis.call('EXISTS', KEYS[1]) == 1 then
+    redis.call('DECR', KEYS[1])
+end
+return 0
+`
+
+// A tryLimit allows max wrong tries per window for each key.
+type tryLimit struct {
+	name   string
+	max    int
+	window time.Duration
+}
+
+func (l tryLimit) key(key string) string { return "ratelimit:auth:" + l.name + ":" + key }
+
+// TakeTry counts a try for key and returns how many are left after it, or -1
+// and the time to wait when it is over the limit. Without Redis every try is
+// over the limit.
+func (rl *RateLimiter) TakeTry(l tryLimit, key string) (int, time.Duration) {
+	if rl.client == nil {
+		log.Printf("[SECURITY CRITICAL] Redis try limit unavailable (FAIL CLOSED)")
+		return -1, l.window
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	res, err := rl.client.Eval(ctx, takeTryScript, []string{l.key(key)}, int(l.window.Seconds())).Int64Slice()
+	if err != nil || len(res) != 2 {
+		log.Printf("[SECURITY CRITICAL] Redis try limit error (FAIL CLOSED): %v", err)
+		return -1, l.window
+	}
+	if left := l.max - int(res[0]); left >= 0 {
+		return left, 0
+	}
+	return -1, time.Duration(max(res[1], 1)) * time.Second
+}
+
+// RefundTry takes back a try that turned out right. The wrong ones before it
+// stay counted: someone with a code of their own could otherwise clear them.
+func (rl *RateLimiter) RefundTry(l tryLimit, key string) {
+	if rl.client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := rl.client.Eval(ctx, refundTryScript, []string{l.key(key)}).Err(); err != nil {
+		log.Printf("[ERROR] Failed to refund a try: %v", err)
+	}
+}
+
 // IsReviewerLocked checks if a reviewer key (IP or token hash) is locked out.
 func (rl *RateLimiter) IsReviewerLocked(key string) (bool, time.Duration) {
 	if key == "" || rl == nil || rl.reviewerLimiter == nil {

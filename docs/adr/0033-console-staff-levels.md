@@ -1,6 +1,6 @@
 # ADR-0033: Console Staff Levels (Support, Manager, Admin)
 
-- **Status**: Accepted (owner decision, 2026-12-25; sections 4 and 6 amended 2026-12-26: admin access is given on the server only; section 7, custom roles, added 2026-12-26)
+- **Status**: Accepted (owner decision, 2026-12-25; sections 4 and 6 amended 2026-12-26: admin access is given on the server only; section 7, custom roles, added 2026-12-26; section 8, sign-in with an authenticator app, added 2026-12-29)
 - **Date**: 2026-12-25
 - **Related**: ADR-0023 (Modular Operations Console Expansion). This record replaces its permanent boundary 2 (uniform operator permission model) and narrows boundary 1 (no provisioning from the console). ADR-0021, ADR-0022.
 
@@ -52,7 +52,7 @@ Admins are made only on the server, with `onboard-reviewer`, which the auth-serv
 
 ### 5. Tokens expire
 
-A reviewer token works for 90 days, then an admin renews it. A token from before this rule starts its 90 days at its first use, so nobody is locked out by the deploy. The console is told the expiry with every verify answer and warns its user.
+A reviewer token works for 90 days, then an admin renews it. A token from before this rule starts its 90 days at its first use, so nobody is locked out by the deploy. The console is told the expiry with every verify answer and warns its user. An admin's own token is renewed on the server too (section 8).
 
 ### 6. Approval requests
 
@@ -70,11 +70,24 @@ Critical permissions are never in a custom role: the team, its tokens and roles,
 
 That holds in two places. auth-service refuses to store a critical permission, and `Identity.Can` in every service refuses it whatever is stored or sent. A role that is deleted from the database gives nothing. Services from before custom roles, and the weft chat service until it knows them, read `custom` as `support`, so they are released before the first custom role is made.
 
+### 8. Signing in takes an authenticator app and the token
+
+Owner decision, 2026-12-29 (issue #125). A stolen token alone must not open the console, and someone without a code must not see what is behind the sign-in page.
+
+- **Code first, then token.** The code of any standard authenticator app (TOTP, 6 digits, 30 seconds) says whose it is, so the page asks for no name. The token must belong to the same person. A code works once. The answer to a wrong token does not say whether the token exists.
+- **The token no longer goes with every request.** Sign-in gives a session of at most 12 hours, stored as a digest. Stopping someone or renewing their token ends it at once.
+- **Token and app secret are made together** and shown once. An admin registers the app with a code that the member sends, which proves that the QR code reached the right phone. For an admin this happens on the server only, their own renewal included. The secret is stored encrypted with `OTP_AES_KEY`.
+- **Backup codes** are for admins, whom nobody in the console can help: 8 codes, each works once, made with `onboard-reviewer`. For everyone else a lost phone means a new token.
+- **The console serves nothing before the code.** Without its signed cookie every path except the sign-in page and its files answers 401, the console's own scripts included. The cookie is a cover, not the control: every request is still checked by the owning service.
+- **Tokens from before this change** work alone until they are renewed or their 90 days are over. When the last one is gone, sign-in without a code ends by itself.
+
 ---
 
 ## Consequences
 
-- An admin whose token expired, or who was stopped, needs someone with access to the server. An admin who can still sign in renews their own token from the console.
+- Renewing a token every 90 days means scanning a new QR code.
+- Whoever reads the message with the QR code and the one with the token can sign in as that member. They are sent in two places.
+- An admin whose token expired, or who was stopped, needs someone with access to the server. That is true for renewing an admin's token in time, too.
 - One admin can still stop the other and then act alone. Stopping must stay possible for one person, because it answers a stolen token; it is audited.
 - A request is used up before the action runs. If the action then fails, it has to be requested again, which is the safe side of the two.
 

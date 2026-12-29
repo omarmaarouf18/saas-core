@@ -37,12 +37,8 @@ func addStaff(t *testing.T, s *store.MongoDB, id, token string, role revieweraut
 }
 
 func TestTeam_Lifecycle(t *testing.T) {
-	a, s, cleanup := setupTestAuth(t)
-	if a == nil {
-		return
-	}
-	defer cleanup()
-	call := teamCaller(a)
+	b := newLoginBench(t)
+	s, call := b.s, b.call
 	addStaff(t, s, "boss", "boss-token", reviewerauth.RoleAdmin)
 	verify := func(token string) (int, map[string]any) { return call(token, "GET", "/auth/reviewer/verify", "") }
 
@@ -51,7 +47,8 @@ func TestTeam_Lifecycle(t *testing.T) {
 	if st != 201 || len(first) != 64 {
 		t.Fatalf("add: %d %v", st, added)
 	}
-	if st, who := verify(first); st != 200 || who["role"] != "support" || who["token_expires_at"] == nil {
+	session := b.enrolAndSignIn("boss-token", "sara", added)
+	if st, who := verify(session); st != 200 || who["role"] != "support" || who["token_expires_at"] == nil {
 		t.Fatalf("the new member signs in: %d %v", st, who)
 	}
 	if st, body := call("boss-token", "POST", "/admin/team", `{"id":"sara","name":"x","role":"support","reason":"r"}`); st != 409 || body["code"] != "id_taken" {
@@ -61,8 +58,8 @@ func TestTeam_Lifecycle(t *testing.T) {
 	if st, body := call("boss-token", "POST", "/admin/team/sara/role", `{"role":"manager","reason":"promoted"}`); st != 200 {
 		t.Fatalf("role: %d %v", st, body)
 	}
-	if _, who := verify(first); who["role"] != "manager" {
-		t.Fatalf("the level applies to the token she has: %v", who)
+	if _, who := verify(session); who["role"] != "manager" {
+		t.Fatalf("the level applies to the session she has: %v", who)
 	}
 
 	st, renewed := call("boss-token", "POST", "/admin/team/sara/token", `{"reason":"lost laptop"}`)
@@ -70,28 +67,29 @@ func TestTeam_Lifecycle(t *testing.T) {
 	if st != 200 || second == first {
 		t.Fatalf("renew: %d %v", st, renewed)
 	}
-	if st, _ := verify(first); st != 401 {
-		t.Fatalf("the old token still works: %d", st)
+	if st, body := verify(first); st != 401 || body["code"] == "code_required" {
+		t.Fatalf("the old token is still known: %d %v", st, body)
 	}
-	if st, _ := verify(second); st != 200 {
+	session = b.enrolAndSignIn("boss-token", "sara", renewed)
+	if st, _ := verify(session); st != 200 {
 		t.Fatalf("the renewed token: %d", st)
 	}
 
 	if st, body := call("boss-token", "POST", "/admin/team/sara/stop", `{"reason":"left"}`); st != 200 {
 		t.Fatalf("stop: %d %v", st, body)
 	}
-	if st, body := verify(second); st != 401 || body["code"] != "reviewer_stopped" {
+	if st, body := verify(session); st != 401 || body["code"] != "reviewer_stopped" {
 		t.Fatalf("stopped member: %d %v", st, body)
 	}
 	if st, body := call("boss-token", "POST", "/admin/team/sara/stop", `{"reason":"left"}`); st != 409 {
 		t.Fatalf("second stop: %d %v", st, body)
 	}
 	_, back := call("boss-token", "POST", "/admin/team/sara/token", `{"reason":"came back"}`)
-	if st, _ := verify(back["token"].(string)); st != 200 {
+	if st, _ := verify(b.enrolAndSignIn("boss-token", "sara", back)); st != 200 {
 		t.Fatalf("a renewed token ends the stop: %d", st)
 	}
-	if st, _ := verify(second); st != 401 {
-		t.Fatalf("the token from before the stop works again: %d", st)
+	if st, _ := verify(session); st != 401 {
+		t.Fatalf("the session from before the stop works again: %d", st)
 	}
 
 	_, list := call("boss-token", "GET", "/admin/team", "")
@@ -107,11 +105,11 @@ func TestTeam_Lifecycle(t *testing.T) {
 	got := map[string]int{}
 	for _, rec := range recs {
 		got[rec.Action]++
-		if rec.Reason == "" || strings.Contains(rec.Details, second) {
+		if (rec.Reason == "" && rec.Action != auditTeamRegister) || strings.Contains(rec.Details, second) {
 			t.Errorf("audit record: %+v", rec)
 		}
 	}
-	if got[auditTeamAdd] != 1 || got[auditTeamRole] != 1 || got[auditTeamStop] != 1 || got[auditTeamToken] != 2 {
+	if got[auditTeamAdd] != 1 || got[auditTeamRole] != 1 || got[auditTeamStop] != 1 || got[auditTeamToken] != 2 || got[auditTeamRegister] != 3 {
 		t.Errorf("audited actions: %v", got)
 	}
 }
@@ -248,7 +246,7 @@ func TestTeam_AdminIsServerOnly(t *testing.T) {
 	if admins != 4 || len(reviewers) != 5 {
 		t.Errorf("%d admins of %d staff after the refusals", admins, len(reviewers))
 	}
-	if st, body := call("a1-token", "POST", "/admin/team/a1/token", `{"reason":"mine"}`); st != 200 {
+	if st, body := call("a1-token", "POST", "/admin/team/a1/token", `{"reason":"mine"}`); st != 403 || body["token"] != nil {
 		t.Errorf("an admin renews their own token: %d %v", st, body)
 	}
 }
