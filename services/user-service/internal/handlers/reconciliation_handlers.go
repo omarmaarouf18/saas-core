@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -339,19 +338,7 @@ func (u *UserService) AdminGetReconciliationQueue(w http.ResponseWriter, r *http
 		return
 	}
 
-	page := int64(1)
-	if pStr := r.URL.Query().Get("page"); pStr != "" {
-		if p, err := strconv.ParseInt(pStr, 10, 64); err == nil && p > 0 {
-			page = p
-		}
-	}
-
-	limit := int64(20)
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if l, err := strconv.ParseInt(lStr, 10, 64); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
+	page, limit := handlerutil.ParsePaginationParams(r, 20, 100)
 
 	ctx := r.Context()
 	jobs, total, err := u.store.GetGlobalReconciliationQueue(ctx, page, limit)

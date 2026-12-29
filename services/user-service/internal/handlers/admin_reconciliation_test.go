@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -470,5 +471,78 @@ func TestAdminReconciliation_CASConcurrencyRace(t *testing.T) {
 
 	if count200 != 1 || count409 != 1 {
 		t.Fatalf("CAS concurrency failure: expected exactly 1 200 OK and 1 409 Conflict, got results: %+v", results)
+	}
+}
+
+func TestAdminReconciliation_Pagination(t *testing.T) {
+	svc, mongoStore, validToken, _ := setupAdminReconciliationTestEnvironment(t)
+	ctx := context.Background()
+
+	job := &models.Job{
+		ID:                  "job-dispute-pagination-1",
+		OwnerID:             "owner-pagination",
+		EmployeeID:          "courier-pagination",
+		UserID:              "customer-pagination",
+		ServiceID:           "service-delivery-1",
+		BookedDistance:      15.0,
+		Location:            models.Location{Latitude: 30.0, Longitude: 31.0},
+		Waypoints:           []models.Location{{Latitude: 30.05, Longitude: 31.05}},
+		LockedEscrowAmount:  75.0,
+		PaymentMethod:       "wallet",
+		Status:              models.JobStatusEscrowReconciliationRequired,
+		EscrowFailureReason: "under_distance_mismatch",
+		ReconciliationNote:  "actual distance 6.0km < 70% of booked 15.0km",
+		CreatedAt:           time.Now().UTC(),
+		UpdatedAt:           time.Now().UTC(),
+	}
+	if err := mongoStore.CreateJob(ctx, job); err != nil {
+		t.Fatalf("failed to seed job: %v", err)
+	}
+
+	maxPage := int(int64(math.MaxInt64 / 100))
+	cases := []struct {
+		name      string
+		query     string
+		wantPage  int
+		wantLimit int
+		wantCount int
+	}{
+		{"No Params", "", 1, 20, 1},
+		{"Limit Above Max Falls Back To Default", "?limit=101", 1, 20, 1},
+		{"Limit At Max", "?limit=100", 1, 100, 1},
+		{"Page Zero Defaults To One", "?page=0", 1, 20, 1},
+		{"Non-Numeric Page Defaults To One", "?page=abc", 1, 20, 1},
+		{"Max Int64 Page Returns Empty List", "?page=9223372036854775807&limit=100", maxPage, 100, 0},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/users/admin/reconciliation/queue"+tc.query, nil)
+			req.Header.Set("X-Internal-Token", "test-internal-token")
+			req.Header.Set("X-Reviewer-Token", validToken)
+			rec := httptest.NewRecorder()
+			svc.AdminGetReconciliationQueue(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+			}
+
+			var resp models.AdminReconciliationQueueResponse
+			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+			if resp.Page != tc.wantPage || resp.Limit != tc.wantLimit {
+				t.Fatalf("expected page=%d limit=%d, got page=%d limit=%d", tc.wantPage, tc.wantLimit, resp.Page, resp.Limit)
+			}
+			if resp.Disputes == nil {
+				t.Fatalf("expected non-nil disputes slice")
+			}
+			if len(resp.Disputes) != tc.wantCount {
+				t.Fatalf("expected %d disputes, got %d", tc.wantCount, len(resp.Disputes))
+			}
+			if resp.Total != 1 {
+				t.Fatalf("expected total 1, got %d", resp.Total)
+			}
+		})
 	}
 }
