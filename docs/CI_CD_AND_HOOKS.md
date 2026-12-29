@@ -63,8 +63,8 @@ The scope is the union over all changed paths; for each path the first matching 
 1. **Environment Setup**: Exports default authenticated connection strings for host-level integration testing against local Docker containers (`MONGO_URI` and `REDIS_URI`).
 2. **Go Formatting (`gofmt`)**: `gofmt -l .` on a full run, otherwise `gofmt -l` on the scoped module directories (and `tests/contracts`).
 3. **Dart Formatting (`dart format`)** (frontend scope): `dart format --output=none --set-exit-if-changed lib/` in `frontend/`.
-4. **Markdown Commit SHA Verification** (docs scope):
-   - Scans **all `.md` files repo-wide** for 40-character hexadecimal strings and verifies each commit exists (`git cat-file -e "$sha^{commit}"`) and is an ancestor of `HEAD`.
+4. **Markdown Commit SHA Verification** (`scripts/check-md-shas.sh`, also run by CI; docs scope):
+   - Scans **all `.md` files repo-wide**, tracked or new, for 40-character hexadecimal strings and verifies each commit exists (`git cat-file -e "$sha^{commit}"`) and is an ancestor of `HEAD`. Files that git ignores (build output) are left alone.
    - *Historical Context*: Scope was originally restricted to `docs/changelog/*.md`. It was widened repo-wide after an incident where a fabricated commit SHA located outside `docs/changelog/` went undetected by the local hook.
 5. **Go Version Drift Guard** (`scripts/check-go-version.sh`, also run by CI; whenever a Go module is in scope): reads `GO_VERSION` from `tools/versions.env` (nothing is hard-coded) and asserts that `go.work` and every `services/*`, `shared/infra`, `tools/*`, `tests/*` `go.mod` have `go <major.minor>` and `toolchain go<GO_VERSION>`, that every `go-version:` line in `.github/workflows/ci.yml` (at least one, any quoting) equals `GO_VERSION`, and that every `FROM golang:x.y.z` in `services/*/Dockerfile` equals it.
 6. **Per-Module Go Build, Vet, Test, and Security Scans** for each module in scope (all 6 on a full run: `services/api-gateway`, `services/auth-service`, `services/chat-service`, `services/notification-service`, `services/user-service`, `shared/infra`):
