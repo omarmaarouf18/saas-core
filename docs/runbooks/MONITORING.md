@@ -108,8 +108,7 @@ Create an account and one HTTPS monitor, every 5 minutes, with email alerts:
 | `qd-api-health` | `https://api.logiclinkeg.tech/health` | HTTP 200 |
 
 There is no monitor for the console (`kyc.logiclinkeg.tech`), by owner
-decision: it sits behind a password. Asked by hand, its healthy answer is HTTP
-401; `503` means that the login is not configured.
+decision. Asked by hand, its healthy answer is HTTP 200 with the sign-in page.
 The free plan cannot send to Telegram.
 
 ### 4. Install on the VM

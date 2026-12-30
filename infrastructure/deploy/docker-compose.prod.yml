@@ -453,8 +453,6 @@ services:
       - kyc-reviewer-console
     environment:
       GOMEMLIMIT: 32MiB
-      KYC_CONSOLE_BASIC_AUTH_USER: ${KYC_CONSOLE_BASIC_AUTH_USER:-}
-      KYC_CONSOLE_BASIC_AUTH_HASH: ${KYC_CONSOLE_BASIC_AUTH_HASH:-}
     networks:
       - saas-net
 
