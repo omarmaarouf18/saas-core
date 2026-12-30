@@ -24,6 +24,7 @@ import 'providers/reconciliation_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/locale_provider.dart';
 import 'providers/service_photo_store.dart';
+import 'services/app_check_setup.dart';
 import 'services/local_notifications.dart';
 import 'services/notification_tap_router.dart';
 import 'services/push_notification_service.dart';
@@ -64,7 +65,8 @@ void main() {
   // for its license to be shown with the app.
   registerQdFontLicenses();
 
-  final apiClient = ApiClient(appVersion: kAppVersion);
+  final apiClient =
+      ApiClient(appVersion: kAppVersion, appCheck: firebaseAppCheck(pushReady));
 
   // HTTP 426 forced-update gate (QA audit A5): route any upgrade-required
   // response to the blocking UpdateRequiredPage instead of letting it

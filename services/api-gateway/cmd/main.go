@@ -28,6 +28,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/project/gateway/internal/adminaudit"
+	"github.com/project/gateway/internal/appcheck"
 	"github.com/project/gateway/internal/config"
 	"github.com/project/gateway/internal/iputil"
 	"github.com/project/gateway/internal/middleware"
@@ -197,7 +198,9 @@ func main() {
 	// lockouts on auth/user and ratings for the same IP).
 	sseRl := ratelimit.NewRateLimiter(redisClient, 100, 1*time.Minute, "gateway-sse")
 	sseLimiter := middleware.NewRateLimiter(sseRl, cfg.TrustedProxyIPs)
-	versionGated := middleware.VersionGate(versionStore)(mux)
+	// Inside the version gate: an old app is told to update, not that it is
+	// not ours.
+	versionGated := middleware.VersionGate(versionStore)(newAppCheck(cfg.AppCheck)(mux))
 	rateLimited := middleware.RateLimitWithOverrides(limiter, map[string]*middleware.RateLimiter{
 		notificationStreamPath: sseLimiter,
 	})(versionGated)
@@ -232,6 +235,24 @@ func main() {
 	if err := handlerutil.ServeTLS(stopCtx, server); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
+}
+
+// newAppCheck builds the check that requests come from our own apps, as
+// APP_CHECK_MODE says.
+func newAppCheck(cfg config.AppCheck) func(http.Handler) http.Handler {
+	log.Printf("[APP-CHECK] mode: %s", cfg.Mode)
+	if cfg.Mode == config.AppCheckOff {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	verifier := appcheck.New(cfg.ProjectNumber, cfg.AppIDs, appcheck.JWKSURL, &http.Client{})
+	go verifier.Warm(context.Background())
+	counts := middleware.NewAppCheckCounts()
+	go counts.LogEvery(context.Background(), 10*time.Minute)
+	return middleware.AppCheck(verifier, middleware.AppCheckOptions{
+		Enforce:  cfg.Mode == config.AppCheckEnforce,
+		ProbeKey: cfg.ProbeKey,
+		Counts:   counts,
+	})
 }
 
 // registerServiceRoutes mounts one reverse-proxy handler per service route.

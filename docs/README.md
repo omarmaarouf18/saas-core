@@ -31,6 +31,7 @@ file names can point at code that no longer exists.
 | [design/DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md) | Redesign A design system specification (tokens, components, theme) | Reference | |
 | [design/WADDIFY_BRAND.md](design/WADDIFY_BRAND.md) | Waddify brand spec: assets, wordmark and lockups, tokens, copy, don'ts | Reference | |
 | [qa/QA-COVERAGE.md](qa/QA-COVERAGE.md) | QA strategy and regression coverage matrix (82 KB). Living source of truth for QA | Current | |
+| [runbooks/APP-CHECK.md](runbooks/APP-CHECK.md) | Refusing apps not signed with our keys (Firebase App Check): how it works, limits, turning it on step by step | Current | |
 | [runbooks/BACKUP-RESTORE.md](runbooks/BACKUP-RESTORE.md) | Production backup, off-host push, verification, and disaster-recovery restore runbook | Current | |
 | [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md) | Deploying production without GitHub: GitLab copy and pipeline, direct SSH deploy, encrypted snapshot | Current | |
 | [runbooks/MONITORING.md](runbooks/MONITORING.md) | Production monitoring, host health snitch, disk space alert, and notification runbook | Current | |

@@ -37,6 +37,62 @@ type Config struct {
 	AppEnv          string
 	MongoDatabase   string
 	AuthServiceURL  string
+	AppCheck        AppCheck
+}
+
+// The values of APP_CHECK_MODE.
+const (
+	// AppCheckOff checks nothing.
+	AppCheckOff = "off"
+	// AppCheckMonitor checks and counts, and lets every request through.
+	AppCheckMonitor = "monitor"
+	// AppCheckEnforce refuses requests that do not come from our apps.
+	AppCheckEnforce = "enforce"
+)
+
+// AppCheck says how requests are checked for coming from our own apps
+// (docs/runbooks/APP-CHECK.md).
+type AppCheck struct {
+	Mode          string
+	ProjectNumber string   // of the Firebase project
+	AppIDs        []string // Firebase app IDs, such as 1:123:android:abc
+	ProbeKey      string   // lets the monitoring check through; may be empty
+}
+
+func loadAppCheck() (AppCheck, error) {
+	ac := AppCheck{
+		Mode:          envOrDefault("APP_CHECK_MODE", AppCheckOff),
+		ProjectNumber: strings.TrimSpace(os.Getenv("APP_CHECK_PROJECT_NUMBER")),
+		ProbeKey:      os.Getenv("APP_CHECK_PROBE_KEY"),
+	}
+	for _, id := range strings.Split(os.Getenv("APP_CHECK_APP_IDS"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			ac.AppIDs = append(ac.AppIDs, id)
+		}
+	}
+	switch ac.Mode {
+	case AppCheckOff:
+		return ac, nil
+	case AppCheckMonitor, AppCheckEnforce:
+	default:
+		return ac, fmt.Errorf("config: APP_CHECK_MODE %q must be off, monitor or enforce", ac.Mode)
+	}
+	if ac.ProjectNumber == "" || strings.Trim(ac.ProjectNumber, "0123456789") != "" {
+		return ac, fmt.Errorf("config: APP_CHECK_PROJECT_NUMBER must be the Firebase project number when APP_CHECK_MODE is %s", ac.Mode)
+	}
+	if len(ac.AppIDs) == 0 {
+		return ac, fmt.Errorf("config: APP_CHECK_APP_IDS is required when APP_CHECK_MODE is %s", ac.Mode)
+	}
+	for _, id := range ac.AppIDs {
+		// The app ID holds the project number: catches a list from another project.
+		if !strings.HasPrefix(id, "1:"+ac.ProjectNumber+":") {
+			return ac, fmt.Errorf("config: APP_CHECK_APP_IDS: %q is not an app of project %s", id, ac.ProjectNumber)
+		}
+	}
+	if ac.ProbeKey != "" && len(ac.ProbeKey) < 32 {
+		return ac, fmt.Errorf("config: APP_CHECK_PROBE_KEY must have at least 32 characters")
+	}
+	return ac, nil
 }
 
 // Load reads configuration from environment variables.
@@ -100,7 +156,13 @@ func Load() (*Config, error) {
 		}
 	}
 
+	appCheck, err := loadAppCheck()
+	if err != nil {
+		return nil, err
+	}
+
 	cfg := &Config{
+		AppCheck:             appCheck,
 		Port:                 envOrDefault("PORT", "8080"),
 		GatewaySecret:        gatewaySecret,
 		AllowedOrigin:        envOrDefault("ALLOWED_ORIGIN", "http://localhost:3000"),

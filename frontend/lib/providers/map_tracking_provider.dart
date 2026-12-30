@@ -297,7 +297,10 @@ class MapTrackingProvider extends ChangeNotifier {
 
       _webSocketChannel = IOWebSocketChannel.connect(
         Uri.parse(wsUrl),
-        headers: chatWsOrigin.isNotEmpty ? {'Origin': chatWsOrigin} : null,
+        headers: {
+          if (chatWsOrigin.isNotEmpty) 'Origin': chatWsOrigin,
+          ...apiClient.appCheckHeaders(),
+        },
       );
 
       // Immediately send subscribe action on connection

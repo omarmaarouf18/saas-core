@@ -130,6 +130,7 @@ class NotificationsProvider extends ChangeNotifier {
       final headers = <String, String>{
         "Accept": "text/event-stream",
         "Cache-Control": "no-cache",
+        ...apiClient.appCheckHeaders(),
         if (_lastEventId != null) "Last-Event-ID": _lastEventId!,
       };
       _sseSubscription = _sseStreamSource(

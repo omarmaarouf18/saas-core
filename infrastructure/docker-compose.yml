@@ -99,6 +99,11 @@ services:
       EXTERNAL_TLS_KEY_PATH: /app/certs/api-gateway-external.key
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?ADMIN_API_TOKEN is required}
+      # Refuse apps that are not ours: off (default), monitor or enforce; docs/runbooks/APP-CHECK.md.
+      APP_CHECK_MODE: ${APP_CHECK_MODE:-off}
+      APP_CHECK_PROJECT_NUMBER: ${APP_CHECK_PROJECT_NUMBER:-}
+      APP_CHECK_APP_IDS: ${APP_CHECK_APP_IDS:-}
+      APP_CHECK_PROBE_KEY: ${APP_CHECK_PROBE_KEY:-}
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-127.0.0.1,::1,172.16.0.0/12,10.0.0.0/8}
     depends_on:
       mongo:

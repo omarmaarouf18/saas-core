@@ -26,6 +26,10 @@ dependencies:
   # 2.x / 14.x predate AGP 9 and the Android 13 permission API.
   firebase_core: 4.15.0
   firebase_messaging: 16.7.0
+  # APP-CHECK: pinned, the same FlutterFire release (2026-09-14). Proof from
+  # Google or Apple that a request comes from our own app (repo root,
+  # docs/runbooks/APP-CHECK.md).
+  firebase_app_check: 0.4.8
   # PUSH-FCM: pinned. Creates the qd_default channel (localized name) and
   # shows a push while the app is open (FCM shows nothing in the
   # foreground). 22.3.1 (2026-09-13); needs Flutter >=3.38.1 and core

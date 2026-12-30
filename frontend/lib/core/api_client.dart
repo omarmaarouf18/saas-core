@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' as io_client;
 
+import 'app_check.dart';
 import 'app_client.dart';
 
 class ApiClientException implements Exception {
@@ -96,20 +97,25 @@ class ApiClient {
     this.requestTimeout = const Duration(seconds: 30),
     http.Client? client,
     AppClient? appClient,
+    this.appCheck,
   }) : appClient = appClient ?? AppClient.current {
     if (appVersion != null && appVersion.isNotEmpty) {
       _appVersion = appVersion;
     }
+    final http.Client inner;
     if (client != null) {
-      _client = client;
+      inner = client;
     } else {
       // Setup security overrides for local developer self-signed certificates.
       final httpClient = HttpClient();
       httpClient.badCertificateCallback = bypassBadCertificate;
       // Fail fast when nothing is listening at all (QA audit A5).
       httpClient.connectionTimeout = const Duration(seconds: 15);
-      _client = io_client.IOClient(httpClient);
+      inner = io_client.IOClient(httpClient);
     }
+    final appCheck = this.appCheck;
+    _client =
+        appCheck == null ? inner : AppCheckHttpClient(inner, appCheck, baseUrl);
   }
 
   void setToken(String? token) {
@@ -128,6 +134,22 @@ class ApiClient {
   /// backend ignores it today; it lets logs and a later per-client version
   /// gate tell the three apps apart.
   final AppClient appClient;
+
+  /// The proof that this is our own app (APP-CHECK); null in tests.
+  final AppCheckTokens? appCheck;
+
+  /// That proof for what is opened outside this client: the chat socket, the
+  /// notification stream and the chat images. Empty for another server.
+  Map<String, String> appCheckHeaders([String? url]) {
+    if (url != null) {
+      final to = Uri.tryParse(url);
+      final ours = Uri.parse(baseUrl);
+      if (to?.scheme != ours.scheme || to?.authority != ours.authority) {
+        return const {};
+      }
+    }
+    return appCheck?.headers ?? const {};
+  }
 
   String? get currentToken => _jwtToken;
 

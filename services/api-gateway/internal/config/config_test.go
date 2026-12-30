@@ -115,3 +115,45 @@ func TestLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAppCheck(t *testing.T) {
+	const app = "1:123:android:abc"
+	for _, tc := range []struct {
+		name, mode, project, apps, probe string
+		wantErr                          string
+	}{
+		{name: "off by default"},
+		{name: "off needs nothing", mode: "off"},
+		{name: "monitor", mode: "monitor", project: "123", apps: app + ", 1:123:ios:def"},
+		{name: "enforce", mode: "enforce", project: "123", apps: app, probe: "0123456789abcdef0123456789abcdef"},
+		{name: "typo in the mode", mode: "enforced", project: "123", apps: app, wantErr: "APP_CHECK_MODE"},
+		{name: "no project", mode: "enforce", apps: app, wantErr: "APP_CHECK_PROJECT_NUMBER"},
+		{name: "project ID instead of number", mode: "enforce", project: "our-app", apps: app, wantErr: "APP_CHECK_PROJECT_NUMBER"},
+		{name: "no apps", mode: "monitor", project: "123", apps: " , ", wantErr: "APP_CHECK_APP_IDS"},
+		{name: "app of another project", mode: "enforce", project: "123", apps: "1:999:android:abc", wantErr: "APP_CHECK_APP_IDS"},
+		{name: "short probe key", mode: "enforce", project: "123", apps: app, probe: "short", wantErr: "APP_CHECK_PROBE_KEY"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("APP_CHECK_MODE", tc.mode)
+			t.Setenv("APP_CHECK_PROJECT_NUMBER", tc.project)
+			t.Setenv("APP_CHECK_APP_IDS", tc.apps)
+			t.Setenv("APP_CHECK_PROBE_KEY", tc.probe)
+			ac, err := loadAppCheck()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("got %v, want an error about %s", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.mode == "" && ac.Mode != AppCheckOff {
+				t.Errorf("mode %q, want off", ac.Mode)
+			}
+			if tc.name == "monitor" && len(ac.AppIDs) != 2 {
+				t.Errorf("app IDs %q", ac.AppIDs)
+			}
+		})
+	}
+}
