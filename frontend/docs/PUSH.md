@@ -1,7 +1,8 @@
 # Push notifications
 
 Android push for the three Waddify apps (PUSH-FCM), on top of the backend
-work in PUSH-BE / BE-GAPS-FIX. iOS is prepared but not enabled (see
+work in PUSH-BE / BE-GAPS-FIX. On iOS, Firebase starts when the config is in
+the build (for App Check only), and push stays off (see
 [iOS later](#ios-later)).
 
 ---
@@ -237,11 +238,12 @@ From the contract check (PUSH-FCM item 5, read-only) and FE-NOTIF-RENDER finding
 
 ## iOS later
 
-The push code is platform-neutral: `initPushFirebase` already accepts iOS,
-the permission goes through `FirebaseMessaging.requestPermission` (the iOS
-dialog opens from the same prompt), the token is registered with platform
-`ios`, and taps use the same router. Nothing iOS-specific is in the project
-yet. To turn it on:
+Firebase starts on iOS when the config is in the build, for App Check only;
+push is off (guarded by `IOS_PUSH` in Dart and
+`FirebaseMessagingAutoInitEnabled` in `ios/Runner/Info.plist`). The push code
+itself is platform-neutral: permission goes through
+`FirebaseMessaging.requestPermission`, the token registers with platform `ios`,
+and taps use the same router. To turn push on:
 
 1. **Apple Developer Program** membership (paid) for the team that signs the
    app.
@@ -250,11 +252,12 @@ yet. To turn it on:
    `.p8` (once only), note its Key ID and the Team ID. Firebase console →
    Project settings → Cloud Messaging → Apple app configuration → upload
    the APNs authentication key with those IDs.
-3. **Firebase iOS apps.** Add app → iOS once per bundle ID (`app.waddify`,
-   `app.waddify.console`, `app.waddify.employees`) → download
-   `GoogleService-Info.plist` → `frontend/ios/Runner/GoogleService-Info.plist`
-   (already in `frontend/.gitignore`) and add it to the Runner target in Xcode
-   (Copy Bundle Resources). CI would write it from a secret, like Android.
+3. **Firebase iOS apps (partly done, 2026-12-30).** The three iOS apps exist
+   in Firebase (`app.waddify`, `app.waddify.console`, `app.waddify.employees`).
+   For local builds, put each downloaded `GoogleService-Info.plist` at
+   `frontend/ios/Firebase/<bundle id>/GoogleService-Info.plist` (ignored by
+   `frontend/.gitignore`). The "Firebase config" build phase copies the right
+   file into the app bundle; nothing needs to be added in Xcode.
 4. **Xcode capabilities** (Runner target → Signing & Capabilities): **Push
    Notifications**, and **Background Modes → Remote notifications**.
 5. **Deployment target.** firebase_messaging 16.7 needs iOS 15, which the
@@ -263,5 +266,14 @@ yet. To turn it on:
    push that arrives while the app is open shows the in-app notice with
    "View". Optional: `FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true)`
    to show the system banner instead.
-7. **CI.** `store-testing.yml` already builds the iOS apps on a macOS runner
-   ([STORE_TESTING.md](STORE_TESTING.md)); it has to write the plist from a secret.
+7. **CI (partly done).** `tool/ios_firebase_config.sh` writes the three plists
+   in `store-testing.yml` and `shorebird-patch.yml` from the secrets
+   `GOOGLE_SERVICE_INFO_CUSTOMER_B64`, `GOOGLE_SERVICE_INFO_CONSOLE_B64` and
+   `GOOGLE_SERVICE_INFO_EMPLOYEES_B64` ([STORE_TESTING.md](STORE_TESTING.md)).
+   A missing secret gives a warning, and that app is built without Firebase.
+8. **Turn push on (only after steps 2 and 4).** Build with
+   `--dart-define=IOS_PUSH=true` (add it to the defines in `fastlane/Fastfile`
+   and to `.github/workflows/build-apk.yml`, because
+   `scripts/test_shorebird_release.sh` wants the same names in both) and remove
+   `FirebaseMessagingAutoInitEnabled` from `ios/Runner/Info.plist` (and its
+   check in `scripts/test_ios_firebase_config.sh`).

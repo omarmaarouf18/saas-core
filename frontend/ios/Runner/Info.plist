@@ -96,5 +96,8 @@
 		<string>tel</string>
 		<string>https</string>
 	</array>
+	<!-- Push stays off on iOS until APNs and capabilities are set up (docs/PUSH.md). -->
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
 </dict>
 </plist>

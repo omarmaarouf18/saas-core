@@ -9,8 +9,10 @@ sends no proof, so follow the steps in order.
 Current state:
 
 - Android side of Firebase and Play is set up (2026-12-30).
+- iPhone side of Firebase is set up (2026-12-30): the three iOS apps are
+  registered in App Check with DeviceCheck. No iPhone build carries the Firebase
+  config yet.
 - Server mode (`APP_CHECK_MODE`) is still `off`.
-- iPhone is not set up.
 - No app with the proof has been released yet.
 
 ## How it works
@@ -135,13 +137,20 @@ Firebase app `com.saascore.frontend` is unused by this and is not registered.
    in its own defaults (*PLAY_RECOGNIZED* required), which would refuse GitHub
    APKs and dev builds. Open the settings of the app again after registering and
    set them as listed above.
-4. iPhone (**still to do**): there are no iOS apps in the Firebase project yet.
-   Add the three iOS apps (bundle IDs as on Android) and register them with
-   **DeviceCheck**. The owner must provide the DeviceCheck `.p8` key from the
-   Apple developer account (developer.apple.com → *Keys*). The iPhone builds
-   also need `GoogleService-Info.plist`, which the build does not have yet
-   ([frontend/docs/PUSH.md](../../frontend/docs/PUSH.md), "iOS later"). Until
-   then an iPhone sends no proof, and `enforce` locks out all iPhones.
+4. iPhone (**done, 2026-12-30**): the three iOS apps are registered in App Check
+   with **DeviceCheck** (*Security → App Check → Apps → the app → Register →
+   DeviceCheck*): the `.p8` of the Apple key "Waddify DeviceCheck", Key ID
+   `8NUQ4BPU45`, Team ID `D77HT9ZH22`, token time to live **1 hour**. Firebase
+   also shows App Attest as registered; the apps do not use it.
+
+   The `.p8` is with the owner. Never put it in the repo. If it is lost, make a
+   new key at Apple, upload it for all three apps, then revoke the old one.
+5. iPhone builds: CI puts each app's `GoogleService-Info.plist` in the build from
+   the secrets `GOOGLE_SERVICE_INFO_CUSTOMER_B64`,
+   `GOOGLE_SERVICE_INFO_CONSOLE_B64` and `GOOGLE_SERVICE_INFO_EMPLOYEES_B64`
+   (the base64 of the file) in `quick-delivery-mobile`. A build without its
+   secret shows a warning and sends no proof: `enforce` then locks out its
+   iPhones. Check for that warning before `enforce`.
 
 Emulators cannot pass. Register a debug token (App Check → the app → *Manage
 debug tokens*) and build with `--dart-define=APP_CHECK_DEBUG_TOKEN=<token>`;
@@ -154,19 +163,21 @@ In the production `.env`, then redeploy the gateway:
 ```bash
 APP_CHECK_MODE=monitor
 APP_CHECK_PROJECT_NUMBER=922116812180
-APP_CHECK_APP_IDS=1:922116812180:android:c66018a31e7748b7d2f381,1:922116812180:android:1458b1f19de031b2d2f381,1:922116812180:android:37b7ec9398538dd9d2f381
+APP_CHECK_APP_IDS=1:922116812180:android:c66018a31e7748b7d2f381,1:922116812180:android:1458b1f19de031b2d2f381,1:922116812180:android:37b7ec9398538dd9d2f381,1:922116812180:ios:367ca106de27108ed2f381,1:922116812180:ios:8f7243f27971c6c3d2f381,1:922116812180:ios:e633591d81f1c96ed2f381
 APP_CHECK_PROBE_KEY=<openssl rand -hex 32>
 ```
 
-The project number and App IDs are identifiers, not secrets. Add the three iOS
-App IDs to `APP_CHECK_APP_IDS` (comma-separated, without spaces) once they
-exist:
+The project number and App IDs are identifiers, not secrets. `APP_CHECK_APP_IDS`
+lists all six apps (comma-separated, without spaces):
 
-| App | App ID |
-| :--- | :--- |
-| Waddify (`app.waddify`) | `1:922116812180:android:c66018a31e7748b7d2f381` |
-| Waddify Console (`app.waddify.console`) | `1:922116812180:android:1458b1f19de031b2d2f381` |
-| Waddify Employees (`app.waddify.employees`) | `1:922116812180:android:37b7ec9398538dd9d2f381` |
+| App | Platform | App ID |
+| :--- | :--- | :--- |
+| Waddify (`app.waddify`) | Android | `1:922116812180:android:c66018a31e7748b7d2f381` |
+| Waddify Console (`app.waddify.console`) | Android | `1:922116812180:android:1458b1f19de031b2d2f381` |
+| Waddify Employees (`app.waddify.employees`) | Android | `1:922116812180:android:37b7ec9398538dd9d2f381` |
+| Waddify (`app.waddify`) | iPhone | `1:922116812180:ios:367ca106de27108ed2f381` |
+| Waddify Console (`app.waddify.console`) | iPhone | `1:922116812180:ios:8f7243f27971c6c3d2f381` |
+| Waddify Employees (`app.waddify.employees`) | iPhone | `1:922116812180:ios:e633591d81f1c96ed2f381` |
 
 A wrong value stops the deploy in its pre-flight check. Put the same
 `APP_CHECK_PROBE_KEY` on the VM, or the user check of

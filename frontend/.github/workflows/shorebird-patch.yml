@@ -211,6 +211,13 @@ jobs:
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ vars.MATCH_REPOSITORY }}
+      # The build must match its release, so it needs the same config.
+      - name: Firebase config for iPhone
+        env:
+          GOOGLE_SERVICE_INFO_CUSTOMER_B64: ${{ secrets.GOOGLE_SERVICE_INFO_CUSTOMER_B64 }}
+          GOOGLE_SERVICE_INFO_CONSOLE_B64: ${{ secrets.GOOGLE_SERVICE_INFO_CONSOLE_B64 }}
+          GOOGLE_SERVICE_INFO_EMPLOYEES_B64: ${{ secrets.GOOGLE_SERVICE_INFO_EMPLOYEES_B64 }}
+        run: bash tool/ios_firebase_config.sh
       - name: Build and publish the patch
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}

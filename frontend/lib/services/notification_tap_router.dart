@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../models/notification_model.dart';
 import 'local_notifications.dart';
+import 'push_setup.dart';
 
 /// A foreground push as the payload of the local notification that shows
 /// it (PUSH-FCM), so a tap on it follows the same link.
@@ -53,13 +54,20 @@ abstract class PushTapSource {
   });
 }
 
-/// Firebase Messaging. Without Firebase (a build without
-/// `google-services.json`: `initPushFirebase` failed) every call is a
-/// no-op, like [DefaultPushMessagingAdapter].
+/// Firebase Messaging. Without Firebase (no config in this build) or when
+/// push is off on this platform (iOS without `IOS_PUSH=true`), every call
+/// is a no-op, like [DefaultPushMessagingAdapter].
 class FirebasePushTapSource implements PushTapSource {
   const FirebasePushTapSource();
 
-  bool get _available => Firebase.apps.isNotEmpty;
+  bool get _available {
+    if (!pushMessagingSupported()) return false;
+    try {
+      return Firebase.apps.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static NotificationModel _of(RemoteMessage m) =>
       NotificationModel.fromPushData(m.data,
