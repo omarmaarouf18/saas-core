@@ -348,6 +348,38 @@ void main() {
       expect(registered, 1);
     });
 
+    test('configured, messaging off → Firebase started, no background handler',
+        () async {
+      var registered = 0;
+      expect(
+        await initPushFirebase(
+          supported: true,
+          messaging: false,
+          initializeApp: () async => null,
+          registerBackgroundHandler: () => registered++,
+        ),
+        isTrue,
+      );
+      expect(registered, 0);
+    });
+
+    test('pushMessagingSupported follows platform and iosPush switch', () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(pushMessagingSupported(), isFalse);
+      expect(pushMessagingSupported(iosPush: true), isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(pushMessagingSupported(), isTrue);
+      expect(pushMessagingSupported(iosPush: false), isTrue);
+      expect(pushMessagingSupported(iosPush: true), isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      expect(pushMessagingSupported(), isFalse);
+      expect(pushMessagingSupported(iosPush: true), isFalse);
+    });
+
     test('the background handler is a top-level no-op', () async {
       await expectLater(
           pushBackgroundHandler(const RemoteMessage(data: {'type': 'x'})),

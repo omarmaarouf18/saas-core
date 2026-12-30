@@ -49,11 +49,13 @@ final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
 
-  // Push (PUSH-FCM): Firebase from the build's google-services.json. A
-  // build without it, or any Firebase error, logs one line and runs with
-  // push off; nothing else changes. It starts after the first frame and
-  // nothing on screen waits for it (PERF-START): on a slow phone it can
-  // take seconds. Whatever needs push waits for [pushReady] itself.
+  // Firebase (PUSH-FCM, APP-CHECK): starts from the build's Firebase config
+  // (google-services.json on Android, GoogleService-Info.plist on iOS). A
+  // build without it, or any Firebase error, logs one line and runs without
+  // Firebase; on iOS push stays off unless built with IOS_PUSH=true. It
+  // starts after the first frame and nothing on screen waits for it
+  // (PERF-START): on a slow phone it can take seconds. App Check and push
+  // wait for [pushReady] themselves.
   final pushReady = binding.endOfFrame.then((_) => initPushFirebase());
 
   // Wire HTTP certificate overrides in debug mode for self-signed certificates.

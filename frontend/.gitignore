@@ -48,10 +48,11 @@ app.*.map.json
 test/failures/
 test/**/failures/
 
-# Firebase client config (PUSH-FCM): per-project, never committed. CI writes
-# android/app/google-services.json from the GOOGLE_SERVICES_JSON_B64 secret;
-# see docs/PUSH.md.
+# Firebase client config (PUSH-FCM / APP-CHECK): per-project, never committed.
+# CI writes android/app/google-services.json from GOOGLE_SERVICES_JSON_B64 and
+# the iOS files with tool/ios_firebase_config.sh; see docs/PUSH.md.
 /android/app/google-services.json
+/ios/Firebase/
 /ios/Runner/GoogleService-Info.plist
 
 # STORE-PIPELINE: Fastlane outputs (Gemfile.lock IS committed once resolved)

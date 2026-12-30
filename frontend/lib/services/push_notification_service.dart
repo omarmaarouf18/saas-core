@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:provider/provider.dart';
 import '../core/api_client.dart';
 import 'local_notifications.dart';
+import 'push_setup.dart';
 
 /// Whether the phone may show this app's notifications (PUSH-FCM).
 enum PushPermission {
@@ -23,15 +24,15 @@ enum PushPermission {
   /// Refused for good: only the phone's settings can turn it on.
   blocked,
 
-  /// No push in this build or on this phone (no Firebase config, desktop,
-  /// web).
+  /// No push in this build or on this phone (no Firebase config, push off on
+  /// this platform, desktop, web).
   unavailable,
 }
 
 /// Abstract adapter for FCM token retrieval & message listening.
 /// Allows swapping with a mock implementation in unit/widget tests.
 abstract class PushMessagingAdapter {
-  /// False when Firebase is not initialized (no config in this build).
+  /// False when Firebase is not initialized or push is off on this platform.
   bool get available;
   Future<String?> getToken();
   Future<void> deleteToken();
@@ -46,17 +47,27 @@ abstract class PushMessagingAdapter {
 
 /// Default implementation backed by the real `firebase_messaging` plugin.
 ///
-/// When Firebase has not been initialized (no `google-services.json` in
-/// the build, so `Firebase.initializeApp()` failed at startup; see
-/// `push_setup.dart`), every method degrades to a safe no-op instead of
-/// registering fake tokens — push is simply unavailable in that build.
+/// When Firebase has not been initialized (no Firebase config in the build,
+/// so `Firebase.initializeApp()` failed at startup; see `push_setup.dart`) or
+/// push is off on this platform (iOS without `IOS_PUSH=true`), every method
+/// degrades to a safe no-op instead of registering fake tokens; push is
+/// simply unavailable in that build.
 class DefaultPushMessagingAdapter implements PushMessagingAdapter {
+  DefaultPushMessagingAdapter({
+    bool Function()? firebaseStarted,
+    bool? messaging,
+  })  : _firebaseStarted = firebaseStarted,
+        _messaging = messaging;
+
+  final bool Function()? _firebaseStarted;
+  final bool? _messaging;
   StreamSubscription<String>? _refreshSubscription;
 
   @override
   bool get available {
     try {
-      return Firebase.apps.isNotEmpty;
+      if (!(_messaging ?? pushMessagingSupported())) return false;
+      return _firebaseStarted?.call() ?? Firebase.apps.isNotEmpty;
     } catch (_) {
       return false;
     }
@@ -66,8 +77,7 @@ class DefaultPushMessagingAdapter implements PushMessagingAdapter {
   Future<String?> getToken() async {
     try {
       if (!available) {
-        debugPrint(
-            '[FCM] Firebase is not initialized; skipping device token retrieval');
+        debugPrint('[FCM] push unavailable; skipping device token retrieval');
         return null;
       }
       return await FirebaseMessaging.instance.getToken();
@@ -82,7 +92,7 @@ class DefaultPushMessagingAdapter implements PushMessagingAdapter {
   Future<void> deleteToken() async {
     try {
       if (!available) {
-        debugPrint('[FCM] Firebase is not initialized; nothing to delete');
+        debugPrint('[FCM] push unavailable; nothing to delete');
         return;
       }
       await FirebaseMessaging.instance.deleteToken();
@@ -212,7 +222,8 @@ class PushNotificationService extends ChangeNotifier {
   /// The app language sent with the token (`ar` / `en`), once known.
   String? get locale => _locale;
 
-  /// Push works in this build (Firebase initialized).
+  /// Push works in this build (Firebase initialized and enabled on this
+  /// platform).
   bool get available => adapter.available;
 
   PushPermission get permission => _permission;
