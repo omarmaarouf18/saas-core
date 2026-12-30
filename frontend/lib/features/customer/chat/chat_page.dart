@@ -690,6 +690,8 @@ class _BubbleContent extends StatelessWidget {
             borderRadius: BorderRadius.circular(QdRadius.sm),
             child: Image.network(
               url,
+              headers:
+                  context.read<ChatProvider>().apiClient.appCheckHeaders(url),
               height: _imageHeight,
               // Decode at the drawn height, not at the size it was taken in.
               cacheHeight:

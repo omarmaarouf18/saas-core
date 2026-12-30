@@ -103,7 +103,7 @@ export COMPOSE_PROJECT="$PROJ" STATUS_DIR="$WORK/status" STATE_DIR="$WORK/state"
 	UPDATER_STATE_DIR="$WORK/updaterstate" \
 	PING_FILE="$WORK/ping" WARN_PING_FILE="$WORK/ping-warning" DISK_MAX_PCT=101 DISK_CRIT_PCT=101 MEM_MIN_MB=80 \
 	RECHECK_DELAY=0 CERT_HOSTS="" AUTH_CONTAINER="$HC_L" GATEWAY_CONTAINER="$HC_L" NOTIF_CONTAINER="$HC_L" \
-	PROBE_FILE="$WORK/no-such-probe" BOT_FILE="$WORK/no-such-bot"
+	PROBE_FILE="$WORK/no-such-probe" PROBE_KEY_FILE="$WORK/no-such-key" BOT_FILE="$WORK/no-such-bot"
 
 run_hc() { # run_hc <label> [extra env via the caller's command prefix]
 	local label="$1"
@@ -399,6 +399,10 @@ expect_probe login /auth/login:502 "user check: sign-in failed (HTTP 502)" ok
 expect_probe code /auth/login:no-token "user check: sign-in failed (HTTP no-token)" ok
 expect_probe parts "/jobs/mine:503 /chat/ws:403" "user check: orders failed (HTTP 503); user check: live chat failed (HTTP 403)" ok
 expect_probe slow /history:slow ok "user check: notifications took"
+# The gateway refuses apps that are not ours: only the key lets the check in.
+expect_probe no-key app-check "user check: sign-in failed (HTTP 403)" ok
+printf '0123abcd\n' >"$WORK/probe-key"
+PROBE_KEY_FILE="$WORK/probe-key" expect_probe key app-check ok ok
 echo /jobs/mine:503 >"$WORK/api-mode"
 (sleep 5 && echo ok >"$WORK/api-mode") &
 RECHECK_DELAY=6 run_hc 16-recheck
@@ -408,7 +412,7 @@ wait "$API_PID" 2>/dev/null || true
 API_PID=""
 run_hc 16-dead
 expect_pings "user check: sign-in failed (HTTP 000)" ok
-if grep -qE 'test-pass-word|test\.to-ken_1' "$WORK"/log-* "$WORK/pinglog" "$WORK/status/status"; then fail "the password or the token was printed"; fi
+if grep -qE 'test-pass-word|test\.to-ken_1|0123abcd' "$WORK"/log-* "$WORK/pinglog" "$WORK/status/status"; then fail "the password or the token was printed"; fi
 export PROBE_FILE="$WORK/no-such-probe"
 pass "broken, slow and recovered parts are told apart, nothing secret printed"
 

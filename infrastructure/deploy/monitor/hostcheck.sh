@@ -97,6 +97,9 @@ LOGIN_WINDOW="${LOGIN_WINDOW:-15m}"
 LOGIN_WRONG_MIN="${LOGIN_WRONG_MIN:-5}"
 # The sign-in request of the test account, as JSON (install.sh --set-probe).
 PROBE_FILE="${PROBE_FILE:-/etc/quickdelivery-monitor/probe}"
+# APP_CHECK_PROBE_KEY of the gateway; only needed while it refuses apps that are
+# not ours (docs/runbooks/APP-CHECK.md).
+PROBE_KEY_FILE="${PROBE_KEY_FILE:-/etc/quickdelivery-monitor/probe-key}"
 PROBE_URL="${PROBE_URL:-https://api.logiclinkeg.tech}"
 PROBE_ADDR="${PROBE_ADDR-127.0.0.1:443}" # the local Caddy, whatever DNS says
 PROBE_SLOW_MS="${PROBE_SLOW_MS:-3000}"
@@ -320,10 +323,12 @@ probe_token=""
 probe_body="" # of the last request
 
 probe_get() { # probe_get <name> <wanted status> <path> [curl config lines]
-	local out code seconds ms state=ok
+	local out code seconds ms state=ok key=""
+	[ ! -s "$PROBE_KEY_FILE" ] || key="$(head -n 1 "$PROBE_KEY_FILE" | tr -cd 'A-Za-z0-9')"
 	# The token reaches curl through stdin, like the ping URLs.
 	# Send X-App-Version so probes pass the version gate when enforcement is on.
-	out="$(printf 'url = "%s%s"\nheader = "X-App-Version: 999.0.0"\n%s\n' "$PROBE_URL" "$3" "${4:-}" |
+	out="$(printf 'url = "%s%s"\nheader = "X-App-Version: 999.0.0"\n%s\n%s\n' "$PROBE_URL" "$3" \
+		"${key:+header = \"X-App-Check-Probe: $key\"}" "${4:-}" |
 		curl -K - --silent --http1.1 --max-time "$PROBE_MAX_TIME" --connect-timeout "$CONNECT_TIMEOUT" \
 			${PROBE_ADDR:+--connect-to "::$PROBE_ADDR"} --write-out '\n%{http_code} %{time_starttransfer}' 2>/dev/null | tr -d '\0' || true)"
 	probe_body="${out%$'\n'*}"

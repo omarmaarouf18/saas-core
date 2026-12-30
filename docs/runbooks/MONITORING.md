@@ -235,6 +235,7 @@ password manager holds a copy of each, except the test account's.
 | `qd-warning` ping URL | VM `/etc/quickdelivery-monitor/ping-warning` | The same, with `--set-ping-warning` |
 | `qd-backup` ping URL | VM `/etc/quickdelivery-backup/ping` | The same, with `sudo ../backup/install.sh --set-ping` |
 | Sign-in of the test account | VM `/etc/quickdelivery-monitor/probe`, nowhere else | Someone can use the app as an empty customer account. Run `sudo ./install.sh --set-probe` again with a new address, then delete the old account in the app |
+| App Check key of the user check | VM `/etc/quickdelivery-monitor/probe-key` and `APP_CHECK_PROBE_KEY` in the production `.env` | A modified app could read and sign in, not book. Put a new one in both places ([APP-CHECK.md](APP-CHECK.md)) |
 | Pairing code | Only on the screen, for 10 minutes | Stop the command with Ctrl+C and run it again |
 
 A plain `install.sh` never touches these files, so it is safe to re-run after

@@ -367,6 +367,9 @@ class FakeThemeProvider extends ChangeNotifier implements ThemeProvider {
 
 class FakeChat extends ChangeNotifier implements ChatProvider {
   @override
+  final ApiClient apiClient = ApiClient(baseUrl: 'https://ci.local/api/v1');
+
+  @override
   bool isLoadingHistory = false;
 
   @override
