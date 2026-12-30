@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/store"
 	"github.com/project/shared/infra/reviewerauth"
 )
@@ -21,16 +20,14 @@ func roleTestCaller(t *testing.T, a *Auth, s *store.MongoDB) func(who, method, p
 	for who, role := range map[string]reviewerauth.Role{
 		"none": "", "support": reviewerauth.RoleSupport, "manager": reviewerauth.RoleManager, "manager2": reviewerauth.RoleManager, "admin": reviewerauth.RoleAdmin,
 	} {
-		if err := s.AddReviewer(t.Context(), &models.Reviewer{ID: "rev-" + who, Name: who, Token: "roles-token-" + who, Role: role}); err != nil {
-			t.Fatal(err)
-		}
+		addStaff(t, s, "rev-"+who, "cs_roles-"+who, role)
 	}
 	mux := http.NewServeMux()
 	a.RegisterRoutes(mux)
 	return func(who, method, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
 		req.Header.Set("X-Internal-Token", "mock-internal-token")
-		req.Header.Set("X-Reviewer-Token", "roles-token-"+who)
+		req.Header.Set("X-Reviewer-Token", "cs_roles-"+who)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		return rec

@@ -41,8 +41,9 @@ type TeamMember struct {
 	TokenExpiresAt *time.Time `json:"token_expires_at,omitempty"`
 	StoppedAt      *time.Time `json:"stopped_at,omitempty"`
 	StoppedBy      string     `json:"stopped_by,omitempty"`
-	// App says how they sign in: "none" is a token from before sign-in codes,
-	// "waiting" a QR code whose app is not registered yet.
+	// App says whether they have an authenticator app: "none" is a member
+	// without an app, who cannot sign in until their token is renewed,
+	// "waiting" a QR code whose app is not registered yet, "registered" ready.
 	App          string     `json:"app"`
 	LastSignInAt *time.Time `json:"last_sign_in_at,omitempty"`
 }

@@ -170,7 +170,7 @@ func TestConsoleLogin_BothLayers(t *testing.T) {
 
 func TestConsoleLogin_NeedsTheConsole(t *testing.T) {
 	b := newLoginBench(t)
-	for _, rt := range [][2]string{{"GET", "/admin/login"}, {"POST", "/admin/login/code"}, {"POST", "/admin/login/token"}, {"POST", "/admin/logout"}} {
+	for _, rt := range [][2]string{{"POST", "/admin/login/code"}, {"POST", "/admin/login/token"}, {"POST", "/admin/logout"}} {
 		rec := httptest.NewRecorder()
 		b.h.ServeHTTP(rec, httptest.NewRequest(rt[0], rt[1], strings.NewReader("{}")))
 		if rec.Code != 401 {
@@ -325,44 +325,55 @@ func TestConsoleLogin_SessionsEnd(t *testing.T) {
 	}
 }
 
-// A token from before sign-in codes works by itself until it is renewed.
-func TestConsoleLogin_TokenOnly(t *testing.T) {
+// A bare token never authenticates any more, even for a member without an app;
+// they get in only after their token is renewed and an app is registered.
+func TestConsoleLogin_TokenAloneIsRefused(t *testing.T) {
 	b := newLoginBench(t)
-	addStaff(t, b.s, "old", "old-token", reviewerauth.RoleSupport)
+	boss := b.signIn(b.add("boss", reviewerauth.RoleAdmin))
 	sara := b.add("sara", reviewerauth.RoleSupport)
-	info := func(want bool) {
-		t.Helper()
-		if st, body := b.call("", "GET", "/admin/login", ""); st != 200 || body["token_only"] != want {
-			t.Errorf("token only: %d %v, want %v", st, body, want)
-		}
+	if err := b.s.AddReviewer(t.Context(), &models.Reviewer{ID: "old", Name: "old", Token: "old-token", Role: reviewerauth.RoleSupport}); err != nil {
+		t.Fatal(err)
 	}
 
-	info(true)
+	// GET /admin/login no longer exists.
+	if st, _ := b.call("", "GET", "/admin/login", ""); st != 404 {
+		t.Errorf("GET /admin/login: %d, want 404", st)
+	}
+
+	// Member without an app: token-only sign-in is refused with code_required,
+	// and verify with the bare token is refused with app_not_registered.
 	st, body := b.enterToken("", "old-token")
-	session, _ := body["token"].(string)
-	if st != 200 {
-		t.Fatalf("old token: %d %v", st, body)
-	}
-	if st, who := b.call(session, "GET", "/auth/reviewer/verify", ""); st != 200 || who["id"] != "old" {
-		t.Errorf("its session: %d %v", st, who)
-	}
-	st, body = b.enterToken("", sara.Token)
-	b.want("a member with an app", 401, "code_required", st, body)
-	st, body = b.enterToken("", session)
-	b.want("a session as a token", 401, "code_required", st, body)
-	st, body = b.enterToken("", "made-up")
-	b.want("a made-up token", 401, "wrong_token", st, body)
+	b.want("old member without ticket", 401, "code_required", st, body)
+	st, body = b.call("old-token", "GET", "/auth/reviewer/verify", "")
+	b.want("old member bare token verify", 401, "app_not_registered", st, body)
 
-	creds, err := enroll.New("old")
+	// Member with a registered app: both are refused with code_required.
+	st, body = b.enterToken("", sara.Token)
+	b.want("registered member without ticket", 401, "code_required", st, body)
+	st, body = b.call(sara.Token, "GET", "/auth/reviewer/verify", "")
+	b.want("registered member bare token verify", 401, "code_required", st, body)
+
+	// Even a session opened directly for a member without an app is refused.
+	oldRev, err := b.s.GetReviewerByID(t.Context(), "old")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.s.RenewReviewerToken(t.Context(), "old", creds.Token, creds.Secret, time.Now()); err != nil {
+	now := time.Now().UTC()
+	if err := b.s.OpenSession(t.Context(), "cs_noapp", oldRev, now, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	info(false)
-	st, body = b.enterToken("", "anything")
-	b.want("once everyone has an app", 401, "code_required", st, body)
+	st, body = b.call("cs_noapp", "GET", "/auth/reviewer/verify", "")
+	b.want("session of member without app", 401, "app_not_registered", st, body)
+
+	// After renewing and registering an app, the member signs in normally.
+	st, renewed := b.call(boss, "POST", "/admin/team/old/token", `{"reason":"link app"}`)
+	if st != 200 {
+		t.Fatalf("renew: %d %v", st, renewed)
+	}
+	session := b.enrolAndSignIn(boss, "old", renewed)
+	if st, who := b.call(session, "GET", "/auth/reviewer/verify", ""); st != 200 || who["id"] != "old" {
+		t.Errorf("after renewing and registering: %d %v", st, who)
+	}
 }
 
 func TestTeam_TokenAndAppTogether(t *testing.T) {

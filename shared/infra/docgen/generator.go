@@ -403,11 +403,6 @@ var KnownEndpoints = map[string]struct {
 		Function:    "Registers a staff member's authenticator app with a code that it shows, after which they can sign in. Refuses an admin's.",
 		Targets:     "Updates `reviewers`, writes `admin_audit`.",
 	},
-	"GET /admin/login": {
-		Permissions: "`X-Internal-Token`",
-		Function:    "Tells the console's sign-in page whether anyone still has a token that works without a code (ADR-0033).",
-		Targets:     "Reads `reviewers` collection.",
-	},
 	"POST /admin/login/code": {
 		Permissions: "`X-Internal-Token`",
 		Function:    "First step of console sign-in: takes the code of an authenticator app or a backup code and gives a ticket for 5 minutes. Limits wrong tries.",

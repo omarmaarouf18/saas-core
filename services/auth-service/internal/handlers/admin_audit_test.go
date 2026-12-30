@@ -24,10 +24,8 @@ func TestAdminAudit_Authentication(t *testing.T) {
 	}
 	defer cleanup()
 
-	validToken := "reviewer-test-audit-token"
-	if err := s.AddReviewer(context.Background(), &models.Reviewer{ID: "rev-audit-admin", Name: "Audit Reviewer", Token: validToken, Role: reviewerauth.RoleAdmin}); err != nil {
-		t.Fatalf("failed to add reviewer: %v", err)
-	}
+	validToken := "cs_rev-audit-admin"
+	addStaff(t, s, "rev-audit-admin", validToken, reviewerauth.RoleAdmin)
 
 	cases := []struct {
 		name, internal, reviewer string
@@ -105,10 +103,8 @@ func TestAdminAudit_MergesSourcesWithPaginationAndUnavailable(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	validToken := "reviewer-merge-token"
-	if err := s.AddReviewer(ctx, &models.Reviewer{ID: "rev-merge", Name: "Merge Reviewer", Token: validToken, Role: reviewerauth.RoleAdmin}); err != nil {
-		t.Fatalf("failed to add reviewer: %v", err)
-	}
+	validToken := "cs_rev-merge"
+	addStaff(t, s, "rev-merge", validToken, reviewerauth.RoleAdmin)
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	rec := func(id, source, action string, ago time.Duration) store.AdminAuditRecord {
@@ -232,10 +228,8 @@ func TestAdminAudit_SuspendWritesRecordShownInViewer(t *testing.T) {
 	defer notifSrv.Close()
 	a.notificationURL = notifSrv.URL
 
-	rawTok := "reviewer-suspend-audit-token"
-	if err := s.AddReviewer(ctx, &models.Reviewer{ID: "rev-suspender", Token: rawTok, Name: "Suspender", Role: reviewerauth.RoleAdmin}); err != nil {
-		t.Fatalf("add reviewer: %v", err)
-	}
+	rawTok := "cs_rev-suspender"
+	addStaff(t, s, "rev-suspender", rawTok, reviewerauth.RoleAdmin)
 	hash, _ := bcrypt.GenerateFromPassword([]byte("Password123!"), bcrypt.MinCost)
 	user := &models.User{
 		ID: "audit-target-user", Email: "audit_target@example.com", Username: "audit_target", Password: string(hash),

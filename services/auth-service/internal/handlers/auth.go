@@ -263,7 +263,6 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/team/{id}/stop", a.AdminStopTeamMember)
 	mux.HandleFunc("POST /admin/team/{id}/token", a.AdminRenewTeamToken)
 	mux.HandleFunc("POST /admin/team/{id}/register", a.AdminRegisterTeamApp)
-	mux.HandleFunc("GET /admin/login", a.ConsoleLoginInfo)
 	mux.HandleFunc("POST /admin/login/code", a.ConsoleLoginCode)
 	mux.HandleFunc("POST /admin/login/token", a.ConsoleLoginToken)
 	mux.HandleFunc("POST /admin/logout", a.ConsoleLogout)
@@ -2988,9 +2987,10 @@ func writeReviewerAuthError(w http.ResponseWriter, err error) {
 var (
 	errReviewerExpired = errors.New("reviewer token expired")
 	errReviewerStopped = errors.New("reviewer stopped")
-	// errReviewerUnregistered: the app of a new token is not registered yet.
+	// errReviewerUnregistered: the reviewer has no registered authenticator app.
 	errReviewerUnregistered = errors.New("reviewer app not registered")
-	// errReviewerCodeRequired: the token alone, of someone with an app.
+	// errReviewerCodeRequired: a bare token without a code ticket at sign-in,
+	// or a bare token instead of a session on any other endpoint.
 	errReviewerCodeRequired = errors.New("reviewer code required")
 	errSessionEnded         = errors.New("console session ended")
 )
@@ -3107,33 +3107,13 @@ func (a *Auth) authenticateReviewerFrom(r *http.Request, certCallers ...string) 
 		return nil, errors.New("invalid reviewer token")
 	}
 
-	// A stopped or expired token is its holder's own, not a guess, so it does
-	// not count toward the lockout that other reviewers share.
-	now := time.Now().UTC()
-	if err := reviewerAccess(rev, now); err != nil {
+	// A stopped, expired or unregistered token is its holder's own, not a
+	// guess, so it does not count toward the lockout that other reviewers
+	// share. A bare token never authenticates any more; only a session does.
+	if err := reviewerAccess(rev, time.Now().UTC()); err != nil {
 		return nil, err
 	}
-	// Only a token from before sign-in codes works by itself.
-	if rev.AppSecret != "" {
-		return nil, errReviewerCodeRequired
-	}
-	if rev.TokenIssuedAt == nil {
-		if err := a.store.StartReviewerTokenClock(ctx, rev.ID, now); err != nil {
-			log.Printf("[AUTH] reviewer %s: %s", strconv.Quote(rev.ID), strconv.Quote(err.Error()))
-		} else {
-			rev.TokenIssuedAt = &now
-		}
-	}
-
-	if err := a.store.LoadReviewerRole(ctx, rev); err != nil {
-		return nil, err
-	}
-
-	// Reset failure counter on successful authentication
-	a.limiter.ResetReviewer(clientIP)
-	a.limiter.ResetReviewer(tokenPrefixKey)
-
-	return rev, nil
+	return nil, errReviewerCodeRequired
 }
 
 // VerifyReviewer verifies a reviewer's token and returns reviewer identity.

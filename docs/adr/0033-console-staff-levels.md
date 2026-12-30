@@ -80,7 +80,7 @@ Owner decision, 2026-12-29 (issue #125). A stolen token alone must not open the 
 - **Backup codes** are for admins, whom nobody in the console can help: 8 codes, each works once, made with `onboard-reviewer`. For everyone else a lost phone means a new token.
 - **The console serves nothing before the code.** Without its signed cookie only the sign-in page, its files and the sign-in and sign-out calls answer. Every other file is a 404, the console's own scripts included, and every other `/api/` path a 401. The cookie is a cover, not the control: every request is still checked by the owning service.
 - **A chat that is already open outlives a sign-out.** The chat checks the reviewer once, when the socket opens. The console closes its own socket when someone signs out, and a stop, a renewal or a level change closes it on the server.
-- **Tokens from before this change** work alone until they are renewed or their 90 days are over. When the last one is gone, sign-in without a code ends by itself.
+- **Tokens from before this change** worked alone until the owner ended that on 2026-12-30; now a token alone opens nothing, and whoever has no app needs a renewed token.
 
 ---
 

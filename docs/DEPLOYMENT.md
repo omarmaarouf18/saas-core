@@ -499,12 +499,12 @@ Use the `AUTH_MONGO_DATABASE` value instead of `auth_db` if `.env` sets one.
 
 ##### Turning on sign-in with an authenticator app (issue #125)
 
-Nobody is locked out on the way: a token from before this change keeps working alone until it is renewed.
+Every sign-in requires an authenticator app code and a token; bare tokens are refused, and anyone without a linked app cannot sign in until their token is renewed.
 
-1. **auth-service** first. The console of today keeps working with it. Until step 2 is done, add nobody and renew no token: a new token does not work without a code, and the old console cannot ask for one.
-2. **Console**. The other way round nobody can sign in, because the new console needs the new endpoints. Everyone signs in again, with "sign in with the token only".
+1. **auth-service** first, before the console.
+2. **Console** next, so the sign-in page calls the code and token endpoints.
 3. **The owner**, on the server: `--renew-token` for their own id (above). Scan the QR code, enter the code, keep the token and the backup codes in two places. Then sign in to the console with the code and the token.
-4. **Everyone else**, from the team page: renew, send the token and the QR picture in two separate places, enter the code that they send back. When the last old token is renewed or stopped, the token-only choice disappears by itself.
+4. **Everyone else**, from the team page: renew, send the token and the QR picture in two separate places, enter the code that they send back.
 5. **The alert for guessed codes** does not come with the release, because no workflow installs the monitor. Copy the new scripts to the server as in step 4 of [MONITORING.md](runbooks/MONITORING.md), then run `sudo ./install.sh` in `~/qd-monitor/infrastructure/deploy/monitor`. It asks for nothing that was set before.
 6. **The shared username and password in Caddy** come off last, as a change of their own, after everyone has signed in with a code. Until then they stay as they are.
 

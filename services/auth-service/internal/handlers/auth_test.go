@@ -605,15 +605,9 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	}
 
 	// Onboard a test reviewer
-	reviewer := &models.Reviewer{
-		ID:    "reviewer_test_123",
-		Name:  "Test Reviewer",
-		Token: "test-reviewer-token-abc",
-		Role:  reviewerauth.RoleAdmin,
-	}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("failed to add test reviewer: %v", err)
-	}
+	const reviewerID = "reviewer_test_123"
+	const reviewerToken = "cs_reviewer_test_123"
+	addStaff(t, s, reviewerID, reviewerToken, reviewerauth.RoleAdmin)
 
 	// 3. Test reviewer pending submissions listing
 	// Calling without X-Internal-Token -> 401
@@ -636,7 +630,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	// Calling with both X-Internal-Token and X-Reviewer-Token -> 200
 	req = httptest.NewRequest("GET", "/auth/kyb-kye/pending", nil)
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec = httptest.NewRecorder()
 	a.GetPendingKYBKYESubmissions(rec, req)
 	if rec.Code != http.StatusOK {
@@ -673,7 +667,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	// View with valid tokens -> 200
 	viewReq = httptest.NewRequest("GET", "/auth/documents/view?token="+uToken, nil)
 	viewReq.Header.Set("X-Internal-Token", a.internalServiceToken)
-	viewReq.Header.Set("X-Reviewer-Token", reviewer.Token)
+	viewReq.Header.Set("X-Reviewer-Token", reviewerToken)
 	viewRec = httptest.NewRecorder()
 	a.ViewDocument(viewRec, viewReq)
 	if viewRec.Code != http.StatusOK {
@@ -683,7 +677,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	// View with invalid token -> 403
 	viewReq = httptest.NewRequest("GET", "/auth/documents/view?token=invalid", nil)
 	viewReq.Header.Set("X-Internal-Token", a.internalServiceToken)
-	viewReq.Header.Set("X-Reviewer-Token", reviewer.Token)
+	viewReq.Header.Set("X-Reviewer-Token", reviewerToken)
 	viewRec = httptest.NewRecorder()
 	a.ViewDocument(viewRec, viewReq)
 	if viewRec.Code != http.StatusForbidden {
@@ -717,7 +711,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	// Rejecting owner with both X-Internal-Token and X-Reviewer-Token -> 200
 	req = httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(bReview))
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec = httptest.NewRecorder()
 	a.ReviewKYBKYESubmissions(rec, req)
 	if rec.Code != http.StatusOK {
@@ -729,8 +723,8 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	if u.KYCStatus != models.KYCRejected || u.RejectionReason != "blurry ID photo" {
 		t.Errorf("Expected KYCStatus to be rejected with reason, got status: %s, reason: %s", u.KYCStatus, u.RejectionReason)
 	}
-	if u.ReviewerID != reviewer.ID {
-		t.Errorf("Expected ReviewerID to be %s, got %s", reviewer.ID, u.ReviewerID)
+	if u.ReviewerID != reviewerID {
+		t.Errorf("Expected ReviewerID to be %s, got %s", reviewerID, u.ReviewerID)
 	}
 
 	// Check that owner can view their own rejection status and reason via GetUser
@@ -758,7 +752,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	bReviewApproved, _ := json.Marshal(reviewReqBody)
 	req = httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(bReviewApproved))
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec = httptest.NewRecorder()
 	a.ReviewKYBKYESubmissions(rec, req)
 	if rec.Code != http.StatusOK {
@@ -769,8 +763,8 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	if u.KYCStatus != models.KYCApproved {
 		t.Errorf("Expected KYCStatus to be approved, got %s", u.KYCStatus)
 	}
-	if u.ReviewerID != reviewer.ID {
-		t.Errorf("Expected ReviewerID to be %s, got %s", reviewer.ID, u.ReviewerID)
+	if u.ReviewerID != reviewerID {
+		t.Errorf("Expected ReviewerID to be %s, got %s", reviewerID, u.ReviewerID)
 	}
 
 	// 6. Test Employee KYE Flow
@@ -804,7 +798,7 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	bEmpReview, _ := json.Marshal(employeeReviewBody)
 	req = httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(bEmpReview))
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec = httptest.NewRecorder()
 	a.ReviewKYBKYESubmissions(rec, req)
 	if rec.Code != http.StatusOK {
@@ -815,8 +809,8 @@ func TestKYBKYEUploadAndReview(t *testing.T) {
 	if emp.KYEStatus != models.KYCApproved {
 		t.Errorf("Expected KYEStatus to be approved, got %s", emp.KYEStatus)
 	}
-	if emp.ReviewerID != reviewer.ID {
-		t.Errorf("Expected ReviewerID to be %s, got %s", reviewer.ID, emp.ReviewerID)
+	if emp.ReviewerID != reviewerID {
+		t.Errorf("Expected ReviewerID to be %s, got %s", reviewerID, emp.ReviewerID)
 	}
 }
 
@@ -1009,15 +1003,8 @@ func TestGetPendingKYBKYESubmissions_StorageError(t *testing.T) {
 		t.Fatalf("failed to create test user: %v", err)
 	}
 
-	reviewer := &models.Reviewer{
-		ID:    "reviewer_err_999",
-		Name:  "Test Reviewer Error",
-		Token: "reviewer-token-err-999",
-		Role:  reviewerauth.RoleAdmin,
-	}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("failed to add test reviewer: %v", err)
-	}
+	const reviewerToken = "cs_reviewer_err_999"
+	addStaff(t, s, "reviewer_err_999", reviewerToken, reviewerauth.RoleAdmin)
 
 	// Intercept and wrap storage to fail for id_back key
 	a.storage = &mockStorageWithFailure{
@@ -1027,7 +1014,7 @@ func TestGetPendingKYBKYESubmissions_StorageError(t *testing.T) {
 
 	req := httptest.NewRequest("GET", "/auth/kyb-kye/pending", nil)
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec := httptest.NewRecorder()
 
 	a.GetPendingKYBKYESubmissions(rec, req)
@@ -2325,19 +2312,12 @@ func TestGetPendingSubmissionsUsername(t *testing.T) {
 		t.Fatalf("failed to create user: %v", err)
 	}
 
-	reviewer := &models.Reviewer{
-		ID:    "reviewer_test_propagation",
-		Name:  "Test Reviewer",
-		Token: "reviewer-token-prop",
-		Role:  reviewerauth.RoleAdmin,
-	}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("failed to add reviewer: %v", err)
-	}
+	const reviewerToken = "cs_reviewer_test_propagation"
+	addStaff(t, s, "reviewer_test_propagation", reviewerToken, reviewerauth.RoleAdmin)
 
 	req := httptest.NewRequest("GET", "/auth/kyb-kye/pending", nil)
 	req.Header.Set("X-Internal-Token", "mock-internal-token")
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec := httptest.NewRecorder()
 
 	a.GetPendingKYBKYESubmissions(rec, req)
@@ -3848,15 +3828,8 @@ func TestReviewKYBKYESubmissions_ConcurrencyRace(t *testing.T) {
 	}
 
 	// 2. Create reviewer
-	reviewer := &models.Reviewer{
-		ID:    "reviewer-race-1",
-		Token: "reviewer-token-race",
-		Name:  "Race Reviewer",
-		Role:  reviewerauth.RoleAdmin,
-	}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("Failed to create reviewer: %v", err)
-	}
+	const reviewerToken = "cs_reviewer-race-1"
+	addStaff(t, s, "reviewer-race-1", reviewerToken, reviewerauth.RoleAdmin)
 
 	// 3. Simulate two concurrent review requests
 	bodyApprove, _ := json.Marshal(map[string]string{
@@ -3878,7 +3851,7 @@ func TestReviewKYBKYESubmissions_ConcurrencyRace(t *testing.T) {
 		defer wg.Done()
 		req := httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(bodyApprove))
 		req.Header.Set("X-Internal-Token", a.internalServiceToken)
-		req.Header.Set("X-Reviewer-Token", reviewer.Token)
+		req.Header.Set("X-Reviewer-Token", reviewerToken)
 		rec := httptest.NewRecorder()
 		a.ReviewKYBKYESubmissions(rec, req)
 		code1 = rec.Code
@@ -3889,7 +3862,7 @@ func TestReviewKYBKYESubmissions_ConcurrencyRace(t *testing.T) {
 		defer wg.Done()
 		req := httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(bodyReject))
 		req.Header.Set("X-Internal-Token", a.internalServiceToken)
-		req.Header.Set("X-Reviewer-Token", reviewer.Token)
+		req.Header.Set("X-Reviewer-Token", reviewerToken)
 		rec := httptest.NewRecorder()
 		a.ReviewKYBKYESubmissions(rec, req)
 		code2 = rec.Code

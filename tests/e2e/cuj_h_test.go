@@ -39,7 +39,7 @@ func TestCUJ_H_SupportTicketResolution(t *testing.T) {
 	tenantID := fmt.Sprintf("tenant-cuj-h-%d", rnd)
 	customerID := fmt.Sprintf("cust-cuj-h-%d", rnd)
 	reviewerID := fmt.Sprintf("rev-cuj-h-%d", rnd)
-	rawReviewerToken := fmt.Sprintf("reviewer-secret-token-%d", rnd)
+	rawReviewerToken := fmt.Sprintf("cs_reviewer-secret-token-%d", rnd)
 
 	_ = FlushReviewerRateLimits(ctx, cfg.RedisURI)
 	defer func() {

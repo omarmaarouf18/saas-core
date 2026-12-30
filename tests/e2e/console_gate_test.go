@@ -17,16 +17,44 @@ import (
 )
 
 func TestConsoleGate_AddsCookieOnlyToConsoleHost(t *testing.T) {
+	var codeCalls atomic.Int32
 	var loginCalls atomic.Int32
 	var mu sync.Mutex
 	var consoleGotCookie string
+	var loginBodyCode string
 	var loginBodyToken string
 	var otherCookies []string
 
 	consoleSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/login/code":
+			codeCalls.Add(1)
+			var body struct {
+				Code string `json:"code"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				http.Error(w, "bad json", http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			loginBodyCode = body.Code
+			mu.Unlock()
+			http.SetCookie(w, &http.Cookie{
+				Name:     consoleTicketCookieName,
+				Value:    "signed-ticket-val",
+				Path:     "/",
+				HttpOnly: true,
+				Secure:   true,
+			})
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true}`))
 		case "/api/login/token":
 			loginCalls.Add(1)
+			ticket, err := r.Cookie(consoleTicketCookieName)
+			if err != nil || ticket.Value != "signed-ticket-val" {
+				http.Error(w, "ticket required", http.StatusUnauthorized)
+				return
+			}
 			var body struct {
 				Token string `json:"token"`
 			}
@@ -52,7 +80,7 @@ func TestConsoleGate_AddsCookieOnlyToConsoleHost(t *testing.T) {
 				Secure:   true,
 			})
 			http.SetCookie(w, &http.Cookie{
-				Name:     "__Host-ticket",
+				Name:     consoleTicketCookieName,
 				Value:    "",
 				Path:     "/",
 				MaxAge:   -1,
@@ -89,7 +117,7 @@ func TestConsoleGate_AddsCookieOnlyToConsoleHost(t *testing.T) {
 
 	gt := newConsoleGateTransport(consoleSrv.URL, http.DefaultTransport)
 	gt.signIn = func() (string, error) {
-		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "seeded-secret-token")
+		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "ABCDEFGHIJKLMNOP", "seeded-secret-token")
 	}
 	client := &http.Client{Transport: gt}
 
@@ -104,8 +132,8 @@ func TestConsoleGate_AddsCookieOnlyToConsoleHost(t *testing.T) {
 		t.Fatalf("other host request 1 failed: %v", err)
 	}
 	_ = respOther1.Body.Close()
-	if loginCalls.Load() != 0 {
-		t.Fatalf("expected 0 sign-in calls for other host, got %d", loginCalls.Load())
+	if codeCalls.Load() != 0 || loginCalls.Load() != 0 {
+		t.Fatalf("expected 0 sign-in calls for other host, got code=%d token=%d", codeCalls.Load(), loginCalls.Load())
 	}
 
 	// Console host with X-Reviewer-Token signs in and attaches __Host-gate.
@@ -122,13 +150,17 @@ func TestConsoleGate_AddsCookieOnlyToConsoleHost(t *testing.T) {
 	if respConsole.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 OK from console, got %d", respConsole.StatusCode)
 	}
-	if loginCalls.Load() != 1 {
-		t.Fatalf("expected 1 sign-in call, got %d", loginCalls.Load())
+	if codeCalls.Load() != 1 || loginCalls.Load() != 1 {
+		t.Fatalf("expected 1 code call and 1 token call, got code=%d token=%d", codeCalls.Load(), loginCalls.Load())
 	}
 	mu.Lock()
+	gotLoginCode := loginBodyCode
 	gotLoginToken := loginBodyToken
 	gotCookie := consoleGotCookie
 	mu.Unlock()
+	if gotLoginCode != "ABCDEFGHIJKLMNOP" {
+		t.Fatalf("expected sign-in code %q, got %q", "ABCDEFGHIJKLMNOP", gotLoginCode)
+	}
 	if gotLoginToken != "seeded-secret-token" {
 		t.Fatalf("expected sign-in token %q, got %q", "seeded-secret-token", gotLoginToken)
 	}
@@ -249,12 +281,27 @@ func TestConsoleGate_NoCookieWithoutReviewerToken(t *testing.T) {
 }
 
 func TestConsoleGate_SignsInOnceForParallelRequests(t *testing.T) {
+	var codeCalls atomic.Int32
 	var loginCalls atomic.Int32
 
 	consoleSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/login/code":
+			codeCalls.Add(1)
+			http.SetCookie(w, &http.Cookie{
+				Name:   consoleTicketCookieName,
+				Value:  "parallel-ticket",
+				Path:   "/",
+				Secure: true,
+			})
+			w.WriteHeader(http.StatusOK)
 		case "/api/login/token":
 			loginCalls.Add(1)
+			ticket, err := r.Cookie(consoleTicketCookieName)
+			if err != nil || ticket.Value != "parallel-ticket" {
+				http.Error(w, "ticket required", http.StatusUnauthorized)
+				return
+			}
 			time.Sleep(20 * time.Millisecond)
 			http.SetCookie(w, &http.Cookie{
 				Name:   consoleGateCookieName,
@@ -276,7 +323,7 @@ func TestConsoleGate_SignsInOnceForParallelRequests(t *testing.T) {
 
 	gt := newConsoleGateTransport(consoleSrv.URL, http.DefaultTransport)
 	gt.signIn = func() (string, error) {
-		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "parallel-seed-tok")
+		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "ABCDEFGHIJKLMNOP", "parallel-seed-tok")
 	}
 	client := &http.Client{Transport: gt}
 
@@ -314,8 +361,8 @@ func TestConsoleGate_SignsInOnceForParallelRequests(t *testing.T) {
 			t.Errorf("worker %d failed: %v", i, err)
 		}
 	}
-	if got := loginCalls.Load(); got != 1 {
-		t.Fatalf("expected exactly 1 sign-in call across %d parallel requests, got %d", workers, got)
+	if codeCalls.Load() != 1 || loginCalls.Load() != 1 {
+		t.Fatalf("expected exactly 1 sign-in across %d parallel requests, got code=%d token=%d", workers, codeCalls.Load(), loginCalls.Load())
 	}
 }
 
@@ -328,8 +375,13 @@ func TestConsoleGate_OldConsoleSendsRequestUnchanged(t *testing.T) {
 			var lastToken string
 
 			consoleSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/api/login/token" {
+				if r.URL.Path == "/api/login/code" {
 					loginCalls.Add(1)
+					w.WriteHeader(status)
+					return
+				}
+				if r.URL.Path == "/api/login/token" {
+					t.Errorf("old console should stop after /api/login/code returned %d", status)
 					w.WriteHeader(status)
 					return
 				}
@@ -343,7 +395,7 @@ func TestConsoleGate_OldConsoleSendsRequestUnchanged(t *testing.T) {
 
 			gt := newConsoleGateTransport(consoleSrv.URL, http.DefaultTransport)
 			gt.signIn = func() (string, error) {
-				return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "old-console-seed")
+				return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "ABCDEFGHIJKLMNOP", "old-console-seed")
 			}
 			client := &http.Client{Transport: gt}
 
@@ -382,11 +434,25 @@ func TestConsoleGate_OldConsoleSendsRequestUnchanged(t *testing.T) {
 
 func TestConsoleGate_FailedSignInReturnsErrorAndRetries(t *testing.T) {
 	var loginCalls atomic.Int32
+	const seedCode = "ABCDEFGHIJKLMNOP"
 	const seedSecret = "super-secret-gate-seed-token"
 
 	consoleSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/login/code":
+			http.SetCookie(w, &http.Cookie{
+				Name:   consoleTicketCookieName,
+				Value:  "retry-ticket",
+				Path:   "/",
+				Secure: true,
+			})
+			w.WriteHeader(http.StatusOK)
 		case "/api/login/token":
+			ticket, err := r.Cookie(consoleTicketCookieName)
+			if err != nil || ticket.Value != "retry-ticket" {
+				http.Error(w, "ticket required", http.StatusUnauthorized)
+				return
+			}
 			if loginCalls.Add(1) == 1 {
 				http.Error(w, "upstream down", http.StatusInternalServerError)
 				return
@@ -411,11 +477,11 @@ func TestConsoleGate_FailedSignInReturnsErrorAndRetries(t *testing.T) {
 
 	gt := newConsoleGateTransport(consoleSrv.URL, http.DefaultTransport)
 	gt.signIn = func() (string, error) {
-		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, seedSecret)
+		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, seedCode, seedSecret)
 	}
 	client := &http.Client{Transport: gt}
 
-	// First request fails sign-in and surfaces status + console URL, never the token.
+	// First request fails sign-in and surfaces status + console URL, never the token or code.
 	req1, err := http.NewRequest(http.MethodGet, consoleSrv.URL+"/api/queue", nil)
 	if err != nil {
 		t.Fatalf("build request 1: %v", err)
@@ -429,8 +495,8 @@ func TestConsoleGate_FailedSignInReturnsErrorAndRetries(t *testing.T) {
 	if !strings.Contains(err.Error(), "500") || !strings.Contains(err.Error(), consoleSrv.URL) {
 		t.Fatalf("expected error to include status 500 and console URL %q, got: %v", consoleSrv.URL, err)
 	}
-	if strings.Contains(err.Error(), seedSecret) {
-		t.Fatalf("error leaked reviewer token: %v", err)
+	if strings.Contains(err.Error(), seedSecret) || strings.Contains(err.Error(), seedCode) {
+		t.Fatalf("error leaked reviewer credentials: %v", err)
 	}
 
 	// Next request retries sign-in and succeeds.
@@ -550,7 +616,20 @@ func TestConsoleGate_ConnectConsoleWSPassesCookie(t *testing.T) {
 
 	consoleSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/login/code":
+			http.SetCookie(w, &http.Cookie{
+				Name:   consoleTicketCookieName,
+				Value:  "ws-ticket",
+				Path:   "/",
+				Secure: true,
+			})
+			w.WriteHeader(http.StatusOK)
 		case "/api/login/token":
+			ticket, err := r.Cookie(consoleTicketCookieName)
+			if err != nil || ticket.Value != "ws-ticket" {
+				http.Error(w, "ticket required", http.StatusUnauthorized)
+				return
+			}
 			http.SetCookie(w, &http.Cookie{
 				Name:   consoleGateCookieName,
 				Value:  "ws-gate-val",
@@ -588,7 +667,7 @@ func TestConsoleGate_ConnectConsoleWSPassesCookie(t *testing.T) {
 
 	gt := newConsoleGateTransport(consoleSrv.URL, http.DefaultTransport)
 	gt.signIn = func() (string, error) {
-		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "ws-seed-tok")
+		return postConsoleGateLogin(context.Background(), http.DefaultTransport, consoleSrv.URL, "ABCDEFGHIJKLMNOP", "ws-seed-tok")
 	}
 	http.DefaultClient.Transport = gt
 

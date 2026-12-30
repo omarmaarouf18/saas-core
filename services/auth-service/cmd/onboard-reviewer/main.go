@@ -325,17 +325,16 @@ func renew(s *store.MongoDB, id string, term terminal) error {
 
 // changeRole sets the level of an existing reviewer. Their token keeps
 // working and the new level applies to their next request, except for a new
-// admin: a token that was shown in the console must not become an admin's, so
-// they get a new one here.
+// admin: whoever becomes an admin gets a new token and app secret here, so a
+// token shown in the console or without an app never becomes an admin's.
 func changeRole(s *store.MongoDB, id string, role reviewerauth.Role, term terminal) error {
 	var was reviewerauth.Role
-	var fromBefore bool
 	if err := withStore(func(ctx context.Context) error {
 		rev, err := findReviewer(ctx, s, id)
 		if err != nil {
 			return err
 		}
-		was, fromBefore = rev.Role.Normalize(), rev.AppSecret == ""
+		was = rev.Role.Normalize()
 		if err := s.SetReviewerRole(ctx, id, role, ""); err != nil {
 			return fmt.Errorf("set the level of %q: %w", id, err)
 		}
@@ -346,8 +345,7 @@ func changeRole(s *store.MongoDB, id string, role reviewerauth.Role, term termin
 	if _, err := fmt.Fprintf(term.out, "Reviewer %q: %s, was %s\n", id, role, was); err != nil {
 		return err
 	}
-	// A token from before sign-in codes keeps working until it is renewed.
-	if role != reviewerauth.RoleAdmin || was == reviewerauth.RoleAdmin || fromBefore {
+	if role != reviewerauth.RoleAdmin || was == reviewerauth.RoleAdmin {
 		return nil
 	}
 	return renew(s, id, term)
@@ -362,7 +360,7 @@ func printReviewers(ctx context.Context, s *store.MongoDB, out io.Writer) error 
 	for _, rev := range reviewers {
 		app := "code"
 		if rev.AppSecret == "" {
-			app = "token only"
+			app = "no app"
 		}
 		lastSignIn := "never"
 		if rev.LastSignInAt != nil {

@@ -351,7 +351,7 @@ func TestSecurity_BroadRBACMatrix(t *testing.T) {
 	courierID := fmt.Sprintf("courier-broad-rbac-%d", rnd)
 	customerID := fmt.Sprintf("cust-broad-rbac-%d", rnd)
 	reviewerID := fmt.Sprintf("rev-broad-rbac-%d", rnd)
-	rawReviewerToken := fmt.Sprintf("rev-token-broad-%d", rnd)
+	rawReviewerToken := fmt.Sprintf("cs_rev-token-broad-%d", rnd)
 	serviceID := fmt.Sprintf("svc-broad-%d", rnd)
 
 	defer func() {

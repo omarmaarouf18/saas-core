@@ -95,7 +95,7 @@ func TestContract_AuthService(t *testing.T) {
 	customerID := fmt.Sprintf("customer-auth-contract-%d", rnd)
 	kycSubUserID := fmt.Sprintf("kyc-sub-auth-%d", rnd)
 	reviewerID := fmt.Sprintf("reviewer-auth-contract-%d", rnd)
-	rawReviewerToken := fmt.Sprintf("reviewer-token-%d", rnd)
+	rawReviewerToken := fmt.Sprintf("cs_reviewer-token-%d", rnd)
 
 	ownerEmail := fmt.Sprintf("owner_%d@staging.contract", rnd)
 	courierEmail := fmt.Sprintf("courier_%d@staging.contract", rnd)

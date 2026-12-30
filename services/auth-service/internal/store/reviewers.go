@@ -64,18 +64,6 @@ func (s *MongoDB) RenewReviewerToken(ctx context.Context, id, token, appSecret s
 	return nil
 }
 
-// StartReviewerTokenClock dates a token issued before tokens expired, unless
-// another request already did.
-func (s *MongoDB) StartReviewerTokenClock(ctx context.Context, id string, now time.Time) error {
-	_, err := s.reviewers.UpdateOne(ctx,
-		bson.M{"_id": id, "token_issued_at": nil},
-		bson.M{"$set": bson.M{"token_issued_at": now}})
-	if err != nil {
-		return fmt.Errorf("store: date reviewer token: %w", err)
-	}
-	return nil
-}
-
 // HasActiveAdmin reports whether any admin can still sign in.
 func (s *MongoDB) HasActiveAdmin(ctx context.Context, now time.Time) (bool, error) {
 	reviewers, err := s.ListReviewers(ctx)

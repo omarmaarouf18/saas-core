@@ -186,7 +186,7 @@ func TestE2E_AdminConsoleEndpoints(t *testing.T) {
 	pendingSubOwnerID := pendingSubTenantID
 
 	reviewerID := fmt.Sprintf("rev_adm_%d", ts)
-	rawReviewerToken := fmt.Sprintf("reviewer-secret-token-%d-%d", rnd, ts)
+	rawReviewerToken := fmt.Sprintf("cs_reviewer-secret-token-%d-%d", rnd, ts)
 
 	cleanupEntities := func() {
 		if os.Getenv("E2E_NO_CLEANUP") != "" {

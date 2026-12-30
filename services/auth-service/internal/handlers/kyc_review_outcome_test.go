@@ -34,10 +34,8 @@ func TestReviewKYBKY_RejectRequiresReason(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-1", Name: "Reviewer One", Token: "secret-reviewer-token-adr21", Role: reviewerauth.RoleAdmin}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("AddReviewer failed: %v", err)
-	}
+	const reviewerToken = "cs_rev-1"
+	addStaff(t, s, "rev-1", reviewerToken, reviewerauth.RoleAdmin)
 
 	owner := &models.User{
 		ID:        "owner-adr21",
@@ -55,7 +53,7 @@ func TestReviewKYBKY_RejectRequiresReason(t *testing.T) {
 		b, _ := json.Marshal(body)
 		req := httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(b))
 		req.Header.Set("X-Internal-Token", a.internalServiceToken)
-		req.Header.Set("X-Reviewer-Token", reviewer.Token)
+		req.Header.Set("X-Reviewer-Token", reviewerToken)
 		rec := httptest.NewRecorder()
 		a.ReviewKYBKYESubmissions(rec, req)
 		return rec
@@ -108,10 +106,8 @@ func TestReviewKYBKY_ApproveWithoutReasonStillSucceeds(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-2", Name: "Reviewer Two", Token: "secret-reviewer-token-adr21b", Role: reviewerauth.RoleAdmin}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("AddReviewer failed: %v", err)
-	}
+	const reviewerToken = "cs_rev-2"
+	addStaff(t, s, "rev-2", reviewerToken, reviewerauth.RoleAdmin)
 
 	owner := &models.User{
 		ID:        "owner-adr21b",
@@ -128,7 +124,7 @@ func TestReviewKYBKY_ApproveWithoutReasonStillSucceeds(t *testing.T) {
 	b, _ := json.Marshal(map[string]string{"user_id": owner.ID, "action": "approve"})
 	req := httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(b))
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec := httptest.NewRecorder()
 	a.ReviewKYBKYESubmissions(rec, req)
 
@@ -177,10 +173,8 @@ func TestReviewKYBKY_OutcomeNotificationDispatch(t *testing.T) {
 	a.notificationURL = notifSrv.URL
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-3", Name: "Reviewer Three", Token: "secret-reviewer-token-adr21c", Role: reviewerauth.RoleAdmin}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("AddReviewer failed: %v", err)
-	}
+	const reviewerToken = "cs_rev-3"
+	addStaff(t, s, "rev-3", reviewerToken, reviewerauth.RoleAdmin)
 
 	employee := &models.User{
 		ID:        "emp-adr21c",
@@ -197,7 +191,7 @@ func TestReviewKYBKY_OutcomeNotificationDispatch(t *testing.T) {
 	b, _ := json.Marshal(map[string]string{"user_id": employee.ID, "action": "reject", "reason": "selfie mismatch"})
 	req := httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(b))
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec := httptest.NewRecorder()
 	a.ReviewKYBKYESubmissions(rec, req)
 
@@ -256,10 +250,8 @@ func TestReviewKYBKY_NotificationFailureDoesNotFailReview(t *testing.T) {
 	a.notificationURL = failSrv.URL
 
 	ctx := context.Background()
-	reviewer := &models.Reviewer{ID: "rev-4", Name: "Reviewer Four", Token: "secret-reviewer-token-adr21d", Role: reviewerauth.RoleAdmin}
-	if err := s.AddReviewer(ctx, reviewer); err != nil {
-		t.Fatalf("AddReviewer failed: %v", err)
-	}
+	const reviewerToken = "cs_rev-4"
+	addStaff(t, s, "rev-4", reviewerToken, reviewerauth.RoleAdmin)
 
 	owner := &models.User{
 		ID:        "owner-adr21d",
@@ -276,7 +268,7 @@ func TestReviewKYBKY_NotificationFailureDoesNotFailReview(t *testing.T) {
 	b, _ := json.Marshal(map[string]string{"user_id": owner.ID, "action": "approve"})
 	req := httptest.NewRequest("POST", "/auth/kyb-kye/review", bytes.NewReader(b))
 	req.Header.Set("X-Internal-Token", a.internalServiceToken)
-	req.Header.Set("X-Reviewer-Token", reviewer.Token)
+	req.Header.Set("X-Reviewer-Token", reviewerToken)
 	rec := httptest.NewRecorder()
 	a.ReviewKYBKYESubmissions(rec, req)
 

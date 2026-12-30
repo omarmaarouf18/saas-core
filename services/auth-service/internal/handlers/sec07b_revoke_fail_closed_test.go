@@ -235,15 +235,11 @@ func TestResetPassword_RevokeFailure_FailsClosed(t *testing.T) {
 // Account suspension
 // ---------------------------------------------------------------------------
 
-const sec07bReviewerToken = "sec07b-reviewer-token-0123456789abcdef"
+const sec07bReviewerToken = "cs_sec07b-reviewer-0123456789abcdef"
 
-func seedReviewer(t *testing.T, mongoStore *store.MongoDB) *models.Reviewer {
+func seedReviewer(t *testing.T, mongoStore *store.MongoDB) {
 	t.Helper()
-	rev := &models.Reviewer{ID: "rev-sec07b", Name: "SEC-07b Reviewer", Token: sec07bReviewerToken, Role: reviewerauth.RoleAdmin}
-	if err := mongoStore.AddReviewer(context.Background(), rev); err != nil {
-		t.Fatalf("AddReviewer failed: %v", err)
-	}
-	return rev
+	addStaff(t, mongoStore, "rev-sec07b", sec07bReviewerToken, reviewerauth.RoleAdmin)
 }
 
 func doSuspend(a *Auth, userID string) *httptest.ResponseRecorder {

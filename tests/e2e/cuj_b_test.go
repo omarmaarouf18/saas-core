@@ -34,7 +34,7 @@ func TestCUJ_B_KYCSubmissionReviewAndSSEOutcomeDelivery(t *testing.T) {
 	customerID := "cust-cuj-b-" + randSuffix
 	customer2ID := "cust2-cuj-b-" + randSuffix
 	reviewerID := "reviewer-cuj-b-" + randSuffix
-	rawReviewerToken := "secret-reviewer-token-" + randSuffix
+	rawReviewerToken := "cs_secret-reviewer-token-" + randSuffix
 
 	defer db.CleanupTestEntities(ctx, []string{tenantID}, []string{customerID, customer2ID, reviewerID})
 

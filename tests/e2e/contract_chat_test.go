@@ -28,7 +28,7 @@ func TestContract_ChatService(t *testing.T) {
 	tenantID := fmt.Sprintf("tenant-contract-chat-%d", rnd)
 	customerID := fmt.Sprintf("cust-contract-chat-%d", rnd)
 	reviewerID := fmt.Sprintf("rev-contract-chat-%d", rnd)
-	rawReviewerToken := fmt.Sprintf("rev-token-chat-%d", rnd)
+	rawReviewerToken := fmt.Sprintf("cs_rev-token-chat-%d", rnd)
 
 	_ = FlushReviewerRateLimits(ctx, cfg.RedisURI)
 	defer func() {

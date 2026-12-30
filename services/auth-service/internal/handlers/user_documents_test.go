@@ -24,15 +24,8 @@ func TestGetUserDocuments_ApprovedAndRejectedUsers(t *testing.T) {
 	ctx := context.Background()
 
 	// 1. Seed reviewer
-	rawReviewerToken := "reviewer-secret-token-xyz"
-	if err := s.AddReviewer(ctx, &models.Reviewer{
-		ID:    "rev-test-1",
-		Token: rawReviewerToken,
-		Name:  "Test Compliance Officer",
-		Role:  reviewerauth.RoleAdmin,
-	}); err != nil {
-		t.Fatalf("failed to add reviewer: %v", err)
-	}
+	rawReviewerToken := "cs_rev-test-1"
+	addStaff(t, s, "rev-test-1", rawReviewerToken, reviewerauth.RoleAdmin)
 
 	// 2. Upload actual dummy document files into storage so signed URLs can be generated
 	docContent := "dummy document content for testing"
@@ -220,14 +213,8 @@ func TestGetUserDocuments_ValidationAndNotFound(t *testing.T) {
 	}
 	defer cleanup()
 
-	ctx := context.Background()
-	rawReviewerToken := "reviewer-token-val"
-	_ = s.AddReviewer(ctx, &models.Reviewer{
-		ID:    "rev-val-1",
-		Token: rawReviewerToken,
-		Name:  "Validator Reviewer",
-		Role:  reviewerauth.RoleAdmin,
-	})
+	rawReviewerToken := "cs_rev-val-1"
+	addStaff(t, s, "rev-val-1", rawReviewerToken, reviewerauth.RoleAdmin)
 
 	setAuth := func(r *http.Request) {
 		r.Header.Set("X-Internal-Token", auth.internalServiceToken)
@@ -283,15 +270,8 @@ func TestGetUserDocuments_PostBody(t *testing.T) {
 	defer cleanup()
 
 	ctx := context.Background()
-	rawReviewerToken := "reviewer-token-post-test"
-	if err := s.AddReviewer(ctx, &models.Reviewer{
-		ID:    "rev-post-1",
-		Token: rawReviewerToken,
-		Name:  "Post Auditor",
-		Role:  reviewerauth.RoleAdmin,
-	}); err != nil {
-		t.Fatalf("failed to add reviewer: %v", err)
-	}
+	rawReviewerToken := "cs_rev-post-1"
+	addStaff(t, s, "rev-post-1", rawReviewerToken, reviewerauth.RoleAdmin)
 
 	docContent := "dummy document content for post testing"
 	keyFront := "kyb/post-owner/id_front.jpg"

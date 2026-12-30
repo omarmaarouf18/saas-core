@@ -55,7 +55,7 @@ func TestContract_UserService(t *testing.T) {
 	adminSubTenantID := fmt.Sprintf("admin_sub_tenant_%d", ts)
 
 	reviewerID := fmt.Sprintf("rev_usr_%d", ts)
-	rawReviewerToken := fmt.Sprintf("rev_token_usr_%d", ts)
+	rawReviewerToken := fmt.Sprintf("cs_rev_token_usr_%d", ts)
 
 	cleanupEntities := func() {
 		db.CleanupTestEntities(ctx,

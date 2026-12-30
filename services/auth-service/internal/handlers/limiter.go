@@ -248,7 +248,9 @@ func (rl *RateLimiter) RecordReviewerFailure(key string) time.Duration {
 	return rl.reviewerLimiter.RecordFailure(key)
 }
 
-// ResetReviewer clears reviewer failure history and lockout for a key upon successful auth.
+// ResetReviewer clears reviewer failure history and lockout for a key. Nothing
+// in the service calls it: neither a session nor a sign-in clears the counter.
+// Tests use it to separate their cases.
 func (rl *RateLimiter) ResetReviewer(key string) {
 	if key == "" || rl == nil || rl.reviewerLimiter == nil {
 		return
