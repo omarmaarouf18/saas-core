@@ -6,12 +6,8 @@ This specification defines the HTTP API contract exposed by `saas-core` for the 
 
 ## 1. Edge Security & Authentication Architecture
 
-### 1.1 Edge Gate (Caddy `basic_auth`)
-The console frontend and edge ingress at `kyc.logiclinkeg.tech` enforce HTTP Basic Authentication at the Caddy edge layer before any traffic reaches internal services:
-- **Environment Variables**:
-  - `KYC_CONSOLE_BASIC_AUTH_USER`: Username for the edge gate.
-  - `KYC_CONSOLE_BASIC_AUTH_HASH`: Bcrypt password hash generated using `caddy hash-password`.
-- **Fail-Closed Behavior**: If `KYC_CONSOLE_BASIC_AUTH_HASH` or `KYC_CONSOLE_BASIC_AUTH_USER` is empty or unset, Caddy responds with `503 Service Unavailable` and the body `Console basic auth is not configured`.
+### 1.1 Edge Ingress (Caddy)
+Caddy terminates TLS for the console at `kyc.logiclinkeg.tech` and proxies traffic directly to `kyc-reviewer-console:8090` over `saas-net`. Authentication happens in the console sign-in ([section 1.5](#15-console-sign-in)), not at Caddy.
 - **Security Headers** (set by Caddy on every `kyc.logiclinkeg.tech` response, `infrastructure/deploy/Caddyfile`):
   - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
   - `Content-Security-Policy: frame-ancestors 'none';`

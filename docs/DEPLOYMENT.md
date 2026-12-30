@@ -167,12 +167,6 @@ NOTIFICATION_SERVICE_URL=https://notification-service:3004
 # published by kyc-reviewer-console (NO 'latest' fallback; deploy preflight fails if unset).
 KYC_CONSOLE_IMAGE_TAG=<commit-sha>
 
-# Second gate for reviewer console: Caddy basic_auth on kyc.logiclinkeg.tech.
-# If either variable is empty, Caddy fails closed with HTTP 503.
-# Generate hash via: `caddy hash-password` (see step 8.1.3). Never print the password.
-KYC_CONSOLE_BASIC_AUTH_USER=<username>
-KYC_CONSOLE_BASIC_AUTH_HASH=<bcrypt-hash>
-
 # -----------------------------------------------------------------------------
 # Production Environment & Security Secrets
 # -----------------------------------------------------------------------------
@@ -394,7 +388,7 @@ Caddy is integrated directly into `docker-compose.yml` as a first-class service 
 The source of truth for the production reverse proxy is `infrastructure/deploy/Caddyfile` (mirrored to `saas-core-deploy/Caddyfile`), mounted read-only into `saas-caddy` at `/etc/caddy/Caddyfile`:
 
 - `api.logiclinkeg.tech`: answers `404` for `/api/v1/admin`, `/api/v1/admin/*`, `/admin` and `/admin/*`, and proxies everything else to `https://api-gateway:8080`.
-- `kyc.logiclinkeg.tech`: security headers and HTTP basic auth in front of `kyc-reviewer-console:8090`, and `503` while the basic auth variables are not set (part 3 below).
+- `kyc.logiclinkeg.tech`: security headers in front of `kyc-reviewer-console:8090` (part 3 below).
 
 Read the file itself for the exact directives. To change it, edit it in saas-core and release; an edit in `saas-core-deploy` is overwritten by the next release.
 
@@ -417,46 +411,32 @@ volumes:
     external: true
 ```
 
-#### 3. Reviewer Console Route (saas-core ADR-0021 & Two-Gate Security Model)
+#### 3. Reviewer Console Route (saas-core ADR-0021)
 The KYC/KYB/KYE reviewer console (`kyc-reviewer-console` service) is kept off the public API surface: it holds `INTERNAL_SERVICE_TOKEN` and exists precisely because reviewer endpoints cannot be reached through the public gateway. It is exposed on its own subdomain (`kyc.logiclinkeg.tech`) so remote reviewers can reach it over HTTPS.
 
-To protect the console against automated scanning and unauthorized access, access is gated by **two independent layers**:
-1. **Edge Gate (Caddy `basic_auth` & Edge Security Headers)**: Caddy terminates TLS on `kyc.logiclinkeg.tech` and enforces HTTP Basic Authentication before any request reaches the console container. Caddy also injects edge security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, and `X-Frame-Options: DENY`). If either `KYC_CONSOLE_BASIC_AUTH_HASH` or `KYC_CONSOLE_BASIC_AUTH_USER` is empty or unset, Caddy fails closed with `HTTP 503 Service Unavailable`.
-2. **Application Gate (authenticator app and token)**: the console serves only its sign-in page until someone entered the code of a registered authenticator app and the token of the same person. Every API call is then checked by `auth-service` (ADR-0033, section 8).
+Caddy terminates TLS on `kyc.logiclinkeg.tech` and adds edge security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, and `X-Frame-Options: DENY`). Access is gated by the console's own sign-in: the console serves only its sign-in page until someone entered the code of a registered authenticator app and the token of the same person. Every API call is then checked by `auth-service` (ADR-0033, section 8).
 
-##### Owner Steps: Reviewer Console Edge Gate Setup
-Follow these steps on the production VM to configure or rotate the console edge gate:
+##### Owner Steps: Reviewer Console Setup
+Follow these steps on the production VM to set or update the console image:
 
-1. **Generate Bcrypt Password Hash** (never write or echo the plaintext password):
-   Run Caddy's password hasher. The interactive prompt reads the password directly without echoing it to terminal or shell history:
-   ```bash
-   docker run --rm -it caddy:2.11.4-alpine caddy hash-password
-   ```
-   Copy the output bcrypt string (e.g. `$2a$14$...`).
-
-2. **Configure Environment in `/home/deploybot/.env`**:
-   Set the operator username, bcrypt hash, and the pinned console image tag:
+1. **Pin the console image in `/home/deploybot/.env`**:
    ```bash
    sudo nano /home/deploybot/.env
-   # Ensure the following keys are populated:
+   # Ensure the following key is populated:
    # KYC_CONSOLE_IMAGE_TAG=<pinned-sha-from-kyc-reviewer-console-ci>
-   # KYC_CONSOLE_BASIC_AUTH_USER=<operator-username>
-   # KYC_CONSOLE_BASIC_AUTH_HASH='<bcrypt-hash-from-step-1>'
    ```
    > [!IMPORTANT]
    > Do NOT use `latest` for `KYC_CONSOLE_IMAGE_TAG`. Docker Compose configuration strictly requires `KYC_CONSOLE_IMAGE_TAG` to be set; deploy preflight fails if unset.
 
-3. **Apply Changes and Redeploy**:
+2. **Apply Changes and Redeploy**:
    ```bash
    cd /home/deploybot/actions-runner/_work/saas-core-deploy/saas-core-deploy   # $DEPLOY, see step 5.1
    docker compose --env-file /home/deploybot/.env up -d caddy kyc-reviewer-console
    ```
 
-4. **Verify Dual Gates**:
-   - Without credentials: `curl -i https://kyc.logiclinkeg.tech/` returns `401 Unauthorized` with `Www-Authenticate: Basic realm="restricted"`.
-   - Edge security headers present: verify `Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`.
-   - With valid HTTP basic auth: the browser opens the sign-in page, which asks for the code of the authenticator app.
-   - If `KYC_CONSOLE_BASIC_AUTH_HASH` is blanked or unset: Caddy answers `503 Service Unavailable` immediately (fail-closed).
+3. **Verify**:
+   - `curl -i https://kyc.logiclinkeg.tech/` answers `200` with the sign-in page and the three security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+   - `curl -i https://kyc.logiclinkeg.tech/api/queue` answers `401` without a session.
 
 ##### Console staff levels (ADR-0033)
 Every reviewer is `support`, `manager` or `admin`, or has a custom role an admin made on the console's team page; one without a level counts as `support`. The auth-service image ships the command that sets them:
@@ -506,7 +486,7 @@ Every sign-in requires an authenticator app code and a token; bare tokens are re
 3. **The owner**, on the server: `--renew-token` for their own id (above). Scan the QR code, enter the code, keep the token and the backup codes in two places. Then sign in to the console with the code and the token.
 4. **Everyone else**, from the team page: renew, send the token and the QR picture in two separate places, enter the code that they send back.
 5. **The alert for guessed codes** does not come with the release, because no workflow installs the monitor. Copy the new scripts to the server as in step 4 of [MONITORING.md](runbooks/MONITORING.md), then run `sudo ./install.sh` in `~/qd-monitor/infrastructure/deploy/monitor`. It asks for nothing that was set before.
-6. **The shared username and password in Caddy** come off last, as a change of their own, after everyone has signed in with a code. Until then they stay as they are.
+6. **The shared username and password in Caddy** are gone. The release that removes them goes out only after the auth-service that refuses a token alone is live, and after step 5, because the sign-in page is then open to everyone. Afterwards the two `KYC_CONSOLE_BASIC_AUTH_*` lines in `/home/deploybot/.env` do nothing and can be deleted. If the `Caddyfile` is ever rolled back to the older one, they are needed again, otherwise that version answers `503`.
 
 To go back, deploy the previous console first, then the previous auth-service. The previous auth-service ignores the app fields, so renewed tokens then work alone.
 
