@@ -196,17 +196,6 @@ func TestChangeRoleAndPrint(t *testing.T) {
 	if err := s.AddReviewer(ctx, &models.Reviewer{ID: "rev", Name: "Sara", Token: "raw-token-value"}); err != nil {
 		t.Fatal(err)
 	}
-	m := &member{t: t}
-	if err := changeRole(s, "rev", reviewerauth.RoleAdmin, m.terminal()); err != nil {
-		t.Fatal(err)
-	}
-	if want := "Reviewer \"rev\": admin, was support\n"; m.shown.String() != want {
-		t.Errorf("output = %q, want %q", m.shown.String(), want)
-	}
-	rev, err := s.GetReviewerByToken(ctx, "raw-token-value")
-	if err != nil || rev.Role != reviewerauth.RoleAdmin {
-		t.Errorf("after the change: %+v, %v", rev, err)
-	}
 	list := func(want string) {
 		t.Helper()
 		var out strings.Builder
@@ -217,7 +206,24 @@ func TestChangeRoleAndPrint(t *testing.T) {
 			t.Errorf("list = %q, want %q", out.String(), want)
 		}
 	}
-	list("admin\trev\tSara\tactive\ttoken only\tlast sign-in never\n")
+	list("support\trev\tSara\tunregistered\tno app\tlast sign-in never\n")
+
+	m := &member{t: t}
+	if err := changeRole(s, "rev", reviewerauth.RoleAdmin, m.terminal()); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Reviewer \"rev\": admin, was support\n"; !strings.HasPrefix(m.shown.String(), want) {
+		t.Errorf("output = %q, want prefix %q", m.shown.String(), want)
+	}
+	if _, err := s.GetReviewerByToken(ctx, "raw-token-value"); !errors.Is(err, mongo.ErrNoDocuments) {
+		t.Errorf("the old token still matches: %v", err)
+	}
+	afterPromo := m.after("Generated Reviewer Token: ")
+	rev, err := s.GetReviewerByToken(ctx, afterPromo)
+	if err != nil || rev.Role != reviewerauth.RoleAdmin || rev.Access(time.Now()) != models.ReviewerActive {
+		t.Errorf("after the change: %+v, %v", rev, err)
+	}
+	list("admin\trev\tSara\tactive\tcode\tlast sign-in never\n")
 
 	// Renewing prints a new token, retires the old one and ends a stop.
 	if _, err := s.StopReviewer(ctx, "rev", "boss", time.Now()); err != nil {
@@ -230,7 +236,7 @@ func TestChangeRoleAndPrint(t *testing.T) {
 	if err != nil || rev.ID != "rev" || rev.Access(time.Now()) != models.ReviewerActive {
 		t.Errorf("renewed reviewer: %+v %v", rev, err)
 	}
-	if _, err := s.GetReviewerByToken(ctx, "raw-token-value"); !errors.Is(err, mongo.ErrNoDocuments) {
+	if _, err := s.GetReviewerByToken(ctx, afterPromo); !errors.Is(err, mongo.ErrNoDocuments) {
 		t.Errorf("the old token still matches: %v", err)
 	}
 	list("admin\trev\tSara\tactive\tcode\tlast sign-in never\n")

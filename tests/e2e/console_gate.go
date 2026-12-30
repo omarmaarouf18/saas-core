@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -16,9 +17,14 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-const consoleGateCookieName = "__Host-gate"
+const (
+	consoleGateCookieName   = "__Host-gate"
+	consoleTicketCookieName = "__Host-ticket"
+	backupCodeLength        = 16
+)
 
 // consoleGateTransport adds the console's __Host-gate cookie to requests
 // targeting the console with an X-Reviewer-Token header.
@@ -146,6 +152,10 @@ func (t *consoleGateTransport) defaultSignIn() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("console gate (%s): generate reviewer token: %w", t.consoleURL, err)
 	}
+	backupCode, err := randomBackupCode()
+	if err != nil {
+		return "", fmt.Errorf("console gate (%s): generate backup code: %w", t.consoleURL, err)
+	}
 	reviewerID := "e2e_console_gate_" + idSuffix
 
 	cfg := LoadConfig()
@@ -159,20 +169,83 @@ func (t *consoleGateTransport) defaultSignIn() (string, error) {
 		db.Close(closeCtx)
 	}()
 
-	if err := db.SeedReviewerWithRole(ctx, reviewerID, "E2E Console Gate", rawToken, "support"); err != nil {
+	now := time.Now().UTC()
+	reviewers := db.client.Database("staging_auth_db").Collection("reviewers")
+	if _, err := reviewers.UpdateOne(
+		ctx,
+		bson.M{"_id": reviewerID},
+		bson.M{
+			"$set": bson.M{
+				"_id":               reviewerID,
+				"name":              "E2E Console Gate",
+				"token":             sha256hex(rawToken),
+				"role":              "support",
+				"app_secret":        "seeded",
+				"app_registered_at": now,
+				"token_issued_at":   now,
+				"backup_codes":      []string{sha256hex(backupCode)},
+				"created_at":        now,
+			},
+		},
+		options.UpdateOne().SetUpsert(true),
+	); err != nil {
 		return "", fmt.Errorf("console gate (%s): seed reviewer: %w", t.consoleURL, err)
 	}
 	defer func() {
 		delCtx, delCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer delCancel()
-		_, _ = db.client.Database("staging_auth_db").Collection("reviewers").DeleteOne(delCtx, bson.M{"_id": reviewerID})
+		_, _ = reviewers.DeleteOne(delCtx, bson.M{"_id": reviewerID})
 	}()
 
-	return postConsoleGateLogin(ctx, t.baseTransport(), t.consoleURL, rawToken)
+	return postConsoleGateLogin(ctx, t.baseTransport(), t.consoleURL, backupCode, rawToken)
 }
 
-func postConsoleGateLogin(ctx context.Context, base http.RoundTripper, consoleURL, rawToken string) (string, error) {
-	loginURL := strings.TrimRight(consoleURL, "/") + "/api/login/token"
+func postConsoleGateLogin(ctx context.Context, base http.RoundTripper, consoleURL, code, rawToken string) (string, error) {
+	baseURL := strings.TrimRight(consoleURL, "/")
+	// Use the base transport directly so sign-in never re-enters this RoundTripper.
+	client := &http.Client{Transport: base}
+
+	codeURL := baseURL + "/api/login/code"
+	codePayload, err := json.Marshal(struct {
+		Code string `json:"code"`
+	}{Code: code})
+	if err != nil {
+		return "", fmt.Errorf("console gate sign-in to %s: marshal request: %w", codeURL, err)
+	}
+	codeReq, err := http.NewRequestWithContext(ctx, http.MethodPost, codeURL, bytes.NewReader(codePayload))
+	if err != nil {
+		return "", fmt.Errorf("console gate sign-in to %s: build request: %w", codeURL, err)
+	}
+	codeReq.Header.Set("Content-Type", "application/json")
+
+	codeResp, err := client.Do(codeReq)
+	if err != nil {
+		return "", fmt.Errorf("console gate sign-in to %s: %w", codeURL, err)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(codeResp.Body, 4096))
+	_ = codeResp.Body.Close()
+
+	if codeResp.StatusCode == http.StatusNotFound || codeResp.StatusCode == http.StatusMethodNotAllowed {
+		return "", nil
+	}
+	if codeResp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("console gate sign-in to %s returned HTTP %d", codeURL, codeResp.StatusCode)
+	}
+
+	// The ticket and gate cookies are marked Secure; plain HTTP tests read them
+	// directly from Set-Cookie headers because a cookie jar would drop them.
+	var ticketVal string
+	for _, c := range codeResp.Cookies() {
+		if c.Name == consoleTicketCookieName && c.Value != "" {
+			ticketVal = c.Value
+			break
+		}
+	}
+	if ticketVal == "" {
+		return "", fmt.Errorf("console gate sign-in to %s returned HTTP %d without %s cookie", codeURL, codeResp.StatusCode, consoleTicketCookieName)
+	}
+
+	loginURL := baseURL + "/api/login/token"
 	payload, err := json.Marshal(struct {
 		Token string `json:"token"`
 	}{Token: rawToken})
@@ -185,9 +258,8 @@ func postConsoleGateLogin(ctx context.Context, base http.RoundTripper, consoleUR
 		return "", fmt.Errorf("console gate sign-in to %s: build request: %w", loginURL, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: consoleTicketCookieName, Value: ticketVal})
 
-	// Use the base transport directly so sign-in never re-enters this RoundTripper.
-	client := &http.Client{Transport: base}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("console gate sign-in to %s: %w", loginURL, err)
@@ -195,15 +267,10 @@ func postConsoleGateLogin(ctx context.Context, base http.RoundTripper, consoleUR
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 
-	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
-		return "", nil
-	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("console gate sign-in to %s returned HTTP %d", loginURL, resp.StatusCode)
 	}
 
-	// The gate cookie is marked Secure; plain HTTP tests read it directly from
-	// Set-Cookie headers because a cookie jar would drop it.
 	for _, c := range resp.Cookies() {
 		if c.Name == consoleGateCookieName && c.Value != "" {
 			return c.Value, nil
@@ -230,4 +297,12 @@ func randomHex(n int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+func randomBackupCode() (string, error) {
+	b := make([]byte, backupCodeLength*5/8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base32.StdEncoding.EncodeToString(b), nil
 }

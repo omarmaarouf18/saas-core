@@ -103,36 +103,6 @@ func recordWrongLogin(r *http.Request, what, key string) {
 	handlerutil.ShipSecurityEvent(r.Context(), "CONSOLE_LOGIN_FAILED", "auth-service", "", "", "wrong "+what, handlerutil.GetClientIP(r))
 }
 
-// tokenOnlyAllowed reports whether anyone still has a token from before
-// sign-in codes. Once nobody has, a token alone is refused without a look.
-func (a *Auth) tokenOnlyAllowed(ctx context.Context) (bool, error) {
-	reviewers, err := a.store.ListReviewers(ctx)
-	if err != nil {
-		return false, err
-	}
-	now := time.Now().UTC()
-	for i := range reviewers {
-		if reviewers[i].AppSecret == "" && reviewers[i].Access(now) == models.ReviewerActive {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// ConsoleLoginInfo handles GET /admin/login: whether the sign-in page offers
-// to use the token alone.
-func (a *Auth) ConsoleLoginInfo(w http.ResponseWriter, r *http.Request) {
-	if !a.requireConsole(w, r) {
-		return
-	}
-	allowed, err := a.tokenOnlyAllowed(r.Context())
-	if err != nil {
-		internalError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"token_only": allowed})
-}
-
 // ConsoleLoginCode handles POST /admin/login/code {code}.
 func (a *Auth) ConsoleLoginCode(w http.ResponseWriter, r *http.Request) {
 	if !a.requireConsole(w, r) {
@@ -242,8 +212,7 @@ func (a *Auth) useBackupCode(r *http.Request, code string) ([]string, error) {
 }
 
 // ConsoleLoginToken handles POST /admin/login/token {ticket} with the token in
-// X-Reviewer-Token. Without a ticket it takes only a token from before sign-in
-// codes.
+// X-Reviewer-Token. A ticket from POST /admin/login/code is always required.
 func (a *Auth) ConsoleLoginToken(w http.ResponseWriter, r *http.Request) {
 	if !a.requireConsole(w, r) {
 		return
@@ -255,13 +224,11 @@ func (a *Auth) ConsoleLoginToken(w http.ResponseWriter, r *http.Request) {
 		writeTeamError(w, http.StatusBadRequest, "invalid_body", "invalid JSON body")
 		return
 	}
-	var rev *models.Reviewer
-	var ok bool
 	if req.Ticket == "" {
-		rev, ok = a.loginWithTokenOnly(w, r)
-	} else {
-		rev, ok = a.loginWithTicket(w, r, req.Ticket)
+		writeReviewerAuthError(w, errReviewerCodeRequired)
+		return
 	}
+	rev, ok := a.loginWithTicket(w, r, req.Ticket)
 	if !ok {
 		return
 	}
@@ -279,34 +246,6 @@ func (a *Auth) ConsoleLoginToken(w http.ResponseWriter, r *http.Request) {
 	}
 	handlerutil.ShipSecurityEvent(r.Context(), "CONSOLE_SIGNED_IN", "auth-service", rev.ID, "", "app="+appState(rev), handlerutil.GetClientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{"token": session, "expires_in": int(consoleSessionTTL.Seconds())})
-}
-
-func (a *Auth) loginWithTokenOnly(w http.ResponseWriter, r *http.Request) (*models.Reviewer, bool) {
-	allowed, err := a.tokenOnlyAllowed(r.Context())
-	if err != nil {
-		internalError(w, r, err)
-		return nil, false
-	}
-	if !allowed || strings.HasPrefix(r.Header.Get("X-Reviewer-Token"), consoleSessionPrefix) {
-		writeReviewerAuthError(w, errReviewerCodeRequired)
-		return nil, false
-	}
-	rev, err := a.authenticateReviewer(r)
-	if err != nil {
-		var locked *ReviewerRateLimitError
-		if errors.As(err, &locked) {
-			writeLoginLocked(w, locked.Remaining)
-			return nil, false
-		}
-		if errors.Is(err, errReviewerCodeRequired) || errors.Is(err, errReviewerUnregistered) || errors.Is(err, errReviewerStopped) || errors.Is(err, errReviewerExpired) {
-			writeReviewerAuthError(w, err)
-			return nil, false
-		}
-		recordWrongLogin(r, "token", a.getReviewerClientIP(r))
-		writeWrongLogin(w, "wrong_token", 0)
-		return nil, false
-	}
-	return rev, true
 }
 
 func (a *Auth) loginWithTicket(w http.ResponseWriter, r *http.Request, ticket string) (*models.Reviewer, bool) {

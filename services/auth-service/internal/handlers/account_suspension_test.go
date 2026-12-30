@@ -187,13 +187,8 @@ func TestGetAccounts_SecurityAndFilters(t *testing.T) {
 	ctx := context.Background()
 
 	// Seed reviewer
-	rawTok := "reviewer-token-abc"
-	_ = s.AddReviewer(ctx, &models.Reviewer{
-		ID:    "reviewer-1",
-		Token: rawTok,
-		Name:  "Lead Reviewer",
-		Role:  reviewerauth.RoleAdmin,
-	})
+	rawTok := "cs_reviewer-1"
+	addStaff(t, s, "reviewer-1", rawTok, reviewerauth.RoleAdmin)
 
 	setHeaders := func(req *http.Request) {
 		req.Header.Set("X-Internal-Token", auth.internalServiceToken)
@@ -370,13 +365,8 @@ func TestSuspendAndReactivateLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	// Seed reviewer
-	rawTok := "reviewer-token-abc"
-	_ = s.AddReviewer(ctx, &models.Reviewer{
-		ID:    "reviewer-1",
-		Token: rawTok,
-		Name:  "Lead Reviewer",
-		Role:  reviewerauth.RoleAdmin,
-	})
+	rawTok := "cs_reviewer-1"
+	addStaff(t, s, "reviewer-1", rawTok, reviewerauth.RoleAdmin)
 
 	setHeaders := func(req *http.Request) {
 		req.Header.Set("X-Internal-Token", auth.internalServiceToken)
@@ -608,13 +598,8 @@ func TestAccountSuspension_OwnerSuspensionRevokesEmployeeTokens_F04(t *testing.T
 	ctx := context.Background()
 
 	// Seed reviewer
-	rawTok := "reviewer-token-f04"
-	_ = s.AddReviewer(ctx, &models.Reviewer{
-		ID:    "reviewer-f04",
-		Token: rawTok,
-		Name:  "Lead Reviewer",
-		Role:  reviewerauth.RoleAdmin,
-	})
+	rawTok := "cs_reviewer-f04"
+	addStaff(t, s, "reviewer-f04", rawTok, reviewerauth.RoleAdmin)
 
 	setHeaders := func(req *http.Request) {
 		req.Header.Set("X-Internal-Token", auth.internalServiceToken)

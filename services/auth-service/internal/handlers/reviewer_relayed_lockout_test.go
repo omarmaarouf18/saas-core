@@ -1,13 +1,11 @@
 package handlers
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/project/auth-service/internal/models"
 	"github.com/project/shared/infra/reviewerauth"
 )
 
@@ -21,10 +19,8 @@ func TestRelayedReviewerFailuresStayWithTheirClient(t *testing.T) {
 		return
 	}
 	defer cleanup()
-	const token = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-	if err := mongoStore.AddReviewer(context.Background(), &models.Reviewer{ID: "rev-relayed", Name: "Relayed", Token: token, Role: reviewerauth.RoleAdmin}); err != nil {
-		t.Fatalf("add reviewer: %v", err)
-	}
+	const token = "cs_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	addStaff(t, mongoStore, "rev-relayed", token, reviewerauth.RoleAdmin)
 
 	verify := func(relayed bool, clientIP, token string) int {
 		req := httptest.NewRequest(http.MethodGet, "/auth/reviewer/verify", nil)

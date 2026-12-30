@@ -488,15 +488,15 @@ type Reviewer struct {
 
 	CreatedAt *time.Time `json:"created_at,omitempty" bson:"created_at,omitempty"`
 	CreatedBy string     `json:"created_by,omitempty" bson:"created_by,omitempty"`
-	// TokenIssuedAt is nil for a token from before tokens expired; its first
-	// use sets it.
+	// TokenIssuedAt is when the current token was issued, or nil for an undated
+	// record from before expiry.
 	TokenIssuedAt *time.Time `json:"token_issued_at,omitempty" bson:"token_issued_at,omitempty"`
 	StoppedAt     *time.Time `json:"stopped_at,omitempty"      bson:"stopped_at,omitempty"`
 	StoppedBy     string     `json:"stopped_by,omitempty"      bson:"stopped_by,omitempty"`
 
-	// AppSecret is the encrypted secret of their authenticator app. It is made
-	// together with the token, so a reviewer without one has a token from
-	// before console sign-in asked for a code.
+	// AppSecret is the encrypted secret of their authenticator app, made
+	// together with the token. Empty means no app was set up and the token must
+	// be renewed before they can sign in.
 	AppSecret string `json:"-" bson:"app_secret,omitempty"`
 	// AppRegisteredAt is set once an admin entered a code that the app showed.
 	AppRegisteredAt *time.Time `json:"-" bson:"app_registered_at,omitempty"`
@@ -547,13 +547,14 @@ const (
 	ReviewerActive  = "active"
 	ReviewerExpired = "expired"
 	ReviewerStopped = "stopped"
-	// ReviewerUnregistered has a token and a QR code, and waits for an admin
-	// to register the authenticator app.
+	// ReviewerUnregistered has no registered authenticator app yet: either a
+	// QR code waiting for an admin to register it, or a member without an app
+	// whose token must be renewed.
 	ReviewerUnregistered = "unregistered"
 )
 
-// TokenExpiresAt returns when the token stops working, or nil when it has not
-// been used since tokens expire.
+// TokenExpiresAt returns when the token stops working, or nil when
+// TokenIssuedAt is unset.
 func (r *Reviewer) TokenExpiresAt() *time.Time {
 	if r.TokenIssuedAt == nil {
 		return nil
@@ -570,7 +571,7 @@ func (r *Reviewer) Access(now time.Time) string {
 	if exp := r.TokenExpiresAt(); exp != nil && !now.Before(*exp) {
 		return ReviewerExpired
 	}
-	if r.AppSecret != "" && r.AppRegisteredAt == nil {
+	if r.AppRegisteredAt == nil {
 		return ReviewerUnregistered
 	}
 	return ReviewerActive

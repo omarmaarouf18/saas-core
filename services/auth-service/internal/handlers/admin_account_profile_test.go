@@ -20,8 +20,8 @@ func TestAccountProfile(t *testing.T) {
 	}
 	defer cleanup()
 	call := teamCaller(a)
-	addStaff(t, s, "mona", "mona-token", reviewerauth.RoleManager)
-	addStaff(t, s, "sara", "sara-token", reviewerauth.RoleSupport)
+	addStaff(t, s, "mona", "cs_mona", reviewerauth.RoleManager)
+	addStaff(t, s, "sara", "cs_sara", reviewerauth.RoleSupport)
 
 	const phone = "+201011112222"
 	for _, u := range []*models.User{
@@ -39,7 +39,7 @@ func TestAccountProfile(t *testing.T) {
 		}
 	}
 
-	st, owner := call("mona-token", "GET", "/auth/accounts/own-1", "")
+	st, owner := call("cs_mona", "GET", "/auth/accounts/own-1", "")
 	if st != 200 || owner["phone"] != phone || len(owner["frequent_addresses"].([]any)) != 1 || len(owner["hidden"].([]any)) != 0 {
 		t.Fatalf("a manager opens the owner: %d %v", st, owner)
 	}
@@ -56,25 +56,25 @@ func TestAccountProfile(t *testing.T) {
 			t.Errorf("the profile has %s", secret)
 		}
 	}
-	if _, employee := call("mona-token", "GET", "/auth/accounts/emp-1", ""); text(employee, "company", "id") != "own-1" || employee["people"] != nil {
+	if _, employee := call("cs_mona", "GET", "/auth/accounts/emp-1", ""); text(employee, "company", "id") != "own-1" || employee["people"] != nil {
 		t.Errorf("the employee's company: %v", employee)
 	}
-	if _, customer := call("mona-token", "GET", "/auth/accounts/cust-1", ""); customer["company"] != nil || customer["people"] != nil {
+	if _, customer := call("cs_mona", "GET", "/auth/accounts/cust-1", ""); customer["company"] != nil || customer["people"] != nil {
 		t.Errorf("a customer has no company: %v", customer)
 	}
 
-	st, masked := call("sara-token", "GET", "/auth/accounts/own-1", "")
+	st, masked := call("cs_sara", "GET", "/auth/accounts/own-1", "")
 	if st != 200 || masked["phone"] == phone || masked["phone"] == "" || masked["frequent_addresses"] != nil ||
 		!slices.Equal(masked["hidden"].([]any), []any{"contact.view", "documents.view"}) {
 		t.Errorf("support opens the owner: %d %v", st, masked)
 	}
-	if st, _ := call("sara-token", "POST", "/auth/reviewer/user-documents", `{"user_id":"own-1","reason":"r"}`); st != 403 {
+	if st, _ := call("cs_sara", "POST", "/auth/reviewer/user-documents", `{"user_id":"own-1","reason":"r"}`); st != 403 {
 		t.Errorf("support opens the documents: %d", st)
 	}
-	if st, _ := call("sara-token", "GET", "/auth/accounts/nobody", ""); st != 404 {
+	if st, _ := call("cs_sara", "GET", "/auth/accounts/nobody", ""); st != 404 {
 		t.Errorf("a missing account: %d", st)
 	}
-	if st, _ := call("sara-token", "POST", "/auth/accounts/own-1", `{}`); st != 405 {
+	if st, _ := call("cs_sara", "POST", "/auth/accounts/own-1", `{}`); st != 405 {
 		t.Errorf("POST: %d", st)
 	}
 
@@ -83,7 +83,7 @@ func TestAccountProfile(t *testing.T) {
 		t.Errorf("audit: %+v %v", recs, err)
 	}
 
-	st, named := call("sara-token", "GET", "/auth/accounts?ids=emp-1,%20own-1,emp-1,nobody", "")
+	st, named := call("cs_sara", "GET", "/auth/accounts?ids=emp-1,%20own-1,emp-1,nobody", "")
 	accounts, _ := named["accounts"].([]any)
 	if st != 200 || len(accounts) != 2 {
 		t.Errorf("look up by id: %d %v", st, named)

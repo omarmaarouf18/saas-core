@@ -11,7 +11,6 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/project/auth-service/internal/config"
-	"github.com/project/auth-service/internal/models"
 	"github.com/project/auth-service/internal/otpcrypto"
 	"github.com/project/auth-service/internal/storage"
 	"github.com/project/auth-service/internal/store"
@@ -70,16 +69,8 @@ func TestReviewerLogin_RateLimiting_3Attempts5MinLockout(t *testing.T) {
 	storeLoc, _ := storage.NewLocalStorage(tempDir, "/api/v1", cfg.DocumentSigningSecret, "", "test")
 	a := NewAuth(s, &mockOTPDispatcher{}, cfg, rdb, storeLoc)
 
-	validToken := "valid-reviewer-token-secret-123456789"
-	rev := &models.Reviewer{
-		ID:    "rev-rl-1",
-		Name:  "Rate Limit Test Reviewer",
-		Token: validToken,
-		Role:  reviewerauth.RoleAdmin,
-	}
-	if err := s.AddReviewer(ctx, rev); err != nil {
-		t.Fatalf("AddReviewer failed: %v", err)
-	}
+	validToken := "cs_rev-rl-1"
+	addStaff(t, s, "rev-rl-1", validToken, reviewerauth.RoleAdmin)
 
 	t.Run("LockoutEngagedAfter3Failures_4thAttemptRejected429", func(t *testing.T) {
 		clientIP := "198.51.100.10:45678"
@@ -174,7 +165,10 @@ func TestReviewerLogin_RateLimiting_3Attempts5MinLockout(t *testing.T) {
 		}
 	})
 
-	t.Run("SuccessResetsCounterBeforeLockout", func(t *testing.T) {
+	// A working session is not a sign-in: it must not wipe the wrong attempts
+	// that came from the same address, or one open console would give a guesser
+	// behind the same IP an endless budget.
+	t.Run("WorkingSessionDoesNotClearTheCounter", func(t *testing.T) {
 		clientIP := "198.51.100.20:54321"
 
 		// 2 failed attempts
@@ -190,7 +184,7 @@ func TestReviewerLogin_RateLimiting_3Attempts5MinLockout(t *testing.T) {
 			}
 		}
 
-		// 1 successful login resets the failure counter
+		// A valid session still works below the limit
 		reqSuccess := httptest.NewRequest(http.MethodGet, "/auth/reviewer/verify", nil)
 		reqSuccess.RemoteAddr = clientIP
 		reqSuccess.Header.Set("X-Internal-Token", a.internalServiceToken)
@@ -201,17 +195,15 @@ func TestReviewerLogin_RateLimiting_3Attempts5MinLockout(t *testing.T) {
 			t.Fatalf("expected 200 on success, got %d", recSuccess.Code)
 		}
 
-		// Next 2 failed attempts must NOT trigger lockout because counter was reset
-		for i := 1; i <= 2; i++ {
-			req := httptest.NewRequest(http.MethodGet, "/auth/reviewer/verify", nil)
-			req.RemoteAddr = clientIP
-			req.Header.Set("X-Internal-Token", a.internalServiceToken)
-			req.Header.Set("X-Reviewer-Token", fmt.Sprintf("bad-post-reset-%d", i))
-			rec := httptest.NewRecorder()
-			a.VerifyReviewer(rec, req)
-			if rec.Code != http.StatusUnauthorized {
-				t.Fatalf("expected 401 on failure %d after reset, got %d (body: %s)", i, rec.Code, rec.Body.String())
-			}
+		// The next failure is the 3rd one and must lock the address
+		req := httptest.NewRequest(http.MethodGet, "/auth/reviewer/verify", nil)
+		req.RemoteAddr = clientIP
+		req.Header.Set("X-Internal-Token", a.internalServiceToken)
+		req.Header.Set("X-Reviewer-Token", "bad-attempt-3")
+		rec := httptest.NewRecorder()
+		a.VerifyReviewer(rec, req)
+		if rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("expected 429 on the 3rd failure, got %d (body: %s)", rec.Code, rec.Body.String())
 		}
 	})
 }
@@ -259,16 +251,8 @@ func TestReviewerRateLimiting_ForwardedClientIP_TokenPrefix_GlobalCeiling(t *tes
 	storeLoc, _ := storage.NewLocalStorage(tempDir, "/api/v1", cfg.DocumentSigningSecret, "", "test")
 	a := NewAuth(s, &mockOTPDispatcher{}, cfg, rdb, storeLoc)
 
-	validToken := "valid-reviewer-token-secret-987654321"
-	rev := &models.Reviewer{
-		ID:    "rev-rl-2",
-		Name:  "Forwarded Rate Limit Reviewer",
-		Token: validToken,
-		Role:  reviewerauth.RoleAdmin,
-	}
-	if err := s.AddReviewer(ctx, rev); err != nil {
-		t.Fatalf("AddReviewer failed: %v", err)
-	}
+	validToken := "cs_rev-rl-2"
+	addStaff(t, s, "rev-rl-2", validToken, reviewerauth.RoleAdmin)
 
 	consoleIP := "172.20.0.9:50000"
 

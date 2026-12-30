@@ -22,13 +22,13 @@ The console frontend and edge ingress at `kyc.logiclinkeg.tech` enforce HTTP Bas
 ### 1.2 Reviewer Authentication Contract
 All administrative endpoints require two authentication headers:
 1. `X-Internal-Token`: Pre-shared service secret matching `INTERNAL_SERVICE_TOKEN`. The gateway strips it from every client request, so reviewer endpoints are only reachable on the internal network (the console calls each service directly over mTLS).
-2. `X-Reviewer-Token`: the session that console sign-in gave ([section 1.5](#15-console-sign-in)). A reviewer token from before sign-in codes also works here by itself, until it is renewed or its 90 days are over.
+2. `X-Reviewer-Token`: the session that console sign-in gave ([section 1.5](#15-console-sign-in)).
 
 **Verification Flow**:
 Downstream services authenticate requests via `auth-service` at `GET /auth/reviewer/verify`:
 - Checks `X-Internal-Token` and `X-Reviewer-Token`.
 - Returns HTTP 200 with reviewer metadata (`{"id": "...", "name": "...", "role": "support|manager|admin|custom", "role_name": "...", "permissions": ["jobs.view", ...], "token_expires_at": "..."}`).
-- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), and with `401` and a `code`, not counted as a failed attempt: a token past its 90 days (`reviewer_token_expired`), a stopped reviewer (`reviewer_stopped`), a reviewer whose authenticator app is not registered (`app_not_registered`), the token alone of someone who has an app (`code_required`), a session that is over (`session_ended`; for calls relayed by chat-service this one is counted, under the client's `chat:` key), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
+- Rejects a bad internal token, a missing or invalid reviewer token with `401 Unauthorized` (`{"error": "unauthorized"}`), and with `401` and a `code`, not counted as a failed attempt: a token past its 90 days (`reviewer_token_expired`), a stopped reviewer (`reviewer_stopped`), a reviewer without a registered authenticator app (`app_not_registered`), a bare reviewer token instead of a session (`code_required`), a session that is over (`session_ended`; for calls relayed by chat-service this one is counted, under the client's `chat:` key), and a locked-out key (section 1.3) with `429 Too Many Requests` (`{"error": "too many failed reviewer login attempts. Please try again in N seconds."}`).
 - The calling services (user, chat, notification, gateway) answer `401` with their own plain `{"error": ...}` body when verification fails.
 
 **Staff levels** ([ADR-0033](../adr/0033-console-staff-levels.md)): every reviewer is `support`, `manager` or `admin`, and each level can do everything the ones below it can. "level: X" under Permissions is the lowest level an endpoint accepts. The owning service enforces it: a lower level gets `403` and a `REVIEWER_ACTION_DENIED` security event:
@@ -64,9 +64,8 @@ Console sign-in has limits of its own, see [section 1.5](#15-console-sign-in).
 ### 1.5 Console Sign-in
 Two steps, both called by the console's own server with `X-Internal-Token` (ADR-0033, section 8). The gateway does not route them. Answers carry `Cache-Control: no-store`.
 
-- **`GET /admin/login`**: `{"token_only": bool}`: whether someone still has a working token from before sign-in codes. While it is `true` the sign-in page offers to use the token alone.
 - **`POST /admin/login/code`** `{"code": "..."}`: a code of any registered authenticator app, or a backup code. Nobody says who they are. **Response `200 OK`**: `{"ticket": "...", "expires_in": 300}`. Each code works once.
-- **`POST /admin/login/token`** `{"ticket": "..."}` with the reviewer token in `X-Reviewer-Token`: the token must belong to the owner of the code. **Response `200 OK`**: `{"token": "cs_...", "expires_in": 43200}`, a session for `X-Reviewer-Token`. Without a ticket only a token from before sign-in codes is taken.
+- **`POST /admin/login/token`** `{"ticket": "..."}` with the reviewer token in `X-Reviewer-Token`: the token must belong to the owner of the code. **Response `200 OK`**: `{"token": "cs_...", "expires_in": 43200}`, a session for `X-Reviewer-Token`. A ticket is always required; without one it answers `401 code_required`.
 - **`POST /admin/logout`** ends the session in `X-Reviewer-Token`: `{"status": "signed_out"}`, also when it was over already.
 
 A session lasts 12 hours at most. It ends at once when its holder is stopped or gets a new token.
@@ -76,11 +75,11 @@ A session lasts 12 hours at most. It ends at once when its holder is stopped or 
 | `401 wrong_code`, `401 wrong_token` | with `attempts_left`. A token of someone else gets the same answer as a made-up one |
 | `401 code_expired` | the ticket is unknown, used or older than 5 minutes |
 | `401 code_used_up` | fifth wrong token for this ticket |
-| `401 code_required` | a token alone, from someone who has an app |
-| `401 app_not_registered`, `reviewer_token_expired`, `reviewer_stopped` | the right token, whose holder may not sign in |
+| `401 code_required` | a token without a ticket at sign-in, or a token instead of a session on any other endpoint |
+| `401 app_not_registered`, `reviewer_token_expired`, `reviewer_stopped` | the right token, whose holder may not sign in (`app_not_registered` also covers someone without an app) |
 | `429 locked` | with `retry_after` in seconds, and `Retry-After` |
 
-**Limits on wrong codes**: 5 in 15 minutes for each browser that has signed in before (`X-Console-Device`, which the console sends only after checking its own signature on it), or for each IP address otherwise (IPv6: each /64). All browsers that never signed in share 20 an hour; backup codes are not under that limit. When Redis is down, codes are refused. A token without a ticket is under the limits of section 1.3.
+**Limits on wrong codes**: 5 in 15 minutes for each browser that has signed in before (`X-Console-Device`, which the console sends only after checking its own signature on it), or for each IP address otherwise (IPv6: each /64). All browsers that never signed in share 20 an hour; backup codes are not under that limit. When Redis is down, codes are refused.
 
 **Logs**: each wrong step writes `[CONSOLE-LOGIN] wrong code|token from "..."` and a `CONSOLE_LOGIN_FAILED` security event. `CONSOLE_SIGNED_IN` and `CONSOLE_BACKUP_CODE_USED` record the successful ones.
 

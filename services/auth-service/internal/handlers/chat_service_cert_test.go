@@ -41,10 +41,8 @@ func TestChatServiceCertificateStandsInForInternalToken(t *testing.T) {
 	if err := mongoStore.CreateUser(ctx, user); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	const reviewerToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	if err := mongoStore.AddReviewer(ctx, &models.Reviewer{ID: "rev-chat-cert", Name: "Chat Cert Reviewer", Token: reviewerToken, Role: reviewerauth.RoleAdmin}); err != nil {
-		t.Fatalf("add reviewer: %v", err)
-	}
+	const reviewerToken = "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	addStaff(t, mongoStore, "rev-chat-cert", reviewerToken, reviewerauth.RoleAdmin)
 
 	getUser := func(state *tls.ConnectionState) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/auth/user?id="+user.ID, nil)

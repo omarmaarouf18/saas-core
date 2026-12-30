@@ -43,8 +43,8 @@ func TestCUJ_I_SupportTicketLifecycle(t *testing.T) {
 	customerID := fmt.Sprintf("cust-cuj-i-%d", rnd)
 	reviewer1ID := fmt.Sprintf("rev-1-cuj-i-%d", rnd)
 	reviewer2ID := fmt.Sprintf("rev-2-cuj-i-%d", rnd)
-	rawReviewerToken1 := fmt.Sprintf("reviewer1-token-%d", rnd)
-	rawReviewerToken2 := fmt.Sprintf("reviewer2-token-%d", rnd)
+	rawReviewerToken1 := fmt.Sprintf("cs_reviewer1-token-%d", rnd)
+	rawReviewerToken2 := fmt.Sprintf("cs_reviewer2-token-%d", rnd)
 
 	_ = FlushReviewerRateLimits(ctx, cfg.RedisURI)
 	defer func() {

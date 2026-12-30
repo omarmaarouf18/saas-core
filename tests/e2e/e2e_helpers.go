@@ -611,27 +611,58 @@ func (db *StagingDB) SeedWallet(ctx context.Context, tenantID string, initialBal
 	return err
 }
 
+func sha256hex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
 // SeedReviewer stores an admin, the level every console route accepts.
 func (db *StagingDB) SeedReviewer(ctx context.Context, reviewerID, name, rawToken string) error {
 	return db.SeedReviewerWithRole(ctx, reviewerID, name, rawToken, "admin")
 }
 
-// SeedReviewerWithRole stores a reviewer of the given level (ADR-0033).
+// SeedReviewerWithRole stores a reviewer of the given level (ADR-0033) with a
+// registered authenticator app and opens a console session for rawToken.
 func (db *StagingDB) SeedReviewerWithRole(ctx context.Context, reviewerID, name, rawToken, role string) error {
-	h := sha256.Sum256([]byte(rawToken))
-	tokenDigest := hex.EncodeToString(h[:])
+	if !strings.HasPrefix(rawToken, "cs_") {
+		return fmt.Errorf("e2e: SeedReviewerWithRole: rawToken must start with cs_")
+	}
+	now := time.Now().UTC()
+	credentialDigest := sha256hex("credential-of-" + reviewerID)
 
-	reviewers := db.client.Database("staging_auth_db").Collection("reviewers")
-	_, err := reviewers.UpdateOne(
+	authDB := db.client.Database("staging_auth_db")
+	_, err := authDB.Collection("reviewers").UpdateOne(
 		ctx,
 		bson.M{"_id": reviewerID},
 		bson.M{
 			"$set": bson.M{
-				"_id":        reviewerID,
-				"name":       name,
-				"token":      tokenDigest,
-				"role":       role,
-				"created_at": time.Now().UTC(),
+				"_id":               reviewerID,
+				"name":              name,
+				"token":             credentialDigest,
+				"role":              role,
+				"app_secret":        "seeded",
+				"app_registered_at": now,
+				"token_issued_at":   now,
+				"created_at":        now,
+			},
+		},
+		options.UpdateOne().SetUpsert(true),
+	)
+	if err != nil {
+		return err
+	}
+
+	sessionDigest := sha256hex(rawToken)
+	_, err = authDB.Collection("console_logins").UpdateOne(
+		ctx,
+		bson.M{"_id": sessionDigest},
+		bson.M{
+			"$set": bson.M{
+				"_id":          sessionDigest,
+				"kind":         "session",
+				"reviewer_ids": []string{reviewerID},
+				"credential":   credentialDigest,
+				"expires_at":   now.Add(2 * time.Hour),
 			},
 		},
 		options.UpdateOne().SetUpsert(true),

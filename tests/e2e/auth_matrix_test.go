@@ -53,7 +53,7 @@ func TestAuthAndRBACMatrix(t *testing.T) {
 	customerB := fmt.Sprintf("cust-rbac-b-%d", rnd)
 
 	reviewerID := fmt.Sprintf("rev-rbac-%d", rnd)
-	rawReviewerToken := fmt.Sprintf("reviewer-token-%d", rnd)
+	rawReviewerToken := fmt.Sprintf("cs_reviewer-token-%d", rnd)
 
 	defer func() {
 		db.CleanupTestEntities(ctx, []string{tenantA, tenantB}, []string{ownerA, ownerB, courierA, courierB, customerA, customerB})
