@@ -14,7 +14,7 @@ The platform lives in six GitHub repositories and one production VM (`quickdeliv
 | `saas-core` | Go services, Flutter apps, infrastructure files, docs | `build-and-publish.yml` on push to `main` |
 | `weft` | The realtime engine, and the production chat service (`ports/saas-chat`) | The `weft-saas-chat` image tag and digest pinned in `infrastructure/deploy/docker-compose.prod.yml` |
 | `kyc-reviewer-console` | The staff console | `KYC_CONSOLE_IMAGE_TAG` in the VM's `.env` |
-| `saas-core-deploy` | Production `docker-compose.yml`, `Caddyfile`, `deploy.yml` (all synced from saas-core) | The runner on the VM, on push to `main` |
+| `saas-core-deploy` (private) | Production `docker-compose.yml`, `Caddyfile`, `deploy.yml` (all synced from saas-core) | The runner on the VM, on push to `main` |
 | `quick-delivery-mobile` | Mirror of `frontend/`; never edit it directly | `build-apk.yml` publishes the APKs |
 | `logiclink` | Company website (Vercel) | Its own Vercel deploys; gets `app-release.json` from `build-apk.yml` |
 

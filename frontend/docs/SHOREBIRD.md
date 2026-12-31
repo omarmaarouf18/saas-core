@@ -214,6 +214,7 @@ is tied to the user. Add them when the first Shorebird build goes to a store
 
 For a change a patch cannot carry, the server can refuse old versions (ADR-0018). In the
 ops console (`kyc-reviewer-console`), **App versions** sets the lowest version allowed and turns the check on. An
-older app then shows only the "update the app" page. This works today, with one gap: there
-is one download link for all apps, and it is the customer APK. An iPhone, a Play install,
-Waddify Console and Waddify Employees need their own links before the check is turned on.
+older app then shows only the "update the app" page. Each of the three
+apps gets the link of its own Android APK. One gap is left: an iPhone and a Google Play
+install get that APK link too, so they need store links before the check is turned on for
+store users.

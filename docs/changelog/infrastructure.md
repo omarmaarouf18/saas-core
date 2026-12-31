@@ -2,6 +2,88 @@
 
 This file tracks historical entries for the primary category: **Infrastructure & Tooling Changelog**.
 
+## The Deploy Asks Caddy on the Address It Listens On (CADDY-CHECK)
+
+- **Implementation Detail**: The first deploy with the Caddy health check failed although everything was healthy: `localhost` is also `::1` in the Caddy image, and Caddy listens on `127.0.0.1` only. The deploy and the rollback now ask `127.0.0.1`.
+- **Commit SHA**: ``aefeb51b682f0a62606c5c0aa3f2f16ed06636fe``
+- **Verification**: per worklog (the real Caddy image with the production Caddyfile, `scripts/test_deploy_rollback.sh`). The two production deploys after it, on 2026-12-29, succeeded.
+- **Worklog**: [docs/worklog/CADDY-CHECK.md](../worklog/CADDY-CHECK.md)
+
+## The Commit Hash Check Leaves Ignored Files Alone (MD-SHA-IGNORED)
+
+- **Implementation Detail**: The check read every `*.md` on disk, so documents in an ignored build folder blocked a push. `scripts/check-md-shas.sh`, now one script for the hook and CI, asks git: tracked files, and new files that are not ignored.
+- **Commit SHA**: ``bf9ff2c197e0c5b8b1ae12a9a38f4625070b7845``
+- **Verification**: per worklog (`scripts/test_check_md_shas.sh`, `make check`).
+- **Worklog**: [docs/worklog/MD-SHA-IGNORED.md](../worklog/MD-SHA-IGNORED.md)
+
+## Rollback to the Last Good Version, Caddyfile Included (DEPLOY-ROLLBACK, ADR-0015)
+
+- **Implementation Detail**: A deploy that passed every health check is copied to `/home/deploybot/.last-good/`, and a failed deploy goes back to it, or to `HEAD~1` until there is one. A broken `Caddyfile` stops the deploy before anything changes, and `deploy-remote.sh` now loads a changed one.
+- **Commit SHA**: ``982d26206b6ff1f536dc846cb9ab7e70735e5f89``
+- **Verification**: per worklog (`scripts/test_deploy_rollback.sh`, real Caddy image; a rollback on the production VM has not been needed to run from a recorded good version).
+- **Worklog**: [docs/worklog/DEPLOY-ROLLBACK.md](../worklog/DEPLOY-ROLLBACK.md)
+
+## GitLab Reads the Deploy State of a Private Repository (DEPLOY-PRIVATE, #13)
+
+- **Implementation Detail**: `saas-core-deploy` is private, so `scripts/continuity/gitlab-ci.sh` asks GitHub whether a commit was deployed with the read-only token in the GitLab variable `DEPLOY_STATUS_TOKEN`. Without the token the full GitLab pipeline runs. The owner creates the token (`docs/runbooks/GITHUB-DOWN.md`).
+- **Commit SHA**: ``43b11861b9b3e2a2a960be1fa75871db5cb66260``
+- **Verification**: per worklog (`scripts/test_continuity.sh`; not run from a GitLab job against the private repository).
+- **Worklog**: [docs/worklog/DEPLOY-PRIVATE.md](../worklog/DEPLOY-PRIVATE.md)
+
+## APKs for Phones Only (APK-SIZE)
+
+- **Implementation Detail**: The release APKs, universal and per ABI, no longer hold x86_64 libraries, which were 24.6 MB of the 68.7 MB universal APK. The Google Play bundle keeps them.
+- **Commit SHA**: ``2f5f67fd64042e2bf435af9212c345179b2c095b``
+- **Verification**: per worklog (local builds, `scripts/test_apk_channel.sh`, `make check`). The APKs released on 2026-12-29 hold no x86_64 and the universal one is 44 MB.
+- **Worklog**: [docs/worklog/APK-SIZE.md](../worklog/APK-SIZE.md)
+
+## App Updates Without a Store Release (SHOREBIRD-1)
+
+- **Implementation Detail**: Releases of the three apps are built with Shorebird, and `shorebird-patch.yml` publishes a patch of Dart code to installed apps. A patch cannot change native code, and images or fonts need Flutter 3.50.2 or newer. APK build numbers are the run number times 10. Guide: `frontend/docs/SHOREBIRD.md`.
+- **Commit SHA**: ``0b50e66bdc7233bdc8880bfafeb661ba9ab743ef``
+- **Related Commit SHAs**: ``2b28248dc1a08cec7e6ee863bb10086e9ee6a81e`` (docs), ``49188848567f59994b9ab6171fa4b1b23e894122`` (turned on), ``8efe4e3bfedb52a4102cadbac59a7ff9be02e9ce`` (build fixes), ``673b5d7ac7c3c1b0e4ba85ff6e943863fa9defbe`` (first patch)
+- **Verification**: per worklog (a patch of the Employees app was published and rolled back on the owner's Android phone on 2026-12-29; on iPhone and on Google Play installs it is unverified).
+- **Worklog**: [docs/worklog/SHOREBIRD-1.md](../worklog/SHOREBIRD-1.md)
+
+## The Monitor Checks the App as a User, and Logs Survive a Deploy (MONITOR-PROBE)
+
+- **Implementation Detail**: `hostcheck.sh` signs in as an ordinary customer and reads, which finds a service that is healthy but does not work. It also warns when the Telegram bot does not run. Container logs go to the systemd journal, kept 14 days and up to 1 GB; Mongo and Redis keep `json-file`.
+- **Commit SHA**: ``7b0a0a4780954fbc56cc2b4e2cc6b4de6afbc69b``
+- **Related Commit SHAs**: ``b26b6b080bf6feaf1bfbb129a18d162161a6d4ca`` (warning when the bot stops)
+- **Verification**: per worklog (`hostcheck-local.sh`, staging stack with services stopped one at a time; nothing ran on the production VM).
+- **Worklog**: [docs/worklog/MONITOR-PROBE.md](../worklog/MONITOR-PROBE.md)
+
+## Private Telegram Bot for Monitoring (MONITOR-BOT, #45)
+
+- **Implementation Detail**: Alerts come from the owner's own read-only bot, and `/status` shows the state of the server. It reads one status file, without the Docker socket. Registration needs a one-time code from the server. healthchecks.io uses the same bot, so a dead VM still alerts. Setup: `docs/runbooks/MONITORING.md`.
+- **Commit SHA**: ``ab00dd80a97d1169fc918177771c252a973b5675``
+- **Related Commit SHAs**: ``483a199b801c32d65f1e21adfed0310787de9618``, ``3f0eef2e18a848aefac7692f25c4a55cc2cc7ed0``, ``fd36bb33a9f243481cd1387b6c24dd01b5bfc7bd``
+- **Verification**: per worklog (`scripts/test_monitor_bot.sh`, `hostcheck-local.sh`; the owner installed it on the production VM and paired it).
+- **Worklog**: [docs/worklog/MONITOR-BOT.md](../worklog/MONITOR-BOT.md)
+
+## Release APKs Signed with the Upload Key (APK-UPLOAD-KEY, #60)
+
+- **Implementation Detail**: Three published releases had three different debug certificates, so no release installed over another and Google sign-in could not recognise the app. `build-apk.yml` signs with the upload key and fails without it. A phone with an older APK uninstalls it once. The variable `ALLOW_BUILD_WITHOUT_MAPS` allows a build without the Maps key.
+- **Commit SHA**: ``06837269f767a151f3aa5a1e4404a03b8ff6ce9a``
+- **Related Commit SHAs**: ``5b434fefc6b0d835ff0dfda264ccd56112c4114d`` (build without a Maps key)
+- **Verification**: per worklog (certificates read from the published APKs, `make check`).
+- **Worklog**: [docs/worklog/APK-UPLOAD-KEY.md](../worklog/APK-UPLOAD-KEY.md)
+
+## Production MongoDB Pinned (MONGO-PIN)
+
+- **Implementation Detail**: The production compose file names MongoDB 7.0.50 by tag and digest, so a release no longer upgrades and restarts the database by itself. CI, staging and the restore script keep `mongo:7`.
+- **Commit SHA**: ``19a3ec3a4fb50fbf5b3d63d63aa1629e9099fa68``
+- **Verification**: per worklog (`make check`).
+- **Worklog**: [docs/worklog/MONGO-PIN.md](../worklog/MONGO-PIN.md)
+
+## Current weft Chat Images in Production (CHAT-WEFT-UPGRADE, CHAT-WEFT-ROLES, ADR-0033)
+
+- **Implementation Detail**: Production chat moved from weft `c01e05a` to `b1088a1` (ticket transfer, staff levels) and then to `02299f5` (custom console roles, ticket trends), pinned by digest. The newer images need `MONGO_ALLOW_PLAINTEXT` and `REDIS_ALLOW_PLAINTEXT` on the internal network and the marker `jwt:store_generation` in Redis.
+- **Commit SHA**: ``bc46f197386401522fa07262e8068757d9d5dbb0``
+- **Related Commit SHAs**: ``08dc1814c7428b0e95d485a79e2fdaa891114645`` (pin of `b1088a1`), ``92c31cee113187157165ab542a52cc8c08168c10`` (pin of `02299f5`)
+- **Verification**: per worklog (`-check-env` and `tests/e2e` with `b1088a1` built from source, ticket transfer through the console; `02299f5` was not run here).
+- **Worklog**: [docs/worklog/CHAT-WEFT-UPGRADE.md](../worklog/CHAT-WEFT-UPGRADE.md), [docs/worklog/CHAT-WEFT-ROLES.md](../worklog/CHAT-WEFT-ROLES.md)
+
 ## Critical and Warning Alerts (ALERT-LEVELS, #45)
 
 - **Implementation Detail**: `hostcheck.sh` pings one healthchecks.io check for critical problems and one for warnings, and also watches OTP email, gateway 5xx answers and certificate expiry. Alerts go to Telegram. The accounts and the install on the VM are owner steps in `docs/runbooks/MONITORING.md`.
@@ -13,7 +95,8 @@ This file tracks historical entries for the primary category: **Infrastructure &
 
 - **Implementation Detail**: `make release` pushes to GitLab and GitHub, and `.github/workflows/mirror-gitlab.yml` is the safety net. When GitHub is down, `scripts/continuity/deploy-direct.sh` deploys from the laptop by running the steps of `infrastructure/deploy/deploy.yml`, and `scripts/continuity/snapshot.sh` keeps encrypted copies of the repositories. Runbook: `docs/runbooks/GITHUB-DOWN.md`.
 - **Commit SHA**: ``4e3d1a40978fc9824b7ff1ac450cd06e0dfe491f``
-- **Verification**: per worklog (drill on a throwaway VM container: first deploy, upgrade, rollback). `.gitlab-ci.yml` has not run on GitLab, and the worklog lists the parts not run end to end.
+- **Related Commit SHAs**: ``242d67137a8f18573966bf7ac8a057f2acdf3377`` (older releases stay out after a deploy from GitLab)
+- **Verification**: per worklog (drill on a throwaway VM container: first deploy, upgrade, rollback). On 2026-12-26 a release pushed only to GitLab passed there and the VM deployed it by itself. The worklog lists the parts not run end to end.
 - **Worklog**: [docs/worklog/CONTINUITY.md](../worklog/CONTINUITY.md)
 
 ## Store Rules for 2027: Foldables, Xcode 27, Privacy Manifest (STORE-2027, #64)

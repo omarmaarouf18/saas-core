@@ -2,6 +2,52 @@
 
 This file tracks historical entries for the primary category: **New Features Changelog**.
 
+## Sign-In Journey with the Pigeon (AUTH-FLIGHT)
+
+- **Implementation Detail**: At launch the pigeon flies one loop and cuts out the circle of the sign-in page. It then follows the field in use, the ring around the circle fills with the finished fields, and an error drops out of the circle. A signed-in user is greeted by name at every cold start while the home screen loads behind it; a tap skips it, and "remove animations" leaves it out. The native launch screens are plain Ink. `QdTextField` and `QdOtpInput` got optional arguments whose defaults keep the old look.
+- **Commit SHA**: ``c5d63c20a3c42679e846077133a64babfa564ded``
+- **Related Commit SHAs**: ``9d30b2e6a9b221b1c1d649aae89333cc92c13fde``, ``d9ac774ea8970402409bdc96d58233e965931b1a``, ``75e790abec2b04582e86e8f21470f324085cad0b``, ``5e0c5951ba00bcb5c6d2758f274f3bc1bc1759d7``, ``f66633491a16bd21a8850ac20fa407cb93d269c4``
+- **Verification**: per worklog (`make check`, frames of the journey rendered in the test runner, golden images; no real phone).
+- **Worklog**: [docs/worklog/AUTH-FLIGHT.md](../worklog/AUTH-FLIGHT.md)
+
+## Shorter Sign-In Pages in Console and Employees (LOGIN-SHORTEN)
+
+- **Implementation Detail**: The line under the circle is gone and the staff note is one short line, so both pages fit a 360 x 800 phone without scrolling. The customer app is unchanged.
+- **Commit SHA**: ``145309538e9ef22cd2d6b5ed41e770e8b6660346``
+- **Verification**: per worklog (`make check`; heights measured in widget tests, not on a phone).
+- **Worklog**: [docs/worklog/LOGIN-SHORTEN.md](../worklog/LOGIN-SHORTEN.md)
+
+## App Animations (MOTION-1)
+
+- **Implementation Detail**: Motion tokens (`QdMotion`, `frontend/lib/ui/motion.dart`) and eleven motions in the shared widgets and the customer and courier screens, such as the gliding courier marker and the delivered moment. All of them follow the phone's "remove animations" or "reduce motion" setting. No new package.
+- **Commit SHA**: ``79b33a32f8445bf385c2b627b970b0c4735d8aba``
+- **Related Commit SHAs**: ``e4d4353f7d1c43b7e6ac4988817bf4ea19ab28d0`` (customer and courier screens)
+- **Verification**: per worklog (`make check`, frames looked at; no real phone).
+- **Worklog**: [docs/worklog/MOTION-1.md](../worklog/MOTION-1.md)
+
+## The App Decides the Role of a Google or Apple Sign-Up (SOCIAL-ROLE-BY-APP, EMPLOYEES-NO-GOOGLE, ADR-0030, #12)
+
+- **Implementation Detail**: A new Google or Apple account made in Waddify is a customer and one made in Console is an owner with KYC pending, read from `X-App-Client`. Employees makes no account. An existing account signs in with the role it has, and the app shows the wrong-app page when needed. The Employees app then lost its Google button by the owner's decision; the server rules for it stay.
+- **Commit SHA**: ``3b0be53d3f531f80d4b320527efaa7f399969ee8``
+- **Related Commit SHAs**: ``809fb52e719772a4b0c69626d3eadf779ff00ff6`` (no Google button in Employees), ``56955a0b10ce951c31dc0b8cfe44b2cfa8f91bd0`` (docs)
+- **Verification**: per worklog (the whole flow for each app against MongoDB and Redis with a fake provider, `make check`; no real Google sign-in in Console).
+- **Worklog**: [docs/worklog/SOCIAL-ROLE-BY-APP.md](../worklog/SOCIAL-ROLE-BY-APP.md), [docs/worklog/EMPLOYEES-NO-GOOGLE.md](../worklog/EMPLOYEES-NO-GOOGLE.md)
+
+## Two-Week Comparison for the Console Overview (CONSOLE-OVERVIEW-1)
+
+- **Implementation Detail**: `GET /admin/overview/trends` in the auth, user and chat services compares the last seven days with the seven before. The services send counts and the console works out the rates. The value of the delivered jobs needs `money.view`. `jobs` has a new index on `created_at`.
+- **Commit SHA**: ``25c5ee4cc9dbe113b78e51a5dc18967aa26b9cce``
+- **Related Commit SHAs**: ``86133e726fea51e4c40a7b7052287d2fde6ab899`` (a test that failed at random)
+- **Verification**: per worklog (`admin_trends_test.go`, `auth_overview_test.go`, `chat_overview_test.go`, `make check`; `tests/e2e` was not run).
+- **Worklog**: [docs/worklog/CONSOLE-OVERVIEW-1.md](../worklog/CONSOLE-OVERVIEW-1.md)
+
+## Account and Service Profiles, and Custom Console Roles (CONSOLE-PROFILES-1, ADR-0033)
+
+- **Implementation Detail**: Opening an account or a service in the console shows everything collected about it, and owners, employees and services link to each other. What each level sees and does is one table, `rules` in `shared/infra/reviewerauth/permission.go`. Admins can make a custom role for one task; it starts empty and never holds a critical permission.
+- **Commit SHA**: ``8fefba383b94a27bff9ba4a3f64173a2a1c35b4b``
+- **Verification**: per worklog (`permission_test.go`, `admin_roles_test.go`, `admin_account_profile_test.go`, `admin_profile_test.go`, the route matrices, `make check`; `tests/e2e` was not run).
+- **Worklog**: [docs/worklog/CONSOLE-PROFILES-1.md](../worklog/CONSOLE-PROFILES-1.md)
+
 ## Console Staff Levels, Team Page, Ticket Transfer and Approval Requests (CONSOLE-LEVELS-1, CONSOLE-TEAM-1, CONSOLE-TRANSFER-1, CONSOLE-APPROVALS-1, ADR-0033, #16)
 
 - **Implementation Detail**: Every reviewer is `support`, `manager` or `admin`, and the service that owns the data enforces the level (`403 insufficient_role`); one without a level counts as `support`. Payout account details are masked, and an admin reveals them with a reason. Admins add, stop and re-level staff and renew tokens, which expire after 90 days. Managers move a ticket to a colleague. Support can ask for an action above their level, and a notification to everyone, a forced app version and giving admin access take two admins once there are two. The console pages are in `kyc-reviewer-console`, which also got a new design. Production chat follows once the current weft image is pinned.

@@ -2,6 +2,35 @@
 
 This file tracks historical entries for the primary category: **Security Fixes Changelog**.
 
+## Cash Reports Are Bounded and Compared with the Price (COD-CASH-GUARD, ADR-0007, SEC-09)
+
+- **Implementation Detail**: `actual_cash_amount` below 0 or above 1,000,000 is refused with 400; an amount near the float limit used to become infinity in the database and emptied the owner's whole order list. Cash that is not the price the apps show completes the job and sets `cash_review` for the owner and the console, and never blocks the courier. Zero still means that no amount was reported. The gates now run Go tests through `scripts/go-test-noskip.sh`, which fails on any skipped test. There is still no proof of delivery.
+- **Commit SHA**: ``68578123db2d479c0d96967060a65c2343417405``
+- **Related Commit SHAs**: ``85bb69086226053d5d879a62817852ee3039afef`` (gates fail on skipped tests)
+- **Verification**: per worklog (`TestCompleteJob_CODCashGuard` fails on the old handler, all Go suites with nothing skipped, `make check`; no real phone). The console has no name for `cash_review` yet.
+- **Worklog**: [docs/worklog/COD-CASH-GUARD.md](../worklog/COD-CASH-GUARD.md)
+
+## Revoked Tokens Stay Revoked When Redis Loses Its Data (REVOKE-GEN)
+
+- **Implementation Detail**: Revocations live only in Redis, so an empty Redis made a revoked token valid again. The key `jwt:store_generation`, shared with the weft chat, marks the store: when it is lost, every token issued before the loss is refused. The first deployment signs nobody out. The Redis step before a release is in `docs/DEPLOYMENT.md`, "Revocation marker in Redis".
+- **Commit SHA**: ``3b044e242d5d6d422fdd2500fd963ddd01dbc55d``
+- **Verification**: per worklog (`TestLostRevocationsStayRevoked`, `TestExistingMarkerCounts`, `TestUnreadableMarkerIsALoss`, `make check`; the production Redis was not read, and it was not run together with the weft chat).
+- **Worklog**: [docs/worklog/REVOKE-GEN.md](../worklog/REVOKE-GEN.md)
+
+## One MongoDB User per Service (MONGO-USERS, SEC-17)
+
+- **Implementation Detail**: Every service reads `<NAME>_MONGO_URI` and falls back to `MONGO_URI`, so each can be switched, and switched back, alone. `infrastructure/deploy/mongo-users.sh` makes users that have `readWrite` on one database. The release alone changes nothing: the owner switches the services with `docs/runbooks/MONGO-USERS.md`.
+- **Commit SHA**: ``02d29ae01c54a391f29456e5e54dc19beeb2ca34``
+- **Verification**: per worklog (`tests/e2e` as root and as the five users with the same result, `scripts/test_mongo_users.sh`; nothing ran on the production server).
+- **Worklog**: [docs/worklog/MONGO-USERS.md](../worklog/MONGO-USERS.md)
+
+## Admin Access Is Given on the Server Only (CONSOLE-ADMIN-1, ADR-0033)
+
+- **Implementation Detail**: No endpoint makes an admin any more, and an admin cannot renew another admin's token, because that returned the token to the caller. Admins are made with `onboard-reviewer` on the server. An admin can still renew their own token and stop or demote another admin.
+- **Commit SHA**: ``8c5ce21b10835e6edeb85ac86efe907d4080b665``
+- **Verification**: per worklog (`TestTeam_AdminIsServerOnly`, `make check`; `tests/e2e` was not run).
+- **Worklog**: [docs/worklog/CONSOLE-ADMIN-1.md](../worklog/CONSOLE-ADMIN-1.md)
+
 ## Console Sign-In Needs an Authenticator App and the Token (CONSOLE-TOTP, ADR-0033, #125)
 
 - **Implementation Detail**: Console sign-in now takes a 6-digit TOTP code from any standard authenticator app first (no username prompt) and then the token of the same person, exchanging them for a session of at most 12 hours stored as a digest. Token and app secret are made together and shown once, with the secret encrypted under `OTP_AES_KEY`; admins register their app and renewals on the server only (`onboard-reviewer`, with 8 single-use backup codes). Tokens from before this change keep working alone until renewed or expired (90 days), and Caddy `basic_auth` stays until everyone has signed in with a code. The console side is in `kyc-reviewer-console` (PR 11, serving nothing beyond the sign-in page before sign-in) and is not released yet; `auth-service` has to be released first.

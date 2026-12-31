@@ -34,7 +34,8 @@ file names can point at code that no longer exists.
 | [runbooks/APP-CHECK.md](runbooks/APP-CHECK.md) | Refusing apps not signed with our keys (Firebase App Check): how it works, limits, turning it on step by step | Current | |
 | [runbooks/BACKUP-RESTORE.md](runbooks/BACKUP-RESTORE.md) | Production backup, off-host push, verification, and disaster-recovery restore runbook | Current | |
 | [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md) | Deploying production without GitHub: GitLab copy and pipeline, direct SSH deploy, encrypted snapshot | Current | |
-| [runbooks/MONITORING.md](runbooks/MONITORING.md) | Production monitoring, host health snitch, disk space alert, and notification runbook | Current | |
+| [runbooks/MONGO-USERS.md](runbooks/MONGO-USERS.md) | Switching each service from the MongoDB root user to its own user, and back | Current | |
+| [runbooks/MONITORING.md](runbooks/MONITORING.md) | Production monitoring: uptime, backup and host checks, the user check, Telegram bot, logs, and what to do for each alert | Current | |
 | [runbooks/OPS-HARDEN-cutover.md](runbooks/OPS-HARDEN-cutover.md) | Caddy inside the compose stack: what still holds after the one-time move | Current | |
 | [runbooks/SOCIAL-SIGN-IN.md](runbooks/SOCIAL-SIGN-IN.md) | Sign in with Google and Apple (OAuth): flow, scopes and data, configured clients, troubleshooting, turning Apple on, adding a provider | Current | |
 | [worklog/](worklog/README.md) | One file per agent task: what was done and how it was checked | Historical | |

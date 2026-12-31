@@ -972,7 +972,7 @@ Merges the records of all five services, newest first (`created_at`, then `id`).
 ## 11. Platform Version Policy
 
 ### `GET /admin/version`
-Returns the active minimum supported version, latest release version, and mandatory store download URL enforced by `api-gateway`. Data is persisted in MongoDB (`gateway_db.platform_versions`).
+Returns the active minimum supported version, latest release version, and download URL enforced by `api-gateway`. Data is persisted in MongoDB (`gateway_db.platform_versions`). `download_url` reaches only old apps that send no `X-App-Client`: the three current apps always get the link of their own APK (`DownloadURLFor`, ADR-0018).
 
 - **Service**: `api-gateway`
 - **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`

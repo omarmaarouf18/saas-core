@@ -99,7 +99,7 @@ If package visibility remains Private, the production server must authenticate t
 ## 5. Server Provisioning & Initial Deployment
 
 ### Step 5.1: Clone Deployment Repository
-On the production VPS host, clone the dedicated deployment repository:
+On the production VPS host, clone the dedicated deployment repository. It is private: sign in as a GitHub user who can read it, with a fine-grained token that has only *Contents: Read-only* on this repository as the password.
 ```bash
 git clone https://github.com/omarmaarouf18/saas-core-deploy.git /opt/saas-platform
 cd /opt/saas-platform
@@ -139,6 +139,7 @@ USER_MONGO_DATABASE=user_db
 NOTIFICATION_MONGO_DATABASE=notification_db
 
 # MongoDB URI used by microservices over internal Docker network (saas-net)
+# (root). After the first start, give each service its own user: runbooks/MONGO-USERS.md
 MONGO_URI=mongodb://root:<MONGO_INITDB_ROOT_PASSWORD>@mongo:27017/?authSource=admin
 
 REDIS_PASSWORD=<GENERATE_STRONG_SECRET> # e.g. `openssl rand -hex 24`
@@ -225,6 +226,8 @@ FCM_PROJECT_ID=<firebase project id>
 # the key to the VM's IP and to Places API (New), Geocoding API and Routes API.
 GOOGLE_MAPS_SERVER_KEY=
 ```
+
+To move a running installation from the root user to one MongoDB user per service (SEC-17), follow [runbooks/MONGO-USERS.md](runbooks/MONGO-USERS.md).
 
 > [!CAUTION]
 > **Never drop the `saas_platform` database.** In production it holds all chat data (messages, tickets and conversations): the chat service reads the database named by `MONGO_INITDB_DATABASE`, not a `chat_db`. Older versions of this guide said to drop it after the split into one database per service; that advice was wrong for chat. Renaming any of these databases needs a `mongodump`/`mongorestore` migration, never a reset.

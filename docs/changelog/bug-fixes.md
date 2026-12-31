@@ -4,6 +4,58 @@ This file tracks historical entries for the primary category: **Bug Fixes Change
 
 ---
 
+## The Forced Update Is Safe to Turn On (FORCE-UPDATE, ADR-0018, #7)
+
+- **Implementation Detail**: With enforcement on, the gateway also blocked the console's `/admin/version`, the chat socket and the notification stream; they are exempt now. Each app gets the link of its own APK (`DownloadURLFor`), and an old single app gets the release page. The `download_url` stored in the console reaches old installs only. Release notes are in Arabic and English. Enforcement is still off.
+- **Commit SHA**: ``b3e2b1af4b8d28aa54d10203c5e9df8259ac6238``
+- **Verification**: per worklog (old and new gateway in a throwaway copy of the production stack, `scripts/test_apk_channel.sh`, `hostcheck-local.sh`, frontend tests).
+- **Worklog**: [docs/worklog/FORCE-UPDATE.md](../worklog/FORCE-UPDATE.md)
+
+## A Huge Page Number No Longer Breaks the Payout and Reconciliation Lists (PAGINATION-ADMIN, #42)
+
+- **Implementation Detail**: Both admin lists use the shared pagination parser. A huge `page` overflowed the offset and answered 500; it is an empty page now.
+- **Commit SHA**: ``1a58f82e3f7b40d1a5a5900625ed4aed00d9d1e2``
+- **Verification**: per worklog (`TestAdminPayout_Pagination`, `TestAdminReconciliation_Pagination`, `make check`).
+- **Worklog**: [docs/worklog/PAGINATION-ADMIN.md](../worklog/PAGINATION-ADMIN.md)
+
+## Location Text That App Store Connect Asks For (IOS-LOCATION)
+
+- **Implementation Detail**: `Info.plist` has `NSLocationAlwaysAndWhenInUseUsageDescription`. The app still asks for location only while in use. It needs a new store build.
+- **Commit SHA**: ``ee1335b4b837f3fc360ca042e70b03d4a05cc1c4``
+- **Verification**: per worklog (`scripts/test_ios_location_usage.sh`, `make check`; no iOS build).
+- **Worklog**: [docs/worklog/IOS-LOCATION.md](../worklog/IOS-LOCATION.md)
+
+## The Apps Open Without Waiting for Firebase (PERF-START)
+
+- **Implementation Detail**: `main()` waited up to 5 seconds for Firebase; it now starts after the first frame. A restored session asks for its profile and notification history once instead of twice, at most 40 service photos stay in memory, and the owner's order list builds only the rows near the screen.
+- **Commit SHA**: ``662493a51662ca203d0cf6db67a69481da6f3731``
+- **Verification**: per worklog (`make check`, measured in tests with a simulated delay; no real phone).
+- **Worklog**: [docs/worklog/PERF-START.md](../worklog/PERF-START.md)
+
+## Brand Images in the Apps (BRAND-ASSETS)
+
+- **Implementation Detail**: The Android push accent and the Android 12 launch screen use the current palette, the iOS Console and Employees apps have their own icons, and web, macOS and Windows no longer carry the Flutter logo. Decline on the price offer page takes the width of its label. AUTH-FLIGHT later removed the mark from the launch screens.
+- **Commit SHA**: ``9144852260abdeca1ed05ee257db3d547e752a9f``
+- **Related Commit SHAs**: ``19378f8b2981ce9086402945f580cd55e2107912`` (Decline button)
+- **Verification**: per worklog (`make check`; no iOS build, no real phone).
+- **Worklog**: [docs/worklog/BRAND-ASSETS.md](../worklog/BRAND-ASSETS.md)
+
+## Chat Attachments in the Backup, and Two Deploy Gaps (BACKUP-WEFT-CHAT)
+
+- **Implementation Detail**: The daily backup and the restore cover the weft chat's attachments volume, and `scripts/test_backup_volumes.sh` fails when a new production volume is forgotten. A fresh VM gets a certificate for the reviewer console. The per-ABI links of `app-release.json` point at files that exist.
+- **Commit SHA**: ``29f035d3db5bd10441e485704ce15f2aa6e9bbf7``
+- **Related Commit SHAs**: ``c28ed123430336c0e63d71801d24289114c61623`` (reviewer console certificate), ``55965bfa581f9f6e5bb7712950ba3cff28df2b99`` (per-ABI APK links)
+- **Verification**: per worklog (`e2e-local.sh`; a production run on 2026-12-26 backed the volume up. A restore of such a run is unverified).
+- **Worklog**: [docs/worklog/BACKUP-WEFT-CHAT.md](../worklog/BACKUP-WEFT-CHAT.md)
+
+## A Database Outage Is Not "Missing" (CODE-AUDIT-1)
+
+- **Implementation Detail**: When the database does not answer, handlers return 503 `service_unavailable` instead of "not found", "free plan" or an empty list, and the app keeps the session unless the refresh is really refused. Unused code is gone. The marketplace list reads subscriptions with one query, and the gateway keeps 64 idle connections per service.
+- **Commit SHA**: ``bacd9ca7831ba901532b0fcc5f18bbc2abf46249``
+- **Related Commit SHAs**: ``42818b8dbbf8e696ef4a241290e692c5ef362f9a`` (the app keeps the session), ``80b63b1c70966aa9c05c6793a2b6aac012582986`` (unused code), ``120e5f3d0957e31044a59ced6ba426043e4f7716`` (performance)
+- **Verification**: per worklog (new tests failed before the fix, `go test ./...` in four services, `flutter test`; not run on a deployed stack).
+- **Worklog**: [docs/worklog/CODE-AUDIT-1.md](../worklog/CODE-AUDIT-1.md)
+
 ## Services Finish Requests in Flight Before They Stop, and Dead Notification Streams Are Noticed (QUICK-FIXES-1)
 
 - **Implementation Detail**: api-gateway, auth-service, user-service and notification-service exited as soon as a shutdown began, so a deploy could cut a request off. `handlerutil.ServeTLS` now waits up to 7 s for them, and open notification streams are broken at once so they do not hold it up. An idle stream carries a heartbeat every 30 s, announced in `X-Heartbeat-Seconds`; an app that knows it reconnects after three missed ones.

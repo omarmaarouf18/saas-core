@@ -188,11 +188,10 @@ A platform whose store credentials (`PLAY_*`/`ANDROID_*` or `ASC_*`/`APPLE_TEAM_
 - iOS push is off: no `GoogleService-Info.plist`, no APNs key, no push
   entitlement yet (frontend/docs/PUSH.md, "iOS later"). The app starts
   without it.
-- iOS uses one app icon for all three apps (Android has per-flavor icons).
 - iOS purpose strings are English only.
-- If the version gate forces an update, its `download_url` points to the
-  Android APK, also on iOS and for Play testers (per-client gate is an open
-  item in ADR-0030).
+- If the version gate forces an update, each app gets the link of its own
+  Android APK, also on iOS and for Play testers: there are no store links yet
+  (ADR-0018).
 - `Gemfile.lock` is not committed yet: the first runs upload it as an
   artifact (`Gemfile.lock-android`/`-ios`); commit it to pin Fastlane.
 
