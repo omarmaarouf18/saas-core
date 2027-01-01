@@ -2,6 +2,13 @@
 
 This file tracks historical entries for the primary category: **Infrastructure & Tooling Changelog**.
 
+## Switch Production Domain to waddify.net (DOMAIN-WADDIFY)
+
+- **Implementation Detail**: Replaced `logiclinkeg.tech` with `waddify.net` (`api.waddify.net` and `admin.waddify.net`) across production/staging Caddyfiles, monitor scripts (`hostcheck.sh`, `install.sh`), `chat-service` console origin allowlist, mobile CI/Fastlane `API_BASE_URL` defaults, and active docs.
+- **Commit SHA**: ``9356e6451c1aa65df2fe92fcd15dc5bed97fd495``
+- **Verification**: per worklog (`make check` scoped gate passed including `chat-service`, `shared/infra`, `contracts`, `e2e-hermetic`, `compose`, and 1,755 Flutter tests).
+- **Worklog**: [docs/worklog/DOMAIN-WADDIFY.md](../worklog/DOMAIN-WADDIFY.md)
+
 ## The Deploy Asks Caddy on the Address It Listens On (CADDY-CHECK)
 
 - **Implementation Detail**: The first deploy with the Caddy health check failed although everything was healthy: `localhost` is also `::1` in the Caddy image, and Caddy listens on `127.0.0.1` only. The deploy and the rollback now ask `127.0.0.1`.

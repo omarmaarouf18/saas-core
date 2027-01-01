@@ -52,7 +52,7 @@ defaults from `infrastructure/.env.example`.
   HS256 is accepted only while `JWT_ACCEPT_HS256=true`, or when no keys are set (CHAT-WEFT, `docs/DEPLOYMENT.md`).
 - Real-time hubs fan out across replicas over Redis Pub/Sub and fall back to local-only delivery (ADR-0005).
 - Rate limiters are Redis-backed and fail closed when Redis is unreachable (`shared/infra/ratelimit`).
-- Edge Caddy blocks `/api/v1/admin/*` and `/admin/*` from external access (`infrastructure/deploy/Caddyfile`). The ops console domain (`kyc.logiclinkeg.tech`) has its own sign-in with an app code and token (not released yet); Caddy `basic_auth` stays until everyone has signed in with a code.
+- Edge Caddy blocks `/api/v1/admin/*` and `/admin/*` from external access (`infrastructure/deploy/Caddyfile`). The ops console domain (`admin.waddify.net`) has its own sign-in with an app code and token (not released yet); Caddy `basic_auth` stays until everyone has signed in with a code.
 - Internal calls use mTLS plus `X-Internal-Token`. On the four routes the weft chat calls, a verified `chat-service` certificate replaces the token. The gateway listener verifies client certificates chaining to the internal CA (`servertls.Config`) when present, and strips `X-Internal-Token` from external client requests.
 - Reviewer console requests on `saas-net` pass `X-Console-Client-IP`, trusted by the gateway only after `X-Internal-Token` check for auth-service rate limiting (`reviewerClientIP`).
 - Version config store is MongoDB-backed (`gateway_db.platform_versions`) and fails closed on connection error in production (`openGatewayStores`, ADMIN-API-FIX). `/api/v1/admin/version-config` uses its own `X-Admin-Token` (`ADMIN_API_TOKEN`), not the internal token (SEC-02).
