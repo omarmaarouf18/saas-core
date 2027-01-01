@@ -21,7 +21,7 @@ The platform lives in six GitHub repositories and one production VM (`quickdeliv
 A GitLab copy of saas-core can test, build and deploy when GitHub is down: [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md).
 
 > [!NOTE]
-> **Client Application Repositories & Scoping**: Per [ADR-0013](adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0021](adr/0021-kyc-kyb-kye-reviewer-console.md), [ADR-0022](adr/0022-account-suspension-and-reviewer-directory.md), [ADR-0023](adr/0023-modular-ops-console-expansion.md), and [ADR-0033](adr/0033-console-staff-levels.md), reviewer and administrative capabilities are strictly excluded from `frontend/` (`quick-delivery-mobile`). A standalone Reviewer & Operations Console exists at `omarmaarouf18/kyc-reviewer-console` (port 8090, `kyc.logiclinkeg.tech`), with 14 pages: Overview, Approval requests, Verification, Accounts, Jobs, Services moderation, Disputes, Subscriptions, Tickets, Payouts, Audit, App versions, Notifications, and Team. Staff see the pages of their level: support, manager or admin (see [docs/api/ADMIN_API.md](api/ADMIN_API.md)).
+> **Client Application Repositories & Scoping**: Per [ADR-0013](adr/0013-support-agent-console-as-separate-client-application.md), [ADR-0021](adr/0021-kyc-kyb-kye-reviewer-console.md), [ADR-0022](adr/0022-account-suspension-and-reviewer-directory.md), [ADR-0023](adr/0023-modular-ops-console-expansion.md), and [ADR-0033](adr/0033-console-staff-levels.md), reviewer and administrative capabilities are strictly excluded from `frontend/` (`quick-delivery-mobile`). A standalone Reviewer & Operations Console exists at `omarmaarouf18/kyc-reviewer-console` (port 8090, `admin.waddify.net`), with 14 pages: Overview, Approval requests, Verification, Accounts, Jobs, Services moderation, Disputes, Subscriptions, Tickets, Payouts, Audit, App versions, Notifications, and Team. Staff see the pages of their level: support, manager or admin (see [docs/api/ADMIN_API.md](api/ADMIN_API.md)).
 
 ```mermaid
 flowchart TD
@@ -59,7 +59,7 @@ flowchart TD
     end
 
     subgraph WebRepo["Marketing Website Repo: omarmaarouf18/logiclink"]
-        VERCEL["Vercel Hosted Web App\n(logiclinkeg.tech)"]
+        VERCEL["Vercel Hosted Web App\n(waddify.net)"]
         APP_RELEASE_JSON["app-release.json\n(Live download link metadata)"]
     end
 

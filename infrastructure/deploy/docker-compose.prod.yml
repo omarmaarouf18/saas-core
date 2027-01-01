@@ -393,7 +393,7 @@ services:
   # ---------------------------------------------------------------------------
   # Internal-network component that holds the internal token and proxies
   # reviewer actions to auth-service. NOT publicly bound: the `caddy` service
-  # below terminates kyc.<domain> and reaches it on saas-net.
+  # below terminates admin.<domain> and reaches it on saas-net.
   # Image is built by omarmaarouf18/kyc-reviewer-console's own CI; pin via
   # KYC_CONSOLE_IMAGE_TAG in .env (no latest fallback, deploy preflight fails if unset).
   kyc-reviewer-console:

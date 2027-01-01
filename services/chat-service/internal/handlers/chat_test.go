@@ -1761,7 +1761,7 @@ func TestIsOriginAllowed(t *testing.T) {
 	}{
 		{"", true},                                // non-browser client (no Origin)
 		{"http://localhost:3000", true},           // exact match
-		{"https://kyc.logiclinkeg.tech", true},    // official reviewer console origin
+		{"https://admin.waddify.net", true},       // official reviewer console origin
 		{"https://localhost:3000", false},         // scheme mismatch
 		{"http://localhost:3000.evil.com", false}, // suffix spoof
 		{"http://evil.com", false},                // foreign origin
@@ -1773,16 +1773,16 @@ func TestIsOriginAllowed(t *testing.T) {
 	}
 
 	// Comma-separated allow-list support matching api-gateway
-	multi := &Chat{allowedOrigin: "https://logiclinkeg.tech, https://app.logiclinkeg.tech"}
+	multi := &Chat{allowedOrigin: "https://waddify.net, https://app.waddify.net"}
 	multiCases := []struct {
 		origin string
 		want   bool
 	}{
 		{"", true},
 		{"http://localhost:3000", true},
-		{"https://logiclinkeg.tech", true},
-		{"https://app.logiclinkeg.tech", true},
-		{"https://kyc.logiclinkeg.tech", true},
+		{"https://waddify.net", true},
+		{"https://app.waddify.net", true},
+		{"https://admin.waddify.net", true},
 		{"https://evil.com", false},
 	}
 	for _, tc := range multiCases {

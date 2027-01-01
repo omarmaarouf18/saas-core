@@ -4,10 +4,10 @@
 }
 
 # API Gateway & KYC Console reverse proxy for Staging
-# In production, Caddy routes api.logiclinkeg.tech to api-gateway and kyc.logiclinkeg.tech to kyc-reviewer-console.
-# Here in staging, Caddy routes :80 (and kyc.* hosts) to ensure full proxy-layer fidelity.
+# In production, Caddy routes api.waddify.net to api-gateway and admin.waddify.net to kyc-reviewer-console.
+# Here in staging, Caddy routes :80 (and admin.* hosts) to ensure full proxy-layer fidelity.
 :80 {
-    @console host kyc.* kyc.localhost
+    @console host admin.* admin.localhost kyc.* kyc.localhost
     handle @console {
         reverse_proxy http://kyc-reviewer-console:8090
     }

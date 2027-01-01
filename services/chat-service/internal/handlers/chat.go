@@ -1144,7 +1144,7 @@ func (c *Chat) isOriginAllowed(origin string) bool {
 			return true
 		}
 	}
-	if origin == "https://kyc.logiclinkeg.tech" {
+	if origin == "https://admin.waddify.net" {
 		return true
 	}
 	return false

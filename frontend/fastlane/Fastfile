@@ -75,7 +75,7 @@ def google_url_scheme(app)
 end
 
 def flutter_args(app, name: build_name, number: build_number)
-  api = ENV["API_BASE_URL"].to_s.empty? ? "https://api.logiclinkeg.tech/api/v1" : ENV["API_BASE_URL"]
+  api = ENV["API_BASE_URL"].to_s.empty? ? "https://api.waddify.net/api/v1" : ENV["API_BASE_URL"]
   [
     "--flavor", app,
     "--build-name=#{name}",

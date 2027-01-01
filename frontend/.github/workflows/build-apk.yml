@@ -154,7 +154,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.waddify.net/api/v1' }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
           # Google sign-in; off while empty (docs/SOCIAL_SIGN_IN.md).
           GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID }}
@@ -271,7 +271,7 @@ jobs:
           owner: omarmaarouf18
           repositories: logiclink
 
-      - name: Publish release info to logiclinkeg.tech website
+      - name: Publish release info to waddify.net website
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -345,7 +345,7 @@ jobs:
           echo "- **Version**: \`${{ steps.vars.outputs.full_version }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Artifact Name**: \`app-release-${{ steps.vars.outputs.short_sha }}\` (waddify, waddify-console, waddify-employees: universal + one per ABI; app-release.apk = waddify.apk)" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: \`${{ steps.vars.outputs.short_sha }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **API Base URL**: \`${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **API Base URL**: \`${{ vars.API_BASE_URL || 'https://api.waddify.net/api/v1' }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Push**: ${{ steps.firebase.outputs.push == 'enabled' && 'enabled' || 'push disabled in this build (GOOGLE_SERVICES_JSON_B64 not set)' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Shorebird patches**: ${{ steps.shorebird.outputs.enabled == 'true' && 'on, for the universal APKs' || 'off in this build (docs/SHOREBIRD.md)' }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY

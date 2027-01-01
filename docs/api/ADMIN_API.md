@@ -7,8 +7,8 @@ This specification defines the HTTP API contract exposed by `saas-core` for the 
 ## 1. Edge Security & Authentication Architecture
 
 ### 1.1 Edge Ingress (Caddy)
-Caddy terminates TLS for the console at `kyc.logiclinkeg.tech` and proxies traffic directly to `kyc-reviewer-console:8090` over `saas-net`. Authentication happens in the console sign-in ([section 1.5](#15-console-sign-in)), not at Caddy.
-- **Security Headers** (set by Caddy on every `kyc.logiclinkeg.tech` response, `infrastructure/deploy/Caddyfile`):
+Caddy terminates TLS for the console at `admin.waddify.net` and proxies traffic directly to `kyc-reviewer-console:8090` over `saas-net`. Authentication happens in the console sign-in ([section 1.5](#15-console-sign-in)), not at Caddy.
+- **Security Headers** (set by Caddy on every `admin.waddify.net` response, `infrastructure/deploy/Caddyfile`):
   - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
   - `Content-Security-Policy: frame-ancestors 'none';`
   - `X-Frame-Options: DENY`
@@ -352,7 +352,7 @@ Lists business services with filters for tenant, moderation status, and photo pr
       "id": "svc-555",
       "tenant_id": "tenant-fast-courier",
       "name": "Express Same-Day Delivery",
-      "photo_url": "https://storage.logiclinkeg.tech/services/svc-555.jpg",
+      "photo_url": "https://storage.waddify.net/services/svc-555.jpg",
       "is_hidden": true,
       "hidden_reason": "Prohibited items listed in description",
       "hidden_by": "rev-sarah-1",
@@ -976,7 +976,7 @@ Returns the active minimum supported version, latest release version, and downlo
 
 - **Service**: `api-gateway`
 - **Permissions**: Reviewer Token (level: admin) & `X-Internal-Token`
-- **Reachability**: internal network only, enforced three ways. (1) The gateway answers `403` (`internal client certificate required`) unless the TLS connection presented a client certificate signed by the internal CA (`TLS_CA_PATH`); the console and auth-service present theirs, the edge Caddy hop and internet clients do not. (2) The production edge answers `404` for `/admin`, `/admin/*` and `/api/v1/admin/*` on `api.logiclinkeg.tech` (staging blocks `/admin`, `/admin/*`). (3) There is no `/api/v1/admin/version` alias: the gateway's own mux handlers do not go through the proxy's `X-Internal-Token` strip. The console calls `${GATEWAY_INTERNAL_URL}/admin/version` (`https://api-gateway:${API_GATEWAY_PORT}` on saas-net, SNI `api-gateway`, which gets the gateway's internal certificate).
+- **Reachability**: internal network only, enforced three ways. (1) The gateway answers `403` (`internal client certificate required`) unless the TLS connection presented a client certificate signed by the internal CA (`TLS_CA_PATH`); the console and auth-service present theirs, the edge Caddy hop and internet clients do not. (2) The production edge answers `404` for `/admin`, `/admin/*` and `/api/v1/admin/*` on `api.waddify.net` (staging blocks `/admin`, `/admin/*`). (3) There is no `/api/v1/admin/version` alias: the gateway's own mux handlers do not go through the proxy's `X-Internal-Token` strip. The console calls `${GATEWAY_INTERNAL_URL}/admin/version` (`https://api-gateway:${API_GATEWAY_PORT}` on saas-net, SNI `api-gateway`, which gets the gateway's internal certificate).
 - **Response `200 OK`**:
 ```json
 {

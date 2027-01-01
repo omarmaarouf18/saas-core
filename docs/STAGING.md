@@ -22,7 +22,7 @@ The staging stack runs identical production container build targets (`target: pr
 | :--- | :--- | :--- | :--- |
 | **Orchestration** | Docker Compose (`air` hot reload) | Docker Compose (`target: prod` binaries) | Docker Compose on one VM (images from GHCR) |
 | **Ingress Proxy** | Direct API Gateway port mapping (`8080`) | **Caddy** Reverse Proxy (`8088`, `8091`) | **Caddy** (`80`/`443`) |
-| **Console Edge** | Direct port mapping | Host/port routed via Caddy (`:8091`) | `kyc.logiclinkeg.tech` |
+| **Console Edge** | Direct port mapping | Host/port routed via Caddy (`:8091`) | `admin.waddify.net` |
 | **Datastores** | Dev MongoDB (`27017`), Redis (`6380`) | **Isolated** Mongo (`27018`), Redis (`6381`) | MongoDB and Redis containers on the same VM |
 | **TLS / mTLS** | Optional / Self-signed | **Enforced mTLS** between all services | Enforced mTLS + Public CA Edge |
 | **Chat** | `services/chat-service` | `services/chat-service` | weft image (`weft-saas-chat`) |
