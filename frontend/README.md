@@ -15,7 +15,7 @@ This repository is **mobile-app-only**. All backend microservices, Go source cod
 * **Backend Source Code**: [omarmaarouf18/saas-core](https://github.com/omarmaarouf18/saas-core) (contains `api-gateway`, `auth-service`, `chat-service`, `notification-service`, `user-service`).
 * **Production Deployment Infrastructure**: [omarmaarouf18/saas-core-deploy](https://github.com/omarmaarouf18/saas-core-deploy) (Docker Compose, Caddy TLS reverse proxy).
 
-The application communicates with the backend via the API Gateway REST and WebSocket endpoints. By default, production release builds target `https://api.logiclinkeg.tech/api/v1`.
+The application communicates with the backend via the API Gateway REST and WebSocket endpoints. By default, production release builds target `https://api.waddify.net/api/v1`.
 
 ---
 
@@ -111,7 +111,7 @@ Locally (same Flutter version): `flutter test --update-goldens test/features tes
 This repository includes a continuous integration workflow (`.github/workflows/build-apk.yml`) that automatically compiles release APKs:
 
 1. **Trigger**: Executes automatically whenever new commits land on `main` (via automated sync from `saas-core`).
-2. **Build Configuration**: Flutter pinned to 3.44.9. For each of the three apps it builds a universal release APK and one APK per ABI (armeabi-v7a, arm64-v8a; no x86_64), with `--build-number=<run number x 10>`, `API_BASE_URL` from the repository variable `vars.API_BASE_URL` (default `https://api.logiclinkeg.tech/api/v1`) and `APP_VERSION=<pubspec version>+<build number>` (sent as `X-App-Version`). The build stops when the signing secrets or `MAPS_API_KEY` are missing.
+2. **Build Configuration**: Flutter pinned to 3.44.9. For each of the three apps it builds a universal release APK and one APK per ABI (armeabi-v7a, arm64-v8a; no x86_64), with `--build-number=<run number x 10>`, `API_BASE_URL` from the repository variable `vars.API_BASE_URL` (default `https://api.waddify.net/api/v1`) and `APP_VERSION=<pubspec version>+<build number>` (sent as `X-App-Version`). The build stops when the signing secrets or `MAPS_API_KEY` are missing.
 3. **Downloading Built APKs**:
    - The **Releases** page has every build, or open the latest **Build Release APKs** run in the **Actions** tab and download the artifact `app-release-<short_sha>`.
    - Files: `waddify.apk`, `waddify-console.apk`, `waddify-employees.apk` (universal, work on any phone), and the same names with `-<abi>`. `app-release.apk` is a copy of `waddify.apk`, kept for the in-app update link.

@@ -60,7 +60,7 @@ env:
   # Only for tool/shorebird_mode.sh: a patch is always built with the Flutter
   # of its release.
   FLUTTER_VERSION: '3.44.9'
-  API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.logiclinkeg.tech/api/v1' }}
+  API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.waddify.net/api/v1' }}
   WADDIFY_APPS: ${{ inputs.apps }}
   RELEASE_VERSION: ${{ inputs.release_version }}
   TRACK: ${{ inputs.track }}

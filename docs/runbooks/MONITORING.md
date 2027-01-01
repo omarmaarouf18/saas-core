@@ -105,9 +105,9 @@ Create an account and one HTTPS monitor, every 5 minutes, with email alerts:
 
 | Monitor | URL | Expected |
 | :--- | :--- | :--- |
-| `qd-api-health` | `https://api.logiclinkeg.tech/health` | HTTP 200 |
+| `qd-api-health` | `https://api.waddify.net/health` | HTTP 200 |
 
-There is no monitor for the console (`kyc.logiclinkeg.tech`), by owner
+There is no monitor for the console (`admin.waddify.net`), by owner
 decision. Asked by hand, its healthy answer is HTTP 200 with the sign-in page.
 The free plan cannot send to Telegram.
 

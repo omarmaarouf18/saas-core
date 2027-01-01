@@ -106,12 +106,12 @@ if [ "${1:-}" = "--set-bot" ]; then
 	exit 0
 fi
 if [ "${1:-}" = "--set-probe" ]; then
-	api="${PROBE_URL:-https://api.logiclinkeg.tech}/api/v1/auth"
+	api="${PROBE_URL:-https://api.waddify.net}/api/v1/auth"
 	call() { # call <method> <path>, curl config lines (secrets) on stdin; prints the answer
 		curl -K - --silent --show-error --max-time 20 --request "$1" -H 'Content-Type: application/json' "$api/$2"
 	}
 	field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
-	email="monitor-probe@logiclinkeg.tech"
+	email="monitor-probe@waddify.net"
 	printf 'Email of the new test account, Enter for %s\n> ' "$email"
 	IFS= read -r typed
 	email="${typed:-$email}"

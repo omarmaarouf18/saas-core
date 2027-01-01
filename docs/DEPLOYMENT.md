@@ -13,7 +13,7 @@ Source code, deployment, mobile builds and the marketing site live in separate r
 3. **`omarmaarouf18/kyc-reviewer-console`**: the internal staff console. Its image tag is `KYC_CONSOLE_IMAGE_TAG` in the VM's `.env`.
 4. **`omarmaarouf18/saas-core-deploy`**: the production `docker-compose.yml`, `Caddyfile` and `deploy.yml`, all three written by saas-core's pipeline, plus `.env.example`. The production host pulls only from here: no source code, Go compiler or Flutter SDK is needed on it.
 5. **`omarmaarouf18/quick-delivery-mobile`**: mirror of `frontend/` that builds and publishes the release APKs.
-6. **`omarmaarouf18/logiclink`**: company website on Vercel (`logiclinkeg.tech`); gets `app-release.json` from the APK pipeline.
+6. **`omarmaarouf18/logiclink`**: company website on Vercel (`waddify.net`); gets `app-release.json` from the APK pipeline.
 
 When GitHub is down, a GitLab copy of saas-core can build and deploy instead: [runbooks/GITHUB-DOWN.md](runbooks/GITHUB-DOWN.md).
 
@@ -202,7 +202,7 @@ JWT_ACCEPT_HS256=false
 
 # chat-service runs the weft port (CHAT-WEFT2). It needs JWT_PUBLIC_KEYS above and the
 # exact browser origins allowed to open /chat/ws, comma-separated ("*" is not accepted).
-CHAT_ALLOWED_ORIGINS=https://kyc.yourdomain.com
+CHAT_ALLOWED_ORIGINS=https://admin.yourdomain.com
 
 # AES-256 Key for OTP encryption at rest (64 hex chars / 32 bytes via `openssl rand -hex 32`)
 OTP_AES_KEY=<GENERATE_64_HEX_CHARS>
@@ -390,15 +390,15 @@ Caddy is integrated directly into `docker-compose.yml` as a first-class service 
 #### 1. Deployment `Caddyfile` Configuration
 The source of truth for the production reverse proxy is `infrastructure/deploy/Caddyfile` (mirrored to `saas-core-deploy/Caddyfile`), mounted read-only into `saas-caddy` at `/etc/caddy/Caddyfile`:
 
-- `api.logiclinkeg.tech`: answers `404` for `/api/v1/admin`, `/api/v1/admin/*`, `/admin` and `/admin/*`, and proxies everything else to `https://api-gateway:8080`.
-- `kyc.logiclinkeg.tech`: security headers in front of `kyc-reviewer-console:8090` (part 3 below).
+- `api.waddify.net`: answers `404` for `/api/v1/admin`, `/api/v1/admin/*`, `/admin` and `/admin/*`, and proxies everything else to `https://api-gateway:8080`.
+- `admin.waddify.net`: security headers in front of `kyc-reviewer-console:8090` (part 3 below).
 
 Read the file itself for the exact directives. To change it, edit it in saas-core and release; an edit in `saas-core-deploy` is overwritten by the next release.
 
 > [!IMPORTANT]
 > **Internal Service Name Resolution & Port Isolation**:
 > - The `reverse_proxy` target is `https://api-gateway:8080` over the internal `saas-net` bridge network. `api-gateway` does NOT publish port 8080 on the host interface.
-> - The admin paths (`/api/v1/admin/*` and `/admin/*`) return `404` at Caddy for `api.logiclinkeg.tech`. The version API can be called from the staff console, or locally from the VM via `docker exec saas-api-gateway` using the `X-Admin-Token` header.
+> - The admin paths (`/api/v1/admin/*` and `/admin/*`) return `404` at Caddy for `api.waddify.net`. The version API can be called from the staff console, or locally from the VM via `docker exec saas-api-gateway` using the `X-Admin-Token` header.
 
 > [!NOTE]
 > **Trusted Proxy IP Configuration (`TRUSTED_PROXY_IPS`)**:
@@ -415,9 +415,9 @@ volumes:
 ```
 
 #### 3. Reviewer Console Route (saas-core ADR-0021)
-The KYC/KYB/KYE reviewer console (`kyc-reviewer-console` service) is kept off the public API surface: it holds `INTERNAL_SERVICE_TOKEN` and exists precisely because reviewer endpoints cannot be reached through the public gateway. It is exposed on its own subdomain (`kyc.logiclinkeg.tech`) so remote reviewers can reach it over HTTPS.
+The KYC/KYB/KYE reviewer console (`kyc-reviewer-console` service) is kept off the public API surface: it holds `INTERNAL_SERVICE_TOKEN` and exists precisely because reviewer endpoints cannot be reached through the public gateway. It is exposed on its own subdomain (`admin.waddify.net`) so remote reviewers can reach it over HTTPS.
 
-Caddy terminates TLS on `kyc.logiclinkeg.tech` and adds edge security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, and `X-Frame-Options: DENY`). Access is gated by the console's own sign-in: the console serves only its sign-in page until someone entered the code of a registered authenticator app and the token of the same person. Every API call is then checked by `auth-service` (ADR-0033, section 8).
+Caddy terminates TLS on `admin.waddify.net` and adds edge security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, and `X-Frame-Options: DENY`). Access is gated by the console's own sign-in: the console serves only its sign-in page until someone entered the code of a registered authenticator app and the token of the same person. Every API call is then checked by `auth-service` (ADR-0033, section 8).
 
 ##### Owner Steps: Reviewer Console Setup
 Follow these steps on the production VM to set or update the console image:
@@ -438,8 +438,8 @@ Follow these steps on the production VM to set or update the console image:
    ```
 
 3. **Verify**:
-   - `curl -i https://kyc.logiclinkeg.tech/` answers `200` with the sign-in page and the three security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`).
-   - `curl -i https://kyc.logiclinkeg.tech/api/queue` answers `401` without a session.
+   - `curl -i https://admin.waddify.net/` answers `200` with the sign-in page and the three security headers (`Strict-Transport-Security`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+   - `curl -i https://admin.waddify.net/api/queue` answers `401` without a session.
 
 ##### Console staff levels (ADR-0033)
 Every reviewer is `support`, `manager` or `admin`, or has a custom role an admin made on the console's team page; one without a level counts as `support`. The auth-service image ships the command that sets them:
@@ -525,7 +525,7 @@ docker exec saas-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning d
 Before REVOKE-GEN this command only affects the chat. A stolen signing key needs a new key as well (section 5.2), because its holder can sign new tokens.
 
 ##### Console service URLs (internal network)
-The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.logiclinkeg.tech`. Compose sets:
+The `kyc-reviewer-console` container reaches every backend directly on `saas-net` over mTLS (its own client certificate, the internal CA); none of these calls go through the public edge, which strips `X-Internal-Token` and answers `404` for `/admin` and `/admin/*` on `api.waddify.net`. Compose sets:
 
 | Variable | Value in compose | Used for |
 | :--- | :--- | :--- |
@@ -820,7 +820,7 @@ service at startup, so the CD pre-flight catches it before the switch.
 
    ```bash
    for p in google apple; do
-     curl -s -X POST https://api.logiclinkeg.tech/api/v1/auth/social/login \
+     curl -s -X POST https://api.waddify.net/api/v1/auth/social/login \
        -H 'Content-Type: application/json' -d "{\"provider\":\"$p\",\"id_token\":\"x\"}"; echo
    done
    ```
@@ -889,7 +889,7 @@ protects the Apple tokens that are revoked when an account is erased.
        ```
 
 ### 10.5 Missing or Orphaned `saas-caddy` Container Causing Public Domain Outage
-* **Symptom**: Requests to the public domain (e.g. `curl https://api.logiclinkeg.tech/`) fail with `Could not connect to server` or `Connection refused`, even though internal health checks within the API Gateway (`docker exec saas-api-gateway curl -sk https://localhost:8080/health`) succeed. `docker compose ps` shows no `saas-caddy` container running or running without published port bindings (`80`/`443`).
+* **Symptom**: Requests to the public domain (e.g. `curl https://api.waddify.net/`) fail with `Could not connect to server` or `Connection refused`, even though internal health checks within the API Gateway (`docker exec saas-api-gateway curl -sk https://localhost:8080/health`) succeed. `docker compose ps` shows no `saas-caddy` container running or running without published port bindings (`80`/`443`).
 * **Cause**: Caddy was historically executed outside Docker Compose via an un-orchestrated `docker run` command (see ADR-0011). Manual containers are orphaned by `docker compose down` and are not automatically managed or recreated by Docker Compose commands if removed or stopped.
 * **Resolution**: Caddy is now fully integrated as a first-class service (`caddy`) in `docker-compose.yml` (per ADR-0011). Re-align the stack by executing:
   ```bash

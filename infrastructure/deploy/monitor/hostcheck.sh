@@ -100,7 +100,7 @@ PROBE_FILE="${PROBE_FILE:-/etc/quickdelivery-monitor/probe}"
 # APP_CHECK_PROBE_KEY of the gateway; only needed while it refuses apps that are
 # not ours (docs/runbooks/APP-CHECK.md).
 PROBE_KEY_FILE="${PROBE_KEY_FILE:-/etc/quickdelivery-monitor/probe-key}"
-PROBE_URL="${PROBE_URL:-https://api.logiclinkeg.tech}"
+PROBE_URL="${PROBE_URL:-https://api.waddify.net}"
 PROBE_ADDR="${PROBE_ADDR-127.0.0.1:443}" # the local Caddy, whatever DNS says
 PROBE_SLOW_MS="${PROBE_SLOW_MS:-3000}"
 PROBE_MAX_TIME="${PROBE_MAX_TIME:-8}"
@@ -108,7 +108,7 @@ BOT_FILE="${BOT_FILE:-/etc/quickdelivery-monitor/bot}"
 # What /status shows; the alerts use the two windows above.
 RECENT_MIN="${RECENT_MIN:-15}"
 # The names in the Caddyfile, asked of the local Caddy. Empty: check off.
-CERT_HOSTS="${CERT_HOSTS-api.logiclinkeg.tech kyc.logiclinkeg.tech}"
+CERT_HOSTS="${CERT_HOSTS-api.waddify.net admin.waddify.net}"
 CERT_ADDR="${CERT_ADDR:-127.0.0.1:443}"
 CERT_MIN_DAYS="${CERT_MIN_DAYS:-10}"
 PING_FILE="${PING_FILE:-/etc/quickdelivery-monitor/ping}"
